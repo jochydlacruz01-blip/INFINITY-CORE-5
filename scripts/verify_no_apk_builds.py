@@ -197,18 +197,34 @@ def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> boo
         re.search(r"EXPECTED_HEAD_REPOSITORY", content),
         re.search(r"EXPECTED_SOURCE_SHA", content),
         re.search(r"keytool\s+-genkeypair", content),
+        re.search(r"(?s)keytool\s+-genkeypair.*?-storetype\s+PKCS12", content),
         re.search(r"openssl\s+rand", content),
         re.search(r"CN=INFINITY VALIDATION ONLY", content),
         re.search(r"INFINITY_KEYSTORE_FILE", content),
         re.search(r"INFINITY_KEYSTORE_PASSWORD", content),
         re.search(r"INFINITY_KEY_ALIAS", content),
         re.search(r"INFINITY_KEY_PASSWORD", content),
+        re.search(r"-PINFINITY_BUILD_FREERDP_NATIVE=true", content),
+        re.search(r"-PINFINITY_REMOTE_ACCEPTANCE_BUILD=true", content),
+        re.search(r"-PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH", content),
+        re.search(r"172800", content),
+        re.search(r"FILE_TRANSFER_ENABLED=false", content),
+        re.search(r"CLIPBOARD_REDIRECTION_ENABLED=false", content),
         re.search(r"assembleRelease", content),
         re.search(r"testReleaseUnitTest", content),
         re.search(r"lintRelease", content),
         re.search(r"app/build/outputs/apk/release/app-release\.apk", content),
         re.search(r"APKSIGNER.*verify\s+--verbose\s+--print-certs", content),
+        re.search(r"keytool\s+-exportcert", content),
+        re.search(r"APK_CERT_SHA256", content),
+        re.search(r"KEYSTORE_CERT_SHA256", content),
+        re.search(r"certificate SHA-256 digest", content),
+        re.search(r"aapt.*dump badging", content),
+        re.search(r"versionCode='8' versionName='0\.11\.0'", content),
+        re.search(r"readelf\s+-h", content),
+        re.search(r"lib/arm64-v8a", content),
         re.search(r"sha256sum", content),
+        re.search(r"release-validation-acceptance\.txt", content),
         re.search(r"actions/upload-artifact@", content),
         re.search(r"PROJECT-INFINITY-0\.11-TEMPORARY-RELEASE-APK", content),
         re.search(r"retention-days:\s*7", content),
@@ -227,6 +243,7 @@ def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> boo
     artifact_block = artifact_blocks[0]
     return bool(
         "app/build/outputs/apk/release/app-release.apk" in artifact_block
+        and "release-validation-acceptance.txt" in artifact_block
         and re.search(r"(?m)^\s+name:\s*PROJECT-INFINITY-0\.11-TEMPORARY-RELEASE-APK\s*$", artifact_block)
         and "if-no-files-found: error" in artifact_block
     )

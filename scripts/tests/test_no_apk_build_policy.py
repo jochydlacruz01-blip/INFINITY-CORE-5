@@ -435,31 +435,33 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
-      - run: |
-          test "${GITHUB_HEAD_REF}" = "INFINITY-0.11-VIRTUAL-DESKTOPS"
-          test "${GITHUB_BASE_REF}" = "INFINITY-PACK-14-REMOTE-FRAME-PIPELINE"
-          test "${EXPECTED_HEAD_REPOSITORY}" = "${GITHUB_REPOSITORY}"
-          test "$(git rev-parse HEAD)" = "${EXPECTED_SOURCE_SHA}"
       - run: openssl rand -hex 32
-      - run: keytool -genkeypair -dname "CN=INFINITY VALIDATION ONLY"
       - run: |
-          export INFINITY_KEYSTORE_FILE=/tmp/validation.jks
-          export INFINITY_KEYSTORE_PASSWORD=ephemeral
-          export INFINITY_KEY_ALIAS=infinity-validation-only
-          export INFINITY_KEY_PASSWORD=ephemeral
-          gradle testReleaseUnitTest lintRelease assembleRelease
+          keytool -genkeypair -storetype PKCS12 -dname "CN=INFINITY VALIDATION ONLY"
+      - run: |
+          gradle -PINFINITY_BUILD_FREERDP_NATIVE=true -PINFINITY_REMOTE_ACCEPTANCE_BUILD=true -PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH=2000000000 testReleaseUnitTest lintRelease assembleRelease
+          echo FILE_TRANSFER_ENABLED=false
+          echo CLIPBOARD_REDIRECTION_ENABLED=false
+          echo release-validation-acceptance.txt
       - run: |
           APK="app/build/outputs/apk/release/app-release.apk"
           "${APKSIGNER}" verify --verbose --print-certs "${APK}"
+          APK_CERT_SHA256="$(keytool -exportcert -storetype PKCS12 | sha256sum)"
+          KEYSTORE_CERT_SHA256=abc
+          echo "certificate SHA-256 digest"
+          echo "versionCode='8' versionName='0.11.0'"
+          readelf -h app-release.apk
           sha256sum "${APK}"
       - uses: actions/upload-artifact@v7
         with:
           name: PROJECT-INFINITY-0.11-TEMPORARY-RELEASE-APK
           path: |
             app/build/outputs/apk/release/app-release.apk
+            release-validation-acceptance.txt
           if-no-files-found: error
           retention-days: 7
 """
+
 
     def test_instrumented_android_ui_reports_are_allowed(self):
         content = """steps:
