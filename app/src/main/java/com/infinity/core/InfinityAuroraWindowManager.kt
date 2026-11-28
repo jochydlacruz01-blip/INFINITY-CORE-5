@@ -21,6 +21,19 @@ internal data class DeskWindow(
 internal class InfinityAuroraWindowManager(
     private val windows: MutableList<DeskWindow>
 ) {
+    /** Adds or restores through the same backing collection; never creates duplicate kind/workspace windows. */
+    fun openOrRestore(window: DeskWindow): Boolean {
+        val workspace = infinityNormalizeWorkspace(window.workspace)
+        val canonicalId = infinitySafeWindowIdentity(window.kind, workspace) ?: return false
+        val existing = windows.firstOrNull {
+            it.id == canonicalId || (it.kind == window.kind && it.workspace == workspace)
+        }
+        if (existing != null) return restore(existing.id)
+        windows.add(window.copy(id = canonicalId, workspace = workspace))
+        focus(canonicalId)
+        return true
+    }
+
     fun focus(windowId: String): Boolean {
         val target = windows.firstOrNull { it.id == windowId && !it.minimized } ?: return false
         val ordered = infinityRaiseWindowAfterManipulation(windows.toList(), target) { it.id }
