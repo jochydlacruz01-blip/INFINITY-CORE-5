@@ -44,6 +44,16 @@ remote desktop release.
 Windows Home is reported as unsupported for hosting RDP. Host preflight is diagnostic only;
 it does not enable RDP or accept remote control.
 
+## Network reachability
+
+The Companion does not create a VPN or relay by itself. Android and Windows must already
+share a private LAN/VPN route. When the tablet uses LTE and the PC is on another network,
+both devices must be joined to the same approved private VPN overlay and the Android app
+must use the PC's numeric private/VPN address. The client intentionally rejects public
+addresses, DNS names and loopback. Set Install-Companion.ps1 -AllowedRemoteAddress to the
+exact VPN subnet(s) when LocalSubnet is not sufficient. Never forward ports 7443 or 3389
+from the public Internet.
+
 ## Build source
 
 On a Windows machine with the .NET 8 SDK:
