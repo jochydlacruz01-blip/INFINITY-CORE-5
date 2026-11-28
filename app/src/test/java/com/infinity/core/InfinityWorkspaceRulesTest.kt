@@ -304,4 +304,44 @@ class InfinityWorkspaceRulesTest {
     }
 
 
+    @Test fun failedNoteTransferRestoresBothOriginalPreferenceValues() {
+        val rollback = infinityWorkspaceNoteRollbackValues(
+            sourceKey = "note_notes_1",
+            destinationKey = "note_notes_2",
+            sourceValue = "Texto original",
+            destinationValue = "Nota previa"
+        )
+        assertEquals(
+            linkedMapOf(
+                "note_notes_1" to "Texto original",
+                "note_notes_2" to "Nota previa"
+            ),
+            rollback
+        )
+    }
+
+    @Test fun failedNoteTransferRemovesDestinationWhenItWasOriginallyAbsent() {
+        val rollback = infinityWorkspaceNoteRollbackValues(
+            sourceKey = "note_notes_1",
+            destinationKey = "note_notes_2",
+            sourceValue = "",
+            destinationValue = null
+        )
+        assertEquals("",
+            rollback["note_notes_1"]
+        )
+        assertEquals(true, rollback.containsKey("note_notes_2"))
+        assertNull(rollback["note_notes_2"])
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun noteRollbackRejectsAliasedPreferenceKeys() {
+        infinityWorkspaceNoteRollbackValues(
+            sourceKey = "note_notes_1",
+            destinationKey = "note_notes_1",
+            sourceValue = "content",
+            destinationValue = null
+        )
+    }
+
 }
