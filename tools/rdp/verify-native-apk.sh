@@ -20,14 +20,30 @@ test -s "${tmp_so}"
 
 readelf -h "${tmp_so}" | grep -Eq 'Class:[[:space:]]+ELF64'
 readelf -h "${tmp_so}" | grep -Eq 'Machine:[[:space:]]+AArch64'
-readelf --dyn-syms --wide "${tmp_so}" | grep -q 'infinity_rdp_engine_bootstrap_status'
 
-if readelf --dyn-syms --wide "${tmp_so}" | grep -Eqi 'Java_.*(connect|session|clipboard|drive|redirect)'; then
-  echo "::error::Unexpected JNI session or redirection entry point found"
+# Fail closed: the bootstrap may expose exactly one defined, externally visible
+# dynamic symbol. This prevents accidental JNI/session/transport APIs from
+# entering the APK even if their names do not match a deny-list.
+exported_symbols="$(
+  readelf --dyn-syms --wide "${tmp_so}" |
+    awk '
+      /^[[:space:]]*[0-9]+:/ &&
+      ($5 == "GLOBAL" || $5 == "WEAK") &&
+      ($6 == "DEFAULT" || $6 == "PROTECTED") &&
+      $7 != "UND" {
+        print $8
+      }
+    ' |
+    sort -u
+)"
+expected_symbols="infinity_rdp_engine_bootstrap_status"
+if [[ "${exported_symbols}" != "${expected_symbols}" ]]; then
+  echo "::error::Unexpected ARM64 bootstrap exports."
+  echo "Expected exactly: ${expected_symbols}"
+  echo "Found: ${exported_symbols:-<none>}"
   exit 1
 fi
 
 echo "Verified: ${entry} is packaged as ELF64/AArch64."
-echo "Verified: diagnostic bootstrap symbol is present."
-echo "Verified: no matching JNI session/redirection entry point is exported."
-echo "Note: this is the disabled bootstrap, not a linked FreeRDP engine."
+echo "Verified: only the disabled diagnostic bootstrap symbol is exported."
+echo "Note: this is not a linked FreeRDP engine and cannot create RDP sessions."
