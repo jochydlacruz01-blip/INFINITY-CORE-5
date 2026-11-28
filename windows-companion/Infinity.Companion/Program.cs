@@ -13,7 +13,7 @@ var serverCertificatePath = builder.Configuration["Companion:ServerCertificatePa
     ?? throw new InvalidOperationException("Companion:ServerCertificatePath is required.");
 var caCertificatePath = builder.Configuration["Companion:ClientCaCertificatePath"]
     ?? throw new InvalidOperationException("Companion:ClientCaCertificatePath is required.");
-var expectedCaSha256 = NormalizeSha256(builder.Configuration["Companion:ClientCaSha256"])
+var expectedCaSha256 = CompanionCrypto.NormalizeSha256(builder.Configuration["Companion:ClientCaSha256"])
     ?? throw new InvalidOperationException("Companion:ClientCaSha256 must be a SHA-256 certificate fingerprint.");
 var serverPassword = Environment.GetEnvironmentVariable("INFINITY_COMPANION_CERT_PASSWORD")
     ?? throw new InvalidOperationException("INFINITY_COMPANION_CERT_PASSWORD is required.");
@@ -86,7 +86,7 @@ app.MapGet("/v1/device/self", (HttpContext context) =>
         return Results.Unauthorized();
 
     return Results.Json(new DeviceStatusResponse(
-        Sha256(certificate.RawData),
+        CompanionCrypto.Sha256(certificate.RawData),
         deviceId,
         certificate.Subject,
         certificate.SerialNumber,
@@ -181,27 +181,6 @@ static bool TryAuthorizeSession(
            string.Equals(session!.DeviceId, deviceId, StringComparison.Ordinal);
 }
 
-static string Sha256(byte[] bytes) =>
-    Convert.ToHexString(SHA256.HashData(bytes));
-
-static string? NormalizeSha256(string? value)
-{
-    if (string.IsNullOrWhiteSpace(value)) return null;
-    var normalized = value.Replace(":", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
-    return normalized.Length == 64 && normalized.All(Uri.IsHexDigit) ? normalized : null;
-}
-
-static bool FixedTimeHexEquals(string expected, string actual)
-{
-    try
-    {
-        return CryptographicOperations.FixedTimeEquals(
-            Convert.FromHexString(expected),
-            Convert.FromHexString(actual));
-    }
-    catch (FormatException) { return false; }
-}
-
 internal sealed class ClientCertificatePolicy(
     X509Certificate2 trustedCa,
     string trustedCaSha256,
@@ -230,7 +209,7 @@ internal sealed class ClientCertificatePolicy(
         if (!chain.Build(certificate) || chain.ChainElements.Count == 0) return false;
 
         var root = chain.ChainElements[^1].Certificate;
-        return FixedTimeHexEquals(trustedCaSha256, Sha256(root.RawData)) &&
+        return CompanionCrypto.FixedTimeHexEquals(trustedCaSha256, CompanionCrypto.Sha256(root.RawData)) &&
                registry.TryAuthorize(deviceId, certificate, out _);
     }
 
@@ -337,3 +316,28 @@ internal sealed record DeviceStatusResponse(
 internal sealed record CreateSessionRequest(bool Consent, string[]? RequestedCapabilities);
 internal sealed record SessionGrantResponse(string SessionId, string Token, string ExpiresAtUtc, string[] Capabilities);
 internal sealed record HeartbeatRequest(long Sequence, bool UserActivity);
+
+internal static class CompanionCrypto
+{
+    public static string Sha256(byte[] bytes) =>
+        Convert.ToHexString(SHA256.HashData(bytes));
+
+    public static string? NormalizeSha256(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var normalized = value.Replace(":", "", StringComparison.Ordinal)
+            .Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
+        return normalized.Length == 64 && normalized.All(Uri.IsHexDigit) ? normalized : null;
+    }
+
+    public static bool FixedTimeHexEquals(string expected, string actual)
+    {
+        try
+        {
+            return CryptographicOperations.FixedTimeEquals(
+                Convert.FromHexString(expected),
+                Convert.FromHexString(actual));
+        }
+        catch (FormatException) { return false; }
+    }
+}
