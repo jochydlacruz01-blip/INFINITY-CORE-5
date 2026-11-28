@@ -167,6 +167,18 @@ public sealed class WindowsRdpHostDiagnosticsTests
         Assert.Empty(status.Blockers);
     }
 
+
+    [Fact]
+    public void MissingRdpServerCertificateBlocksFutureRelay()
+    {
+        var status = WindowsRdpHostDiagnostics.Evaluate(
+            "Windows Pro",
+            new WindowsRdpHostDiagnostics.Inputs("Professional", true, true, true));
+
+        Assert.False(status.ReadyForFutureRelay);
+        Assert.Contains(status.Blockers, blocker => blocker.Contains("certificate"));
+    }
+
     [Fact]
     public void DisabledNlaBlocksFutureRelayEvenWhenRdpListenerIsPresent()
     {
