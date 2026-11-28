@@ -57,7 +57,8 @@ jobs:
           KEYSTORE="${RUNNER_TEMP}/infinity-0.11-temporary.jks"
           STORE_PASSWORD="$(openssl rand -hex 24)"
           KEY_ALIAS="infinity-temporary-0-11"
-          keytool -genkeypair -v -noprompt \
+          echo "::add-mask::${STORE_PASSWORD}"
+          keytool -genkeypair -noprompt \
             -keystore "${KEYSTORE}" \
             -storetype JKS \
             -storepass "${STORE_PASSWORD}" \
@@ -96,7 +97,7 @@ jobs:
           printf '%s\n' "${SIGNATURE_OUTPUT}"
           EXPECTED_CERT="$(keytool -exportcert -keystore "${INFINITY_KEYSTORE_FILE}" \
             -storepass "${INFINITY_KEYSTORE_PASSWORD}" -alias "${INFINITY_KEY_ALIAS}" | sha256sum | awk '{print toupper($1)}')"
-          ACTUAL_CERT="$(printf '%s\n' "${SIGNATURE_OUTPUT}" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print toupper($2)}')"
+          ACTUAL_CERT="$(printf '%s\n' "${SIGNATURE_OUTPUT}" | awk -F': ' '/certificate SHA-256 digest:/ {print toupper($2); exit}')"
           test -n "${EXPECTED_CERT}"
           test -n "${ACTUAL_CERT}"
           test "${EXPECTED_CERT}" = "${ACTUAL_CERT}"
