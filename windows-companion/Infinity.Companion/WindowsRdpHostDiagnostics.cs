@@ -47,9 +47,9 @@ internal static class WindowsRdpHostDiagnostics
     internal static Status Evaluate(string productName, Inputs inputs)
     {
         var edition = inputs.EditionId.Trim();
-        var supportedEdition = edition.Equals("Professional", StringComparison.OrdinalIgnoreCase) ||
-            edition.Equals("Enterprise", StringComparison.OrdinalIgnoreCase) ||
-            edition.Equals("Education", StringComparison.OrdinalIgnoreCase) ||
+        var supportedEdition = edition.StartsWith("Professional", StringComparison.OrdinalIgnoreCase) ||
+            edition.StartsWith("Enterprise", StringComparison.OrdinalIgnoreCase) ||
+            edition.StartsWith("Education", StringComparison.OrdinalIgnoreCase) ||
             edition.StartsWith("Server", StringComparison.OrdinalIgnoreCase);
 
         var blockers = new List<string>();
