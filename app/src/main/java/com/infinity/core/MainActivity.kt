@@ -3386,8 +3386,18 @@ Spacer(Modifier.height(14.dp))
                                 FilterChip(
                                     selected = desktopPreset == preset,
                                     onClick = {
-                                        desktopPreset = preset
-                                        prefs.edit().putString("desktop_wallpaper_preset", preset.id).apply()
+                                        val saved = prefs.edit()
+                                            .putString("desktop_wallpaper_preset", preset.id)
+                                            .commit()
+                                        if (saved) {
+                                            desktopPreset = preset
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                "No se pudo guardar el estilo de escritorio.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
                                     },
                                     label = { Text(if (preset == InfinityDesktopWallpaperPreset.FUTURISTIC) "INFINITY Futurista" else "INFINITY clásico") }
                                 )
