@@ -18,6 +18,7 @@ internal enum class InfinityProbeStatus(val message: String) {
     TIMEOUT("Tiempo agotado. El equipo no respondió dentro del límite."),
     REFUSED("El equipo respondió, pero rechazó la conexión en ese puerto."),
     BLOCKED("Android o la política de red bloqueó la comprobación."),
+    VPN_REQUIRED("Esta dirección requiere una VPN activa. No se intentó conectar directamente por Internet."),
     NETWORK_ERROR("No se pudo completar la comprobación por un error de red.")
 }
 
@@ -38,11 +39,15 @@ internal fun infinityProbeFailureKind(error: Exception): InfinityProbeStatus = w
 internal suspend fun probeInfinityTcpEndpoint(
     host: String,
     port: String,
-    timeoutMs: Int = 4_000
+    timeoutMs: Int = 4_000,
+    vpnActive: Boolean = false
 ): InfinityProbeStatus = withContext(Dispatchers.IO) {
     val parsedPort = parseInfinityPort(port)
     if (!isValidInfinityHost(host) || parsedPort == null || timeoutMs <= 0) {
         return@withContext InfinityProbeStatus.INVALID_ENDPOINT
+    }
+    if (classifyInfinityConnectNetworkAccess(host, vpnActive) == InfinityConnectNetworkAccess.VPN_REQUIRED) {
+        return@withContext InfinityProbeStatus.VPN_REQUIRED
     }
 
     try {

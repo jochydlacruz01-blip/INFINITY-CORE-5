@@ -10,6 +10,21 @@ class InfinityConnectPreflightTest {
         assertTrue(items.any { it.code == "network.security" && it.severity == InfinityPreflightSeverity.WARNING })
         assertTrue(items.any { it.code == "session.unverified" })
     }
+    @Test fun publicAddressRequiresVpnAndIsBlockedWithoutIt() {
+        val items = runInfinityConnectPreflight("8.8.8.8", "3389", "user")
+        assertFalse(isInfinityPreflightReady(items))
+        assertTrue(items.any { it.code == "network.vpn_required" && it.severity == InfinityPreflightSeverity.BLOCKED })
+    }
+    @Test fun publicAddressCanPassLocalGateWhenSystemVpnIsActiveButWarnsAboutRouting() {
+        val items = runInfinityConnectPreflight("8.8.8.8", "3389", "user", vpnActive = true)
+        assertTrue(isInfinityPreflightReady(items))
+        assertTrue(items.any { it.code == "network.vpn" && it.severity == InfinityPreflightSeverity.WARNING })
+    }
+    @Test fun privateAddressDoesNotRequireVpn() {
+        val items = runInfinityConnectPreflight("192.168.1.20", "3389", "user")
+        assertTrue(isInfinityPreflightReady(items))
+        assertTrue(items.any { it.code == "network.private" })
+    }
     @Test fun invalidHostBlocksPreflight() {
         val items = runInfinityConnectPreflight("https://host/path", "3389", "user")
         assertFalse(isInfinityPreflightReady(items))

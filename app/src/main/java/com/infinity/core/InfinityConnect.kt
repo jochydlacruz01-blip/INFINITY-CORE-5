@@ -366,9 +366,11 @@ fun InfinityConnectPanel() {
                             val endpoint = profile.address
                             probeResults[endpoint] = InfinityProbeStatus.CHECKING
                             probeScope.launch {
+                                val vpnActive = isInfinityVpnActive(context)
                                 probeResults[endpoint] = probeInfinityTcpEndpoint(
                                     profile.host,
-                                    profile.port
+                                    profile.port,
+                                    vpnActive = vpnActive
                                 )
                             }
                         },
