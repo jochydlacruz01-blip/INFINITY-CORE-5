@@ -50,6 +50,7 @@ internal fun InfinityConnectRemoteDesktopPanel(
     clientKeyAlias: String,
     companionServerPin: String,
     expectedWindowsDeviceId: String,
+    suggestedRdpCertificatePin: String?,
     remoteSessionId: String,
     remoteSessionToken: String
 ) {
@@ -57,7 +58,7 @@ internal fun InfinityConnectRemoteDesktopPanel(
     val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
     val lifecycle = remember { InfinityConnectSessionLifecycle() }
-    var rdpServerPin by remember { mutableStateOf("") }
+    var rdpServerPin by remember(suggestedRdpCertificatePin) { mutableStateOf(suggestedRdpCertificatePin.orEmpty()) }
     var rdpUsername by remember { mutableStateOf("") }
     var rdpDomain by remember { mutableStateOf("") }
     var rdpPassword by remember { mutableStateOf("") }
