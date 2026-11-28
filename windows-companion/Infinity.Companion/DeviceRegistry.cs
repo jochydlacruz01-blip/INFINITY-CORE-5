@@ -1,0 +1,176 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+
+internal sealed class DeviceRegistry
+{
+    private readonly object _sync = new();
+    private readonly string _path;
+    private readonly Dictionary<string, DeviceRecord> _approved = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _revoked = new(StringComparer.Ordinal);
+
+    internal sealed record DeviceRecord(
+        string DeviceId,
+        string CertificateSha256,
+        DateTimeOffset ApprovedAtUtc,
+        DateTimeOffset LastSeenUtc);
+
+    private sealed record RegistryDocument(
+        int SchemaVersion,
+        DeviceRecord[] Approved,
+        string[] Revoked);
+
+    public DeviceRegistry(string path, IEnumerable<string> initiallyApprovedDeviceIds)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            throw new ArgumentException("A persistent device registry path is required.", nameof(path));
+
+        _path = Path.GetFullPath(path);
+        Load();
+
+        // Configuration is an explicit initial approval source. Persist it once;
+        // a persisted revocation always wins over the static bootstrap allowlist.
+        lock (_sync)
+        {
+            foreach (var id in initiallyApprovedDeviceIds)
+            {
+                if (!IsValidDeviceId(id) || _revoked.Contains(id) || _approved.ContainsKey(id))
+                    continue;
+                _approved[id] = new DeviceRecord(id, "", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+            }
+            Persist();
+        }
+    }
+
+    public bool TryAuthorize(string deviceId, X509Certificate2 certificate, out DeviceRecord? record)
+    {
+        record = null;
+        if (!IsValidDeviceId(deviceId)) return false;
+        var fingerprint = Convert.ToHexString(SHA256.HashData(certificate.RawData));
+
+        lock (_sync)
+        {
+            if (_revoked.Contains(deviceId) || !_approved.TryGetValue(deviceId, out var existing))
+                return false;
+
+            if (existing.CertificateSha256.Length > 0 &&
+                !FixedTimeHexEquals(existing.CertificateSha256, fingerprint))
+                return false;
+
+            var updated = existing with
+            {
+                CertificateSha256 = fingerprint,
+                LastSeenUtc = DateTimeOffset.UtcNow
+            };
+            _approved[deviceId] = updated;
+            Persist();
+            record = updated;
+            return true;
+        }
+    }
+
+    public bool TryGet(string deviceId, X509Certificate2 certificate, out DeviceRecord? record)
+    {
+        record = null;
+        var fingerprint = Convert.ToHexString(SHA256.HashData(certificate.RawData));
+        lock (_sync)
+        {
+            if (_revoked.Contains(deviceId) || !_approved.TryGetValue(deviceId, out var existing))
+                return false;
+            if (existing.CertificateSha256.Length > 0 &&
+                !FixedTimeHexEquals(existing.CertificateSha256, fingerprint))
+                return false;
+            var updated = existing with { LastSeenUtc = DateTimeOffset.UtcNow };
+            _approved[deviceId] = updated;
+            Persist();
+            record = updated;
+            return true;
+        }
+    }
+
+    public bool Revoke(string deviceId)
+    {
+        if (!IsValidDeviceId(deviceId)) return false;
+        lock (_sync)
+        {
+            var existed = _approved.Remove(deviceId);
+            _revoked.Add(deviceId);
+            Persist();
+            return existed;
+        }
+    }
+
+    public bool IsRevoked(string deviceId)
+    {
+        lock (_sync) return _revoked.Contains(deviceId);
+    }
+
+    private void Load()
+    {
+        if (!File.Exists(_path)) return;
+        var json = File.ReadAllText(_path);
+        var document = JsonSerializer.Deserialize<RegistryDocument>(json)
+            ?? throw new InvalidDataException("The INFINITY device registry is invalid.");
+        if (document.SchemaVersion != 1 || document.Approved.Length > 1024 || document.Revoked.Length > 4096)
+            throw new InvalidDataException("The INFINITY device registry schema or size is invalid.");
+
+        foreach (var item in document.Approved)
+        {
+            if (!IsValidDeviceId(item.DeviceId) ||
+                (item.CertificateSha256.Length != 0 && NormalizeSha256(item.CertificateSha256) is null))
+                throw new InvalidDataException("The INFINITY device registry contains an invalid approved device.");
+            _approved[item.DeviceId] = item;
+        }
+        foreach (var id in document.Revoked)
+        {
+            if (!IsValidDeviceId(id))
+                throw new InvalidDataException("The INFINITY device registry contains an invalid revoked device.");
+            _revoked.Add(id);
+            _approved.Remove(id);
+        }
+    }
+
+    private void Persist()
+    {
+        var directory = Path.GetDirectoryName(_path)
+            ?? throw new InvalidOperationException("Device registry directory is invalid.");
+        Directory.CreateDirectory(directory);
+        var document = new RegistryDocument(
+            1,
+            _approved.Values.OrderBy(item => item.DeviceId, StringComparer.Ordinal).ToArray(),
+            _revoked.OrderBy(id => id, StringComparer.Ordinal).ToArray());
+        var json = JsonSerializer.Serialize(document, new JsonSerializerOptions { WriteIndented = true });
+        var temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, json);
+            File.Move(temporary, _path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
+    }
+
+    private static bool IsValidDeviceId(string value) =>
+        value.Length is >= 1 and <= 64 &&
+        value.All(character => character is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or
+            >= '0' and <= '9' or '.' or '_' or '-');
+
+    private static string? NormalizeSha256(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var normalized = value.Replace(":", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal);
+        return normalized.Length == 64 && normalized.All(Uri.IsHexDigit) ? normalized : null;
+    }
+
+    private static bool FixedTimeHexEquals(string expected, string actual)
+    {
+        try
+        {
+            return CryptographicOperations.FixedTimeEquals(
+                Convert.FromHexString(expected),
+                Convert.FromHexString(actual));
+        }
+        catch (FormatException) { return false; }
+    }
+}
