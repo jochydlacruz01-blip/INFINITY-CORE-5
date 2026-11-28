@@ -56,7 +56,7 @@ foreach ($existingRule in @($serviceRegistryAcl.Access)) {
     $serviceRegistryAcl.RemoveAccessRuleSpecific($existingRule)
 }
 $systemRegistryRule = [Security.AccessControl.RegistryAccessRule]::new("SYSTEM",[Security.AccessControl.RegistryRights]::FullControl,[Security.AccessControl.InheritanceFlags]::ContainerInherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
-$adminRegistryRule = [Security.AccessControl.RegistryAccessRule]::new("BUILTIN\\Administrators",[Security.AccessControl.RegistryRights]::FullControl,[Security.AccessControl.InheritanceFlags]::ContainerInherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+$adminRegistryRule = [Security.AccessControl.RegistryAccessRule]::new("BUILTIN\Administrators",[Security.AccessControl.RegistryRights]::FullControl,[Security.AccessControl.InheritanceFlags]::ContainerInherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
 $serviceRegistryAcl.AddAccessRule($systemRegistryRule)
 $serviceRegistryAcl.AddAccessRule($adminRegistryRule)
 Set-Acl -LiteralPath $serviceRegistryPath -AclObject $serviceRegistryAcl
