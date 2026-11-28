@@ -161,3 +161,19 @@ internal fun isValidInfinityProfileRecord(
         parseInfinityPort(port) != null &&
         isValidInfinityUsername(username)
 }
+
+
+/** Maps internal failures to stable user-facing categories without exposing exception text. */
+internal fun infinityConnectSafeFailure(operation: String, failure: Throwable?): String {
+    val category = when (failure) {
+        is kotlinx.coroutines.CancellationException -> "operación_cancelada"
+        is java.security.cert.CertificateException,
+        is javax.net.ssl.SSLException -> "validación_de_certificado_o_tls"
+        is SecurityException -> "permiso_denegado"
+        is java.io.IOException -> "problema_de_red_o_archivo"
+        else -> "error_interno"
+    }
+    val safeOperation = operation.filter { it.isLetterOrDigit() || it == ' ' || it == '-' }
+        .take(48).ifBlank { "CONNECT" }
+    return "$safeOperation: $category. Revisa la configuración y vuelve a intentarlo."
+}

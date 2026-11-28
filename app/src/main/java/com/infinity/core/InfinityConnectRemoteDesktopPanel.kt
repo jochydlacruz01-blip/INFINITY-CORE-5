@@ -160,13 +160,14 @@ internal fun InfinityConnectRemoteDesktopPanel(
             override fun onError(message: String) {
                 val failedClient = client
                 if (failedClient == null) return
-                lifecycle.transition(InfinityConnectSessionState.FAILED, message)
+                val safeMessage = infinityConnectSafeFailure("Escritorio remoto", IllegalStateException("RDP failure"))
+                lifecycle.transition(InfinityConnectSessionState.FAILED, safeMessage)
                 requestRevocation()
                 onSessionRevoked()
                 client = null
                 connected = false
                 frame = null
-                status = message
+                status = safeMessage
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     runCatching { failedClient.closeSession() }
                 }
@@ -191,7 +192,7 @@ internal fun InfinityConnectRemoteDesktopPanel(
                 connected = false
                 frame = null
                 client = null
-                val message = "Certificado RDP rechazado. Huella observada: $observedFingerprint"
+                val message = "El certificado RDP no coincide con la identidad aprobada. Verifica el PIN SHA-256."
                 lifecycle.transition(InfinityConnectSessionState.FAILED, message)
                 requestRevocation()
                 onSessionRevoked()
