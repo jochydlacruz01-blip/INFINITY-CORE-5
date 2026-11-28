@@ -20,24 +20,29 @@ internal sealed class DeviceRegistry
         DeviceRecord[] Approved,
         string[] Revoked);
 
-    public DeviceRegistry(string path, IEnumerable<string> initiallyApprovedDeviceIds)
+    public DeviceRegistry(string path)
     {
         if (string.IsNullOrWhiteSpace(path))
             throw new ArgumentException("A persistent device registry path is required.", nameof(path));
 
         _path = Path.GetFullPath(path);
         Load();
+    }
 
-        // Configuration is an explicit initial approval source. Persist it once;
-        // a persisted revocation always wins over the static bootstrap allowlist.
+    // Used only by the local administrator provisioning workflow, never by a network endpoint.
+    public void Approve(string deviceId, X509Certificate2 certificate)
+    {
+        if (!IsValidDeviceId(deviceId))
+            throw new ArgumentException("Device ID is invalid.", nameof(deviceId));
+        if (!string.Equals(certificate.GetNameInfo(X509NameType.SimpleName, false), deviceId, StringComparison.Ordinal))
+            throw new ArgumentException("Certificate CN does not match the approved device ID.", nameof(certificate));
+        var fingerprint = Convert.ToHexString(SHA256.HashData(certificate.RawData));
         lock (_sync)
         {
-            foreach (var id in initiallyApprovedDeviceIds)
-            {
-                if (!IsValidDeviceId(id) || _revoked.Contains(id) || _approved.ContainsKey(id))
-                    continue;
-                _approved[id] = new DeviceRecord(id, "", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
-            }
+            if (_revoked.Contains(deviceId))
+                throw new InvalidOperationException("Revoked devices require a separate explicit re-enrollment process.");
+            _approved[deviceId] = new DeviceRecord(
+                deviceId, fingerprint, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
             Persist();
         }
     }
@@ -53,7 +58,7 @@ internal sealed class DeviceRegistry
             if (_revoked.Contains(deviceId) || !_approved.TryGetValue(deviceId, out var existing))
                 return false;
 
-            if (existing.CertificateSha256.Length > 0 &&
+            if (existing.CertificateSha256.Length != 64 ||
                 !FixedTimeHexEquals(existing.CertificateSha256, fingerprint))
                 return false;
 
@@ -77,7 +82,7 @@ internal sealed class DeviceRegistry
         {
             if (_revoked.Contains(deviceId) || !_approved.TryGetValue(deviceId, out var existing))
                 return false;
-            if (existing.CertificateSha256.Length > 0 &&
+            if (existing.CertificateSha256.Length != 64 ||
                 !FixedTimeHexEquals(existing.CertificateSha256, fingerprint))
                 return false;
             var updated = existing with { LastSeenUtc = DateTimeOffset.UtcNow };
@@ -117,7 +122,7 @@ internal sealed class DeviceRegistry
         foreach (var item in document.Approved)
         {
             if (!IsValidDeviceId(item.DeviceId) ||
-                (item.CertificateSha256.Length != 0 && NormalizeSha256(item.CertificateSha256) is null))
+                NormalizeSha256(item.CertificateSha256) is null)
                 throw new InvalidDataException("The INFINITY device registry contains an invalid approved device.");
             _approved[item.DeviceId] = item;
         }
