@@ -298,7 +298,7 @@ internal sealed class FileTransferSandbox
     private static void ValidateFileId(string fileId)
     {
         if (!Guid.TryParseExact(fileId, "D", out var parsed) ||
-            !string.Equals(parsed.ToString("D"), fileId, StringComparison.OrdinalIgnoreCase))
+            !string.Equals(parsed.ToString("D"), fileId, StringComparison.Ordinal))
             throw new ArgumentException("File ID must be a canonical GUID in D format.", nameof(fileId));
     }
 
