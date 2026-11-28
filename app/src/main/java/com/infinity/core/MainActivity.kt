@@ -920,13 +920,20 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
         ).apply()
     }
 
-    fun persistWorkspaceShortcutPackages(targetWorkspace: Int, next: List<String>) {
+    fun persistWorkspaceShortcutPackages(targetWorkspace: Int, next: List<String>): Boolean {
+        val normalizedWorkspace = infinityNormalizeWorkspace(targetWorkspace)
         val normalized = infinityNormalizeDesktopShortcutPackages(next, installedPackageNames)
-        prefs.edit().putString(
-            infinityWorkspaceDesktopShortcutKey(targetWorkspace),
+        // Cross-workspace copies must be durable before reporting success, just like moves.
+        val committed = prefs.edit().putString(
+            infinityWorkspaceDesktopShortcutKey(normalizedWorkspace),
             infinitySerializeDesktopShortcutPackages(normalized)
-        ).apply()
-        if (targetWorkspace == workspace) desktopShortcutPackages = normalized
+        ).commit()
+        if (!committed) {
+            Log.e("INFINITY_WORKSPACE", "Shortcut copy persistence failed; destination state was retained.")
+            return false
+        }
+        if (normalizedWorkspace == workspace) desktopShortcutPackages = normalized
+        return true
     }
 
     fun moveWorkspaceShortcutAtomically(targetWorkspace: Int, sourceNext: List<String>, targetNext: List<String>): Boolean {
@@ -2400,7 +2407,13 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                                         val copied = infinityCopyWorkspaceShortcut(
                                                             desktopShortcutPackages, targetPackages, app.packageName
                                                         )
-                                                        persistWorkspaceShortcutPackages(targetWorkspace, copied)
+                                                        if (!persistWorkspaceShortcutPackages(targetWorkspace, copied)) {
+                                                            Toast.makeText(
+                                                                context,
+                                                                "No se pudo guardar la copia del acceso directo. No se modificó el escritorio.",
+                                                                Toast.LENGTH_LONG
+                                                            ).show()
+                                                        }
                                                         shortcutTransferMenuPackage = null
                                                     }
                                                 )
