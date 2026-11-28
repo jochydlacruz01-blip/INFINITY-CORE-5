@@ -899,10 +899,16 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
             // Load, normalize, de-collide and persist one workspace atomically.
             // Keep the icon layer hidden until this workspace snapshot is ready.
             var iconLayoutReady by remember(workspace) { mutableStateOf(false) }
-            LaunchedEffect(workspace, maxW, maxH, dockSafeTop, dockPosition, desktopItems) {
+            LaunchedEffect(workspace, maxW, maxH, dockSafeTop, dockSafeBottom, dockVisible, dockPosition, taskbarStyle, iconPack, futuristicDesktop, desktopItems) {
                 iconLayoutReady = false
                 val viewportWidth = with(density) { maxW.toPx() }
-                val safeDesktopHeight = desktopIconMetrics.safeDesktopHeightPx
+                val safeDesktopHeight = infinityDesktopSafeIconHeightPx(
+                    with(density) { maxH.toPx() },
+                    dockSafeBottom,
+                    dockVisible,
+                    dockPosition == InfinityDockPosition.BOTTOM,
+                    density.density
+                )
                 val itemWidth = desktopIconMetrics.itemWidthPx
                 val itemHeight = desktopIconMetrics.itemHeightPx
                 val topInset = desktopIconTopInsetPx
@@ -1182,11 +1188,12 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                         iconSize = infinityNormalizeIconSize(plan.nextState.iconSizePx)
                         plan.placements?.let { placements ->
                             val safeHeight = with(density) {
-                                infinityDesktopHeightAboveDock(
+                                infinityDesktopSafeIconHeightPx(
                                     maxH.toPx(),
-                                    dockHeight = 88.dp.toPx(),
-                                    dockBottomInset = 24.dp.toPx(),
-                                    safetyGap = 56.dp.toPx()
+                                    dockSafeBottom,
+                                    dockVisible,
+                                    dockPosition == InfinityDockPosition.BOTTOM,
+                                    density.density
                                 )
                             }
                             val resolved = infinityResolveIconOverlaps(
@@ -1343,12 +1350,13 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                                             val active = transaction
                                             if (active != null) {
                                                 val safeHeight = with(density) {
-                                                    infinityDesktopHeightAboveDock(
-                                                        maxH.toPx(),
-                                                        dockHeight = 88.dp.toPx(),
-                                                        dockBottomInset = 24.dp.toPx(),
-                                                        safetyGap = 56.dp.toPx()
-                                                    )
+                                                    infinityDesktopSafeIconHeightPx(
+                                    maxH.toPx(),
+                                    dockSafeBottom,
+                                    dockVisible,
+                                    dockPosition == InfinityDockPosition.BOTTOM,
+                                    density.density
+                                )
                                                 }
                                                 val committed = infinityCommitDesktopIconDrag(
                                                     active,
@@ -1392,12 +1400,13 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                                                 Offset(drag.x, drag.y),
                                                 with(density) { maxW.toPx() },
                                                 with(density) {
-                                                    infinityDesktopHeightAboveDock(
-                                                        maxH.toPx(),
-                                                        dockHeight = 88.dp.toPx(),
-                                                        dockBottomInset = 24.dp.toPx(),
-                                                        safetyGap = 56.dp.toPx()
-                                                    )
+                                                    infinityDesktopSafeIconHeightPx(
+                                    maxH.toPx(),
+                                    dockSafeBottom,
+                                    dockVisible,
+                                    dockPosition == InfinityDockPosition.BOTTOM,
+                                    density.density
+                                )
                                                 },
                                                 itemWidth = desktopIconMetrics.itemWidthPx,
                                                 itemHeight = desktopIconMetrics.itemHeightPx,
