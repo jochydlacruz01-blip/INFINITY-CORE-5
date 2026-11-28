@@ -882,7 +882,7 @@ internal class InfinityConnectMtlsTransport(
             // Trust is anchored to the exact leaf certificate fingerprint confirmed by the user.
             // PKIX still validates the presented path to this pinned certificate; Android's
             // public-root store is not required for a private LAN/VPN Companion endpoint.
-            val pinnedStore = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
+            val pinnedStore = KeyStore.getInstance("PKCS12").apply {
                 load(null)
                 setCertificateEntry("infinity-pinned-companion", leaf)
             }
