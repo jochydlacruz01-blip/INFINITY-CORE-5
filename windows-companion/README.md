@@ -71,9 +71,10 @@ Sandbox design:
   applies a storage ACL granting LocalService Modify and SYSTEM/Administrators FullControl;
   its `-StorageDirectory` must match `FileTransfer:StorageRoot` in appsettings.
 - If the feature is ever considered for activation, every operation requires an active
-  session carrying the separately consented `files.transfer` capability and the
-  `X-INFINITY-Session` header. That capability is rejected while either disabled gate
-  remains false.
+  session carrying the separately consented `file.transfer` capability and the
+  `X-INFINITY-Session-ID` header. Uploads also provide `X-INFINITY-File-Name` (base64url)
+  and `X-INFINITY-File-SHA256`; downloads return those metadata headers. The capability
+  is rejected while either disabled gate remains false.
 
 This is a source implementation, not an enabled transfer feature. Before any activation,
 the API still needs an explicit session capability and consent flow, audit retention policy,
