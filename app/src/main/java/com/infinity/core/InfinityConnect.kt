@@ -149,6 +149,9 @@ fun InfinityConnectPanel() {
 
     val probeResults = remember { mutableStateMapOf<String, InfinityProbeStatus>() }
     val probeScope = rememberCoroutineScope()
+    val deviceNetwork = remember(context) {
+        mutableStateOf(inspectInfinityConnectDeviceNetwork(context))
+    }
 
     val showEditor = remember { mutableStateOf(false) }
     val editingName = remember { mutableStateOf("") }
@@ -399,6 +402,35 @@ fun InfinityConnectPanel() {
         }
 
         Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = "DIAGNÓSTICO DE LA TABLET",
+            style = MaterialTheme.typography.titleMedium
+        )
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(deviceNetwork.value.summary)
+                Text(
+                    text = if (deviceNetwork.value.vpnActive) {
+                        "VPN del sistema detectada. La ruta hacia cada PC se comprueba por separado."
+                    } else {
+                        "No se detectó una VPN activa. Los destinos públicos permanecen bloqueados."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton(
+                    onClick = {
+                        deviceNetwork.value = inspectInfinityConnectDeviceNetwork(context)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Actualizar diagnóstico de red")
+                }
+            }
+        }
 
         Text(
             text = "SEGURIDAD",
