@@ -404,7 +404,10 @@ internal class InfinityConnectMtlsTransport(
         val networkLevelAuthenticationEnabled: Boolean,
         val loopbackListenerAvailable: Boolean,
         val readyForFutureRelay: Boolean,
-        val blockers: List<String>
+        val blockers: List<String>,
+        val rdpServerCertificateSha256: String?,
+        val rdpServerCertificateSubject: String?,
+        val rdpServerCertificateNotAfterUtc: String?
     )
 
     fun fetchWindowsRdpHostPreflight(
@@ -441,7 +444,13 @@ internal class InfinityConnectMtlsTransport(
                 networkLevelAuthenticationEnabled = json.getBoolean("networkLevelAuthenticationEnabled"),
                 loopbackListenerAvailable = json.getBoolean("loopbackListenerAvailable"),
                 readyForFutureRelay = json.getBoolean("readyForFutureRelay"),
-                blockers = blockers
+                blockers = blockers,
+                rdpServerCertificateSha256 = json.optString("rdpServerCertificateSha256")
+                    .takeUnless { it.isBlank() || it == "null" },
+                rdpServerCertificateSubject = json.optString("rdpServerCertificateSubject")
+                    .takeUnless { it.isBlank() || it == "null" },
+                rdpServerCertificateNotAfterUtc = json.optString("rdpServerCertificateNotAfterUtc")
+                    .takeUnless { it.isBlank() || it == "null" }
             )
         } finally {
             connection.disconnect()
