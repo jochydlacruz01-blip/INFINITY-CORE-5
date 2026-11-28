@@ -4,10 +4,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InfinityConnectPreflightTest {
-    @Test fun validEndpointIsReadyButWarnsAboutNetworkSecurity() {
+    @Test fun privateEndpointIsReadyWithoutVpnAndReportsLocalNetwork() {
         val items = runInfinityConnectPreflight("192.168.1.20", "3389", "user")
         assertTrue(isInfinityPreflightReady(items))
-        assertTrue(items.any { it.code == "network.security" && it.severity == InfinityPreflightSeverity.WARNING })
+        assertTrue(items.any { it.code == "network.private" && it.severity == InfinityPreflightSeverity.INFO })
         assertTrue(items.any { it.code == "session.unverified" })
     }
     @Test fun publicAddressRequiresVpnAndIsBlockedWithoutIt() {
