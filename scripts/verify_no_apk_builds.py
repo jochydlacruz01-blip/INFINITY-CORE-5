@@ -37,7 +37,6 @@ TEMPORARILY_DISABLED_APK_WORKFLOWS = {
     "android-validation-release.yml",
 }
 MANUAL_DEBUG_APK_WORKFLOW = "android.yml"
-MANUAL_RELEASE_VALIDATION_WORKFLOW = "android-validation-release.yml"
 AUTHORIZED_DEBUG_BRANCH = "INFINITY-0.11-VIRTUAL-DESKTOPS"
 
 
@@ -178,68 +177,88 @@ def _is_safe_manual_debug_apk_workflow(path: Path, content: str) -> bool:
 
 
 
-def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> bool:
-    """Allow only a same-repository PR from the authorized 0.11 branch to the PACK14 base."""
-    if path.name != MANUAL_RELEASE_VALIDATION_WORKFLOW:
+def _release_validation_job_bounds(content: str) -> tuple[int, int, str] | None:
+    headers = list(re.finditer(r"(?m)^  [A-Za-z0-9_-]+\s*:\s*$", content))
+    matches = [header for header in headers if header.group(0).strip() == "build-release-validation:"]
+    if len(matches) != 1:
+        return None
+    header = matches[0]
+    next_header = next((item for item in headers if item.start() > header.start()), None)
+    end = next_header.start() if next_header else len(content)
+    return header.start(), end, content[header.start():end]
+
+
+def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
+    """Allow one ephemeral-signed Release job, only after the PR source gate succeeds."""
+    if path.name != "android-pr.yml":
         return False
-    trigger_match = re.search(r"(?ms)^on:\n(.*?)^permissions:", content)
-    expected_trigger = "  pull_request:\n    branches:\n      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\n"
+    bounds = _release_validation_job_bounds(content)
+    if bounds is None:
+        return False
+    _, _, job = bounds
+    trigger_match = re.search(r"(?ms)^on:\s*\n(.*?)^permissions:", content)
+    trigger = trigger_match.group(1) if trigger_match else ""
+    if re.search(r"(?m)^\s+(?:push|schedule|workflow_run):\s*$", trigger):
+        return False
     required = (
-        bool(trigger_match and trigger_match.group(1).strip() == expected_trigger.strip()),
+        re.search(r"(?m)^\s+pull_request:\s*$", trigger),
+        re.search(r"(?m)^\s+branches:\s*$", trigger),
+        re.search(r"(?m)^\s+- INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\s*$", trigger),
+        re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", content),
+        re.search(r"(?m)^    needs:\s*verify\s*$", job),
         re.search(
             r"(?m)^    if:\s*\$\{\{\s*github\.event_name\s*==\s*'pull_request'\s*&&\s*github\.event\.pull_request\.head\.ref\s*==\s*'INFINITY-0\.11-VIRTUAL-DESKTOPS'\s*&&\s*github\.event\.pull_request\.head\.repo\.full_name\s*==\s*github\.repository\s*&&\s*github\.event\.pull_request\.base\.ref\s*==\s*'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE'\s*\}\}\s*$",
-            content,
+            job,
         ),
-        re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", content),
-        re.search(r"(?m)^\s+ref:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}\s*$", content),
-        re.search(r"GITHUB_HEAD_REF", content),
-        re.search(r"GITHUB_BASE_REF", content),
-        re.search(r"EXPECTED_HEAD_REPOSITORY", content),
-        re.search(r"EXPECTED_SOURCE_SHA", content),
-        re.search(r"keytool\s+-genkeypair", content),
-        re.search(r"(?s)keytool\s+-genkeypair.*?-storetype\s+PKCS12", content),
-        re.search(r"openssl\s+rand", content),
-        re.search(r"CN=INFINITY VALIDATION ONLY", content),
-        re.search(r"INFINITY_KEYSTORE_FILE", content),
-        re.search(r"INFINITY_KEYSTORE_PASSWORD", content),
-        re.search(r"INFINITY_KEY_ALIAS", content),
-        re.search(r"INFINITY_KEY_PASSWORD", content),
-        re.search(r"-PINFINITY_BUILD_FREERDP_NATIVE=true", content),
-        re.search(r"-PINFINITY_REMOTE_ACCEPTANCE_BUILD=true", content),
-        re.search(r"-PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH", content),
-        re.search(r"172800", content),
-        re.search(r"FILE_TRANSFER_ENABLED=false", content),
-        re.search(r"CLIPBOARD_REDIRECTION_ENABLED=false", content),
-        re.search(r"assembleRelease", content),
-        re.search(r"testReleaseUnitTest", content),
-        re.search(r"lintRelease", content),
-        re.search(r"app/build/outputs/apk/release/app-release\.apk", content),
-        re.search(r"APKSIGNER.*verify\s+--verbose\s+--print-certs", content),
-        re.search(r"keytool\s+-exportcert", content),
-        re.search(r"APK_CERT_SHA256", content),
-        re.search(r"KEYSTORE_CERT_SHA256", content),
-        re.search(r"certificate SHA-256 digest", content),
-        # AAPT is resolved into a variable, then invoked on a later line.
-        re.search(r'(?im)^\s*AAPT=".*-name\s+aapt\b.*', content),
-        re.search(r'(?im)^\s*"\\?\$\{AAPT\}"\s+dump\s+badging', content),
-        re.search(r"versionCode='8' versionName='0\.11\.0'", content),
-        re.search(r"readelf\s+-h", content),
-        re.search(r"lib/arm64-v8a", content),
-        re.search(r"sha256sum", content),
-        re.search(r"release-validation-acceptance\.txt", content),
-        re.search(r"actions/upload-artifact@", content),
-        re.search(r"PROJECT-INFINITY-0\.11-TEMPORARY-RELEASE-APK", content),
-        re.search(r"retention-days:\s*7", content),
+        re.search(r"(?m)^    runs-on:\s*ubuntu-latest\s*$", job),
+        re.search(r"(?m)^\s+permissions:\s*\n\s+contents:\s*read\s*$", job),
+        re.search(r"actions/checkout@v7", job),
+        re.search(r"(?m)^\s+ref:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}\s*$", job),
+        re.search(r"GITHUB_HEAD_REF", job),
+        re.search(r"GITHUB_BASE_REF", job),
+        re.search(r"EXPECTED_HEAD_REPOSITORY", job),
+        re.search(r"EXPECTED_SOURCE_SHA", job),
+        re.search(r"keytool\s+-genkeypair", job),
+        re.search(r"(?s)keytool\s+-genkeypair.*?-storetype\s+PKCS12", job),
+        re.search(r"openssl\s+rand", job),
+        re.search(r"CN=INFINITY VALIDATION ONLY", job),
+        re.search(r"INFINITY_KEYSTORE_FILE", job),
+        re.search(r"INFINITY_KEYSTORE_PASSWORD", job),
+        re.search(r"INFINITY_KEY_ALIAS", job),
+        re.search(r"INFINITY_KEY_PASSWORD", job),
+        re.search(r"-PINFINITY_BUILD_FREERDP_NATIVE=true", job),
+        re.search(r"-PINFINITY_REMOTE_ACCEPTANCE_BUILD=true", job),
+        re.search(r"-PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH", job),
+        re.search(r"172800", job),
+        re.search(r"FILE_TRANSFER_ENABLED=false", job),
+        re.search(r"CLIPBOARD_REDIRECTION_ENABLED=false", job),
+        re.search(r":freerdpCore:externalNativeBuildRelease", job),
+        re.search(r"assembleRelease", job),
+        re.search(r"testReleaseUnitTest", job),
+        re.search(r"lintRelease", job),
+        re.search(r"app/build/outputs/apk/release/app-release\.apk", job),
+        re.search(r"APKSIGNER.*verify\s+--verbose\s+--print-certs", job),
+        re.search(r"keytool\s+-exportcert", job),
+        re.search(r"APK_CERT_SHA256", job),
+        re.search(r"KEYSTORE_CERT_SHA256", job),
+        re.search(r"certificate SHA-256 digest", job),
+        re.search(r'(?im)^\s*AAPT="\$\(\s*find .*?\b-name aapt\b.*', job),
+        re.search(r'(?im)^\s*"\$\{AAPT\}"\s+dump\s+badging', job),
+        re.search(r"versionCode='8' versionName='0\.11\.0'", job),
+        re.search(r"readelf\s+-h", job),
+        re.search(r"lib/arm64-v8a", job),
+        re.search(r"sha256sum", job),
+        re.search(r"release-validation-acceptance\.txt", job),
     )
     if not all(required):
         return False
     forbidden = (
         r"(?i)secrets\.|softprops/action-gh-release|gh\s+release|actions/upload-release-asset|"
-        r"contents:\s*write|packages:\s*write|INFINITY_KEYSTORE_BASE64|push:|workflow_dispatch:|schedule:"
+        r"contents:\s*write|packages:\s*write|INFINITY_KEYSTORE_BASE64|push:|schedule:"
     )
-    if re.search(forbidden, content):
+    if re.search(forbidden, job):
         return False
-    artifact_blocks = _artifact_steps(content)
+    artifact_blocks = _artifact_steps(job)
     if len(artifact_blocks) != 1:
         return False
     artifact_block = artifact_blocks[0]
@@ -248,6 +267,7 @@ def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> boo
         and "release-validation-acceptance.txt" in artifact_block
         and re.search(r"(?m)^\s+name:\s*PROJECT-INFINITY-0\.11-TEMPORARY-RELEASE-APK\s*$", artifact_block)
         and "if-no-files-found: error" in artifact_block
+        and re.search(r"(?m)^\s+retention-days:\s*7\s*$", artifact_block)
     )
 
 
@@ -284,17 +304,20 @@ def _audit_file(workflow: Path) -> list[str]:
     except OSError as exc:
         return [f"{workflow}: cannot read workflow: {exc}"]
 
-    # APK generation remains deny-by-default. The only enabled Release exception is
-    # a branch-pinned 0.11 validation build signed with a one-run ephemeral key;
-    # the separate DEBUG exception remains narrowly scoped and non-commercial.
+    # APK generation remains deny-by-default. The only Release exception is a
+    # same-repository 0.11 PR job that needs the source gate and uses a 48-hour
+    # remote-acceptance window plus a one-run ephemeral signing identity.
     disabled_apk_workflow = _is_temporarily_disabled_apk_workflow(workflow, content)
     safe_debug_workflow = _is_safe_manual_debug_apk_workflow(workflow, content)
-    safe_release_validation = _is_safe_manual_release_validation_workflow(workflow, content)
+    safe_pr_release_job = _is_safe_pr_release_validation_job(workflow, content)
     safe_freerdp_native = _is_safe_freerdp_native_workflow(workflow, content)
+    if safe_pr_release_job:
+        bounds = _release_validation_job_bounds(content)
+        assert bounds is not None
+        start, end, _ = bounds
+        content = content[:start] + content[end:]
     if workflow.name == MANUAL_DEBUG_APK_WORKFLOW and not (safe_debug_workflow or disabled_apk_workflow):
         return [f"{workflow}: manual DEBUG APK workflow does not satisfy the strict PR #87 allowlist"]
-    if workflow.name == MANUAL_RELEASE_VALIDATION_WORKFLOW and not (safe_release_validation or disabled_apk_workflow):
-        return [f"{workflow}: manual Release validation workflow does not satisfy the strict PR #87 ephemeral-signing allowlist"]
 
     findings: list[str] = []
     normalized_shell = content.replace("\\\n", " ")
@@ -306,7 +329,7 @@ def _audit_file(workflow: Path) -> list[str]:
         pattern.search(content)
         for pattern in (APK_REFERENCE, GENERIC_OUTPUT, SIGNING, RELEASE_UPLOAD)
     )
-    if (gradle_build or has_apk_output) and not (disabled_apk_workflow or safe_debug_workflow or safe_release_validation or safe_freerdp_native):
+    if (gradle_build or has_apk_output) and not (disabled_apk_workflow or safe_debug_workflow or safe_freerdp_native):
         findings.append(f"{workflow}: APK build, signing, or publication route is not disabled")
 
     if not (disabled_apk_workflow or safe_debug_workflow or safe_release_validation or safe_freerdp_native):
