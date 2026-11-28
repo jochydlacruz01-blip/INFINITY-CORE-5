@@ -208,14 +208,19 @@ internal sealed class FileTransferSandbox
     {
         var count = 0;
         long total = 0;
-        foreach (var path in Directory.EnumerateFiles(directory, "*.blob", SearchOption.TopDirectoryOnly))
+        foreach (var path in Directory.EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly))
         {
+            var name = Path.GetFileName(path);
+            var isBlob = name.EndsWith(".blob", StringComparison.Ordinal);
+            var isTemporary = name.EndsWith(".tmp", StringComparison.Ordinal);
+            if (!isBlob && !isTemporary) continue;
             RejectReparsePoint(path);
             var info = new FileInfo(path);
-            count++;
+            if (isBlob || (isTemporary && !name.EndsWith(".meta.tmp", StringComparison.Ordinal)))
+                count++;
             total = checked(total + info.Length);
         }
-        if (total > _quotaBytes) throw new InvalidDataException("Existing sandbox data exceeds the configured device quota.");
+        if (total > _quotaBytes) throw new InvalidDataException("Existing sandbox data or abandoned temporary uploads exceed the configured device quota.");
         return (count, total);
     }
 
