@@ -567,6 +567,8 @@ private fun Infinity08App(resumeSignal: Int) {
                 if (saved && previousWallpaper != uri.toString()) {
                     releaseUnusedWorkspaceWallpaperPermission(previousWallpaper, workspace)
                 } else if (!saved) {
+                    // Keep the visible selection aligned with the durable preference.
+                    wallpaperUri = previousWallpaper?.let(Uri::parse)
                     if (previousWallpaper != uri.toString()) {
                         releaseUnusedWorkspaceWallpaperPermission(uri.toString(), workspace)
                     }
@@ -643,28 +645,7 @@ private fun Infinity08App(resumeSignal: Int) {
     val windows = remember {
         mutableStateListOf<DeskWindow>().apply {
             val recovery = infinityRecoverWindowSnapshot(prefs)
-            val array = JSONArray(recovery.json)
-            for (i in 0 until array.length()) {
-                val item = array.getJSONObject(i)
-                val kind = item.getString("kind")
-                val restoredWorkspace = item.getInt("workspace")
-                add(
-                    DeskWindow(
-                        id = infinityNormalizeRestoredWindowId(
-                            item.getString("id"), kind, restoredWorkspace
-                        ),
-                        title = item.getString("title"),
-                        kind = kind,
-                        x = infinityNormalizeWindowCoordinate(item.getDouble("x").toFloat(), 24f),
-                        y = infinityNormalizeWindowCoordinate(item.getDouble("y").toFloat(), 100f),
-                        width = infinityNormalizeWindowDimension(item.getDouble("width").toFloat(), 370f, 240f, 900f),
-                        height = infinityNormalizeWindowDimension(item.getDouble("height").toFloat(), 330f, 180f, 900f),
-                        minimized = item.getBoolean("minimized"),
-                        workspace = restoredWorkspace,
-                        maximized = item.getBoolean("maximized")
-                    )
-                )
-            }
+            addAll(infinityParseWindowSnapshot(recovery.json))
             if (recovery.restoredFromBackup || recovery.preservedCorruptSnapshot) {
                 Log.w("INFINITY_WINDOW_RECOVERY", "AURORA snapshot recovery completed; backupRestored=${recovery.restoredFromBackup}, corruptEvidencePreserved=${recovery.preservedCorruptSnapshot}")
             }
@@ -748,7 +729,20 @@ private fun Infinity08App(resumeSignal: Int) {
             )
         }
         if (!infinityCommitWindowSnapshot(prefs, array.toString())) {
-            Log.e("INFINITY_WINDOW_RECOVERY", "AURORA snapshot write rejected to protect recoverable window data.")
+            // A failed durable write must not leave the live window list ahead of
+            // the last recoverable snapshot. Restore the last-known-good records,
+            // including workspace ownership, geometry, minimized/maximized state
+            // and z-order, so the next launch cannot silently diverge.
+            val recovery = infinityRecoverWindowSnapshot(prefs)
+            val restoredWindows = infinityParseWindowSnapshot(recovery.json)
+            windows.clear()
+            windows.addAll(restoredWindows)
+            Log.e("INFINITY_WINDOW_RECOVERY", "AURORA snapshot write failed; restored the last durable window snapshot.")
+            Toast.makeText(
+                context,
+                "No se pudo guardar el estado de las ventanas. Se restauró el último estado guardado.",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -775,7 +769,10 @@ private fun Infinity08App(resumeSignal: Int) {
         if (workspace == 1 && prefs.contains("focused_window_id")) {
             editor.remove("focused_window_id")
         }
-        editor.apply()
+        if (!editor.commit()) {
+            Log.e("INFINITY_WINDOW_RECOVERY", "Could not persist focused window for workspace $workspace.")
+            Toast.makeText(context, "No se pudo guardar la ventana activa de este escritorio.", Toast.LENGTH_LONG).show()
+        }
     }
 
     // Every activation path must update both logical focus and visual z-order.
