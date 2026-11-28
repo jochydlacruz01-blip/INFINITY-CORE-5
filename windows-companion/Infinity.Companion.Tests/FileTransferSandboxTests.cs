@@ -10,7 +10,7 @@ public sealed class FileTransferSandboxTests
         {
             var sandbox = new FileTransferSandbox(root);
             var bytes = System.Text.Encoding.UTF8.GetBytes("private tablet data");
-            var stored = await sandbox.StoreAsync("tablet-a", new MemoryStream(bytes),
+            var stored = await sandbox.StoreAsync("tablet-a", "sample.bin", new MemoryStream(bytes),
                 Convert.ToHexString(SHA256.HashData(bytes)), CancellationToken.None);
 
             var ownerFiles = await sandbox.ListAsync("tablet-a", CancellationToken.None);
@@ -51,7 +51,7 @@ public sealed class FileTransferSandboxTests
         {
             var sandbox = new FileTransferSandbox(root);
             var bytes = new byte[] { 10, 20, 30 };
-            var stored = await sandbox.StoreAsync("tablet-integrity", new MemoryStream(bytes),
+            var stored = await sandbox.StoreAsync("tablet-integrity", "sample.bin", new MemoryStream(bytes),
                 Convert.ToHexString(SHA256.HashData(bytes)), CancellationToken.None);
             var blob = Directory.EnumerateFiles(root, stored.FileId + ".blob", SearchOption.AllDirectories).Single();
             await File.WriteAllBytesAsync(blob, new byte[] { 99, 98, 97 });
@@ -71,7 +71,7 @@ public sealed class FileTransferSandboxTests
             var sandbox = new FileTransferSandbox(root, maxFilesPerDevice: 1);
             var bytes = new byte[] { 7 };
             var digest = Convert.ToHexString(SHA256.HashData(bytes));
-            await sandbox.StoreAsync("tablet-quota-a", new MemoryStream(bytes), digest, CancellationToken.None);
+            await sandbox.StoreAsync("tablet-quota-a", "sample.bin", new MemoryStream(bytes), digest, CancellationToken.None);
 
             await Assert.ThrowsAsync<InvalidOperationException>(() => sandbox.StoreAsync(
                 "tablet-quota-a", new MemoryStream(bytes), digest, CancellationToken.None));
@@ -92,8 +92,8 @@ public sealed class FileTransferSandboxTests
             var sandbox = new FileTransferSandbox(root);
             var bytes = new byte[] { 4, 5, 6 };
             var digest = Convert.ToHexString(SHA256.HashData(bytes));
-            var first = await sandbox.StoreAsync("tablet-delete-a", new MemoryStream(bytes), digest, CancellationToken.None);
-            var second = await sandbox.StoreAsync("tablet-delete-b", new MemoryStream(bytes), digest, CancellationToken.None);
+            var first = await sandbox.StoreAsync("tablet-delete-a", "sample.bin", new MemoryStream(bytes), digest, CancellationToken.None);
+            var second = await sandbox.StoreAsync("tablet-delete-b", "sample.bin", new MemoryStream(bytes), digest, CancellationToken.None);
 
             Assert.True(await sandbox.DeleteAsync("tablet-delete-a", first.FileId, CancellationToken.None));
             Assert.Empty(await sandbox.ListAsync("tablet-delete-a", CancellationToken.None));
@@ -126,7 +126,7 @@ public sealed class FileTransferSandboxTests
         {
             var sandbox = new FileTransferSandbox(root, quotaBytes: 3);
             var first = new byte[] { 1, 2, 3 };
-            await sandbox.StoreAsync("tablet-byte-quota", new MemoryStream(first),
+            await sandbox.StoreAsync("tablet-byte-quota", "sample.bin", new MemoryStream(first),
                 Convert.ToHexString(SHA256.HashData(first)), CancellationToken.None);
 
             var extra = new byte[] { 4 };
