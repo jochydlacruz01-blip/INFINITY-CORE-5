@@ -868,11 +868,15 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
     LaunchedEffect(installedPackageNames, workspace) {
         val normalized = infinityNormalizeDesktopShortcutPackages(desktopShortcutPackages, installedPackageNames)
         if (normalized != desktopShortcutPackages) {
-            desktopShortcutPackages = normalized
-            prefs.edit().putString(
+            val committed = prefs.edit().putString(
                 infinityWorkspaceDesktopShortcutKey(workspace),
                 infinitySerializeDesktopShortcutPackages(normalized)
-            ).apply()
+            ).commit()
+            if (committed) {
+                desktopShortcutPackages = normalized
+            } else {
+                Log.e("INFINITY_WORKSPACE", "Shortcut cleanup persistence failed; live state was retained.")
+            }
         }
     }
     val desktopItems = remember(desktopBaseItems, desktopShortcutPackages, installedApps) {
