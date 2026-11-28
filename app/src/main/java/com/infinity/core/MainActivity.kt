@@ -1329,7 +1329,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                             .hoverable(shortcutInteraction)
                             .focusable(interactionSource = shortcutInteraction)
                             .testTag("infinity-desktop-shortcut-${item.id}")
-                            .pointerInput(item.id, referenceRail, workspace, desktopItems, maxW.value, maxH.value, density.density) {
+                            .pointerInput(item.id, referenceRail, workspace, desktopItems, maxW.value, maxH.value, density.density, dockSafeBottom, dockVisible, dockPosition, desktopIconMetrics) {
                                 if (!referenceRail) {
                                     var transaction: InfinityDesktopIconDragTransaction? = null
                                     fun persistSnapshot(targetWorkspace: Int, positions: Map<String, Offset>) {
