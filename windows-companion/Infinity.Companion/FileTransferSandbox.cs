@@ -230,8 +230,13 @@ internal sealed class FileTransferSandbox
         await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
             4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
         if (input.Length is <= 0 or > 4096) throw new InvalidDataException("Sandbox metadata size is invalid.");
-        var metadata = await JsonSerializer.DeserializeAsync<FileMetadata>(input, JsonOptions, cancellationToken)
-            ?? throw new InvalidDataException("Sandbox metadata is invalid.");
+        FileMetadata metadata;
+        try
+        {
+            metadata = await JsonSerializer.DeserializeAsync<FileMetadata>(input, JsonOptions, cancellationToken)
+                ?? throw new InvalidDataException("Sandbox metadata is empty.");
+        }
+        catch (JsonException ex) { throw new InvalidDataException("Sandbox metadata JSON is malformed.", ex); }
         try { ValidateFileId(metadata.FileId); }
         catch (ArgumentException ex) { throw new InvalidDataException("Sandbox metadata contains an invalid file identifier.", ex); }
         try { ValidateFileName(metadata.FileName); }
