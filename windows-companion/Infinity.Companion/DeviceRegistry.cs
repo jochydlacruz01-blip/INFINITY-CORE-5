@@ -128,17 +128,16 @@ internal sealed class DeviceRegistry
 
         foreach (var item in document.Approved)
         {
-            if (!IsValidDeviceId(item.DeviceId) ||
-                NormalizeSha256(item.CertificateSha256) is null)
-                throw new InvalidDataException("The INFINITY device registry contains an invalid approved device.");
-            _approved[item.DeviceId] = item;
+            if (item is null || !IsValidDeviceId(item.DeviceId) ||
+                NormalizeSha256(item.CertificateSha256) is null ||
+                item.ApprovedAtUtc == default || item.LastSeenUtc == default ||
+                !_approved.TryAdd(item.DeviceId, item))
+                throw new InvalidDataException("The INFINITY device registry contains an invalid or duplicate approved device.");
         }
         foreach (var id in document.Revoked)
         {
-            if (!IsValidDeviceId(id))
-                throw new InvalidDataException("The INFINITY device registry contains an invalid revoked device.");
-            _revoked.Add(id);
-            _approved.Remove(id);
+            if (!IsValidDeviceId(id) || !_revoked.Add(id) || _approved.ContainsKey(id))
+                throw new InvalidDataException("The INFINITY device registry contains an invalid, duplicate, or simultaneously approved and revoked device.");
         }
     }
 
