@@ -417,29 +417,40 @@ class InfinityDesktopEmulatorTest {
         val label = candidate.loadLabel(context.packageManager).toString()
         val preferences = context.getSharedPreferences("infinity_desktop", 0)
 
+        Log.i("INFINITY_DOCK_PERSISTENCE", "TEST_START package=$packageName label=$label prefsFile=infinity_desktop initial=${preferences.getString("dock_favorites", "")}")
         compose.onNodeWithContentDescription("START").performClick()
         settleComposeFrame()
         compose.onNode(hasSetTextAction()).performTextInput(label)
         settleComposeFrame()
         compose.onNodeWithTag("infinity-start-installed-app-$packageName").assertExists()
-        compose.onNodeWithTag("infinity-dock-favorite-toggle-$packageName")
-            .assertExists()
-            .performClick()
-        compose.waitUntil(timeoutMillis = 5_000) {
+        Log.i("INFINITY_DOCK_PERSISTENCE", "CATALOG_ITEM_VISIBLE package=$packageName")
+        val favoriteToggle = compose.onNodeWithTag("infinity-dock-favorite-toggle-$packageName")
+        favoriteToggle.assertExists()
+        favoriteToggle.assertTextEquals("ANCLAR")
+        Log.i("INFINITY_DOCK_PERSISTENCE", "PIN_ACTION_BEGIN package=$packageName")
+        favoriteToggle.performClick()
+        settleComposeFrame()
+        val persistedAfterPin = preferences.getString("dock_favorites", "").orEmpty()
+        Log.i("INFINITY_DOCK_PERSISTENCE", "PIN_ACTION_END package=$packageName persisted=$persistedAfterPin")
+        waitForComposeCondition(timeoutMillis = 5_000) {
             preferences.getString("dock_favorites", "").orEmpty()
                 .lineSequence().any { it.trim() == packageName }
         }
+        Log.i("INFINITY_DOCK_PERSISTENCE", "PREFERENCE_CONFIRMED package=$packageName")
         waitForComposeCondition(timeoutMillis = 5_000) {
             compose.onAllNodesWithTag("infinity-dock-app-$packageName")
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        Log.i("INFINITY_DOCK_PERSISTENCE", "DOCK_ITEM_VISIBLE package=$packageName")
 
+        Log.i("INFINITY_DOCK_PERSISTENCE", "ACTIVITY_RECREATE_BEGIN package=$packageName")
         compose.activityRule.scenario.recreate()
         settleComposeFrame()
+        val persistedAfterRecreate = preferences.getString("dock_favorites", "").orEmpty()
+        Log.i("INFINITY_DOCK_PERSISTENCE", "ACTIVITY_RECREATE_END package=$packageName persisted=$persistedAfterRecreate")
         assertTrue(
-            "El favorito debe sobrevivir a la recreación de la Activity",
-            preferences.getString("dock_favorites", "").orEmpty()
-                .lineSequence().any { it.trim() == packageName }
+            "El favorito debe sobrevivir a la recreación de la Activity: package=$packageName persisted=$persistedAfterRecreate",
+            persistedAfterRecreate.lineSequence().any { it.trim() == packageName }
         )
         waitForComposeCondition(timeoutMillis = 5_000) {
             compose.onAllNodesWithTag("infinity-dock-app-$packageName")
