@@ -24,7 +24,7 @@ using var serverCertificate = new X509Certificate2(
     X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.EphemeralKeySet);
 using var clientCaCertificate = X509Certificate2.CreateFromPemFile(caCertificatePath);
 
-if (!FixedTimeHexEquals(expectedCaSha256, Sha256(clientCaCertificate.RawData)))
+if (!CompanionCrypto.FixedTimeHexEquals(expectedCaSha256, CompanionCrypto.Sha256(clientCaCertificate.RawData)))
     throw new InvalidOperationException("Configured client CA certificate does not match its pinned SHA-256 fingerprint.");
 
 var registryPath = builder.Configuration["Companion:DeviceRegistryPath"]
@@ -189,8 +189,7 @@ internal sealed class ClientCertificatePolicy(
         if (DateTime.UtcNow < certificate.NotBefore.ToUniversalTime() ||
             DateTime.UtcNow > certificate.NotAfter.ToUniversalTime()) return false;
         var deviceId = certificate.GetNameInfo(X509NameType.SimpleName, false);
-        if (!registry.IsRevoked(deviceId)) { /* approval is checked after chain validation */ }
-        else return false;
+        if (registry.IsRevoked(deviceId)) return false;
 
         var clientAuth = certificate.Extensions
             .OfType<X509EnhancedKeyUsageExtension>()
