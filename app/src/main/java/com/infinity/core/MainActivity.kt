@@ -1758,7 +1758,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     advancedOpen = false
                 }
 
-                DockAction("◉", "CONNECT", Color(0xFF37D8FF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = windows.any { it.id == "connect" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id }) {
+                DockAction("◉", "CONNECT", Color(0xFF37D8FF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = windows.any { it.kind == "connect" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id }) {
                     // INFINITY CONNECT is a first-class desktop workspace module, not
                     // an external-app shortcut. Reuse the existing AURORA window identity
                     // so the Dock task entry, focus order and persisted geometry stay unified.
@@ -1788,6 +1788,18 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                 DockAction("◈", "APPS", Color(0xFF9DABFF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = windows.any { it.kind == "apps" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id }) {
                     focusedWindowId = openInfinityWindow(
                         "apps", windows, auroraWindowManager, workspace,
+                        maxW.value, maxH.value, dockSafeBottom, dockSafeTop
+                    )
+                    dashboardOpen = false
+                    startOpen = false
+                    orbitOpen = false
+                    controlOpen = false
+                    advancedOpen = false
+                }
+
+                DockAction("✎", "NOTES", Color(0xFFFFD27A), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = windows.any { it.kind == "notes" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id }) {
+                    focusedWindowId = openInfinityWindow(
+                        "notes", windows, auroraWindowManager, workspace,
                         maxW.value, maxH.value, dockSafeBottom, dockSafeTop
                     )
                     dashboardOpen = false
