@@ -22,6 +22,13 @@ class InfinityDockResponsivePolicyTest {
         assertEquals(88f, infinityStartPanelBottomPaddingDp(800f, 712f), 0f)
     }
 
+    @Test fun startPanelTopTracksTheMeasuredTopDock() {
+        assertEquals(96f, infinityStartPanelTopPaddingDp(96f), 0f)
+        assertEquals(0f, infinityStartPanelTopPaddingDp(0f), 0f)
+        assertEquals(0f, infinityStartPanelTopPaddingDp(Float.NaN), 0f)
+        assertEquals(0f, infinityStartPanelTopPaddingDp(Float.NEGATIVE_INFINITY), 0f)
+    }
+
     @Test fun startPanelHeightIsLimitedToTheAreaAboveTheDock() {
         assertEquals(664f, infinityStartPanelMaxHeightDp(688f), 0f)
         assertEquals(1f, infinityStartPanelMaxHeightDp(10f), 0f)

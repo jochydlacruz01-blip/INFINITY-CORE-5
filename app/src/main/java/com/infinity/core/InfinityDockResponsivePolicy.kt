@@ -33,3 +33,8 @@ internal fun infinityStartPanelBottomPaddingDp(
 /** Caps the Start panel to the space above the Dock while preserving a small top margin. */
 internal fun infinityStartPanelMaxHeightDp(dockSafeBottomDp: Float): Float =
     if (dockSafeBottomDp.isFinite()) (dockSafeBottomDp - 24f).coerceAtLeast(1f) else 1f
+
+
+/** Top inset that keeps a Start surface below a Dock positioned at the top edge. */
+internal fun infinityStartPanelTopPaddingDp(dockSafeTopDp: Float): Float =
+    dockSafeTopDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f

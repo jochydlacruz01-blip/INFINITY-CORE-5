@@ -403,6 +403,39 @@ class InfinityDesktopEmulatorTest {
         }
     }
 
+    @Test(timeout = 90_000)
+    fun dockKeepsPrimaryActionsPinnedAndStartPanelBelowTopTaskbar() {
+        val preferences = context.getSharedPreferences("infinity_desktop", 0)
+        preferences.edit().putString("dock_position", "TOP").commit()
+        compose.activityRule.scenario.recreate()
+        settleComposeFrame()
+
+        listOf(
+            "infinity-dock-home",
+            "infinity-dock-start",
+            "infinity-dock-orbit",
+            "infinity-dock-control",
+            "infinity-dock-advanced",
+            "infinity-dock-scroll-region",
+            "infinity-dock-system-tray",
+            "infinity-dock-clock"
+        ).forEach { tag ->
+            compose.onNodeWithTag(tag).assertExists()
+            compose.onNodeWithTag(tag).assertIsDisplayed()
+        }
+
+        val dockBottom = compose.onNodeWithTag("infinity-dock")
+            .fetchSemanticsNode().boundsInRoot.bottom
+        compose.onNodeWithContentDescription("START").performClick()
+        settleComposeFrame()
+        val startTop = compose.onNodeWithTag("infinity-start-panel")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "START must be placed below the top Dock: panelTop=$startTop dockBottom=$dockBottom",
+            startTop >= dockBottom
+        )
+    }
+
     @Test(timeout = 120_000)
     fun dockFavoriteCanBePinnedAndPersistsAcrossActivityRecreation() {
         val launcherIntent = android.content.Intent(android.content.Intent.ACTION_MAIN)

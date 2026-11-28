@@ -1802,7 +1802,6 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     // Esto evita que los accesos fijos, las ventanas y la bandeja se pisen
                     // cuando la tablet cambia de orientación o hay varias ventanas abiertas.
                     .fillMaxWidth()
-                    .horizontalScroll(dockScrollState, enabled = dockScrollEnabled)
                     .graphicsLayer { scaleX = dockScale; scaleY = dockScale }
                     .then(
                         if (fluentTaskbar) Modifier.widthIn(max = 720.dp)
@@ -1852,7 +1851,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     dockSpacing.dp.coerceIn(2.dp, 24.dp)
                 )
             ) {
-                DockAction(if (futuristicDesktop && maxW >= 600.dp) "▦" else "⌂", "HOME", accent, iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = dashboardOpen) {
+                DockAction(if (futuristicDesktop && maxW >= 600.dp) "▦" else "⌂", "HOME", accent, iconPack, iconScale = dockIconScale, compact = maxW < 600.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = dashboardOpen) {
                     dashboardOpen = true
                     startOpen = false
                     orbitOpen = false
@@ -1860,7 +1859,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     advancedOpen = false
                 }
 
-                DockAction(if (futuristicDesktop && maxW >= 600.dp) "⌕" else "✦", "START", accent, iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = startOpen) {
+                DockAction(if (futuristicDesktop && maxW >= 600.dp) "⌕" else "✦", "START", accent, iconPack, iconScale = dockIconScale, compact = maxW < 600.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = startOpen) {
                     startOpen = !startOpen
                     if (startOpen) {
                         search = ""
@@ -1870,9 +1869,9 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     controlOpen = false
                     advancedOpen = false
                 }
-                if (maxW >= 600.dp && futuristicDesktop) {
+                if (maxW >= 760.dp && futuristicDesktop) {
                     Row(
-                        Modifier.widthIn(min = 150.dp, max = 260.dp).height(42.dp)
+                        Modifier.widthIn(min = 120.dp, max = 220.dp).height(42.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(Brush.linearGradient(listOf(Color(0xDD102B49), Color(0xCC101A35), Color(0xDD1A2450))))
                             .border(1.dp, Brush.horizontalGradient(listOf(Color(0xAA38DFFF), Color(0x887E79FF))), RoundedCornerShape(14.dp))
@@ -1892,7 +1891,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     }
                 }
 
-                DockAction(if (futuristicDesktop && maxW >= 600.dp) "∞" else "◎", "ORBIT", Color(0xFFB69CFF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = orbitOpen) {
+                DockAction(if (futuristicDesktop && maxW >= 600.dp) "∞" else "◎", "ORBIT", Color(0xFFB69CFF), iconPack, iconScale = dockIconScale, compact = maxW < 600.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = orbitOpen) {
                     // ORBIT is an explicit launcher command: repeated activation must never
                     // cancel the opening transition while accessibility dispatch is settling.
                     orbitOpen = true
@@ -1901,14 +1900,14 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     advancedOpen = false
                 }
 
-                DockAction(if (futuristicDesktop && maxW >= 600.dp) "⬡" else "☷", "CONTROL", Color(0xFFFFC27A), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = controlOpen) {
+                DockAction(if (futuristicDesktop && maxW >= 600.dp) "⬡" else "☷", "CONTROL", Color(0xFFFFC27A), iconPack, iconScale = dockIconScale, compact = maxW < 600.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = controlOpen) {
                     controlOpen = !controlOpen
                     if (controlOpen) controlMode = "personalization"
                     startOpen = false
                     orbitOpen = false
                     advancedOpen = false
                 }
-DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED", accent, iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = advancedOpen) {
+DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED", accent, iconPack, iconScale = dockIconScale, compact = maxW < 600.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = advancedOpen) {
     advancedOpen = !advancedOpen
     startOpen = false
     orbitOpen = false
@@ -1921,81 +1920,96 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                         .background(Color.White.copy(alpha = 0.30f))
                 )
 
-                dockFavorites.mapNotNull { packageName ->
-                    installedApps.firstOrNull { it.packageName == packageName }
-                }.forEach { app ->
-                    DockInstalledAppAction(
-                        app = app,
-                        accent = accent,
-                        iconScale = dockIconScale,
-                        compact = maxW < 390.dp,
-                        onClick = {
-                            launchApp(app.packageName)
-                            dashboardOpen = false
-                            startOpen = false
-                            orbitOpen = false
-                            controlOpen = false
-                            advancedOpen = false
-                        }
-                    )
-                }
-
-                infinityWorkspaceWindowIds(windows.map { it.id }, windows.associate { it.id to it.workspace }, workspace).mapNotNull { id -> windows.firstOrNull { it.id == id } }.let { workspaceWindows ->
-                    val allTaskIds = infinityDockWindowIds(
-                        workspaceWindows.map { it.id },
-                        workspaceWindows.associate { it.id to it.minimized }
-                    )
-                    val visibleTaskLimit = infinityDockVisibleTaskLimit(maxW.value)
-                    val visibleTaskIds = infinityDockVisibleTaskIds(allTaskIds, visibleTaskLimit)
-                    visibleTaskIds.forEach { taskId ->
-                        val task = workspaceWindows.firstOrNull { it.id == taskId } ?: return@forEach
-                        DockAction(if (task.minimized) "□" else "▣", infinityDockLabel(task.title), accent, iconPack, iconScale = dockIconScale, showRunningIndicator = dockIndicatorsEnabled, running = !task.minimized, compact = maxW < 390.dp, fluentStyle = fluentTaskbar, active = !task.minimized && focusedWindowId == task.id) {
-                            val idx = windows.indexOfFirst { it.id == task.id }
-                            if (idx >= 0) {
-                                val tappedTask = windows[idx]
-                                val activation = infinityDockResolveActivation(
-                                    tappedTask.id, focusedWindowId, tappedTask.minimized
-                                )
-                                val minimizeTask = activation == null
-                                windows[idx] = tappedTask.copy(minimized = minimizeTask)
-                                if (minimizeTask) {
-                                    focusedWindowId = infinityResolveWorkspaceFocus(
-                                        null, windows.map { it.id },
-                                        windows.associate { it.id to it.workspace },
-                                        windows.filter { it.minimized }.map { it.id }.toSet(), workspace
-                                    )
-                                } else {
-                                    // Dock activation must update both logical focus and AURORA z-order.
-                                    focusWindowToFront(tappedTask.id)
-                                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .horizontalScroll(dockScrollState, enabled = dockScrollEnabled)
+                        .testTag("infinity-dock-scroll-region"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(dockSpacing.dp.coerceIn(2.dp, 24.dp))
+                ) {
+                    dockFavorites.mapNotNull { packageName ->
+                        installedApps.firstOrNull { it.packageName == packageName }
+                    }.forEach { app ->
+                        DockInstalledAppAction(
+                            app = app,
+                            accent = accent,
+                            iconScale = dockIconScale,
+                            compact = maxW < 600.dp,
+                            onClick = {
+                                launchApp(app.packageName)
+                                dashboardOpen = false
+                                startOpen = false
+                                orbitOpen = false
+                                controlOpen = false
+                                advancedOpen = false
                             }
-                            dashboardOpen = false
-                            startOpen = false
-                            orbitOpen = false
-                            controlOpen = false
-                            advancedOpen = false
-                        }
+                        )
                     }
-                    val hiddenTaskCount = infinityDockHiddenTaskCount(allTaskIds.size, visibleTaskIds.size)
-                    if (hiddenTaskCount > 0) {
-                        DockAction("⋯", "MÁS VENTANAS: $hiddenTaskCount", accent, iconPack, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar) {
-                            orbitOpen = true
-                            dashboardOpen = false
-                            startOpen = false
-                            controlOpen = false
-                            advancedOpen = false
+    
+                    infinityWorkspaceWindowIds(windows.map { it.id }, windows.associate { it.id to it.workspace }, workspace).mapNotNull { id -> windows.firstOrNull { it.id == id } }.let { workspaceWindows ->
+                        val allTaskIds = infinityDockWindowIds(
+                            workspaceWindows.map { it.id },
+                            workspaceWindows.associate { it.id to it.minimized }
+                        )
+                        val visibleTaskLimit = infinityDockVisibleTaskLimit(maxW.value)
+                        val visibleTaskIds = infinityDockVisibleTaskIds(allTaskIds, visibleTaskLimit)
+                        visibleTaskIds.forEach { taskId ->
+                            val task = workspaceWindows.firstOrNull { it.id == taskId } ?: return@forEach
+                            DockAction(if (task.minimized) "□" else "▣", infinityDockLabel(task.title), accent, iconPack, iconScale = dockIconScale, showRunningIndicator = dockIndicatorsEnabled, running = !task.minimized, compact = maxW < 600.dp, fluentStyle = fluentTaskbar, active = !task.minimized && focusedWindowId == task.id) {
+                                val idx = windows.indexOfFirst { it.id == task.id }
+                                if (idx >= 0) {
+                                    val tappedTask = windows[idx]
+                                    val activation = infinityDockResolveActivation(
+                                        tappedTask.id, focusedWindowId, tappedTask.minimized
+                                    )
+                                    val minimizeTask = activation == null
+                                    windows[idx] = tappedTask.copy(minimized = minimizeTask)
+                                    if (minimizeTask) {
+                                        focusedWindowId = infinityResolveWorkspaceFocus(
+                                            null, windows.map { it.id },
+                                            windows.associate { it.id to it.workspace },
+                                            windows.filter { it.minimized }.map { it.id }.toSet(), workspace
+                                        )
+                                    } else {
+                                        // Dock activation must update both logical focus and AURORA z-order.
+                                        focusWindowToFront(tappedTask.id)
+                                    }
+                                }
+                                dashboardOpen = false
+                                startOpen = false
+                                orbitOpen = false
+                                controlOpen = false
+                                advancedOpen = false
+                            }
+                        }
+                        val hiddenTaskCount = infinityDockHiddenTaskCount(allTaskIds.size, visibleTaskIds.size)
+                        if (hiddenTaskCount > 0) {
+                            DockAction("⋯", "MÁS VENTANAS: $hiddenTaskCount", accent, iconPack, compact = maxW < 600.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar) {
+                                orbitOpen = true
+                                dashboardOpen = false
+                                startOpen = false
+                                controlOpen = false
+                                advancedOpen = false
+                            }
                         }
                     }
                 }
+                Box(
+                    Modifier.width(1.dp).height(38.dp)
+                        .background(Color.White.copy(alpha = 0.24f))
+                )
 
                 InfinityReferenceSystemTray(
-                    modifier = Modifier.padding(horizontal = 6.dp).clickable {
+                    compact = maxW < 600.dp,
+                    modifier = Modifier.padding(horizontal = if (maxW < 600.dp) 2.dp else 6.dp).clickable {
                         controlOpen = true
                         controlMode = "personalization"
                         startOpen = false
                         orbitOpen = false
                         advancedOpen = false
-                    }
+                    }.testTag("infinity-dock-system-tray")
                 )
 
                 Column(
@@ -2008,7 +2022,8 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                             orbitOpen = false
                             advancedOpen = false
                         }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .padding(horizontal = if (maxW < 600.dp) 6.dp else 10.dp, vertical = 5.dp)
+                        .testTag("infinity-dock-clock")
                         .semantics(mergeDescendants = true) {
                             contentDescription = "Hora y fecha. Abrir centro de control"
                         },
@@ -2017,16 +2032,18 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                     Text(
                         clockText,
                         color = Color.White,
-                        fontSize = 13.sp,
+                        fontSize = if (maxW < 600.dp) 11.sp else 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Text(
-                        dateText,
-                        color = Color(0xFFB7CBE7),
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1
-                    )
+                    if (maxW >= 600.dp) {
+                        Text(
+                            dateText,
+                            color = Color(0xFFB7CBE7),
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
             }
@@ -2038,7 +2055,10 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                         dockVisible = true
                         prefs.edit().putBoolean("dock_visible", true).apply()
                     },
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).zIndex(30f).testTag("infinity-dock-show"),
+                    modifier = Modifier
+                        .align(if (dockPosition == InfinityDockPosition.TOP) Alignment.TopCenter else Alignment.BottomCenter)
+                        .padding(top = if (dockPosition == InfinityDockPosition.TOP) 18.dp else 0.dp, bottom = if (dockPosition == InfinityDockPosition.BOTTOM) 18.dp else 0.dp)
+                        .zIndex(30f).testTag("infinity-dock-show"),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF173653))
                 ) { Text("MOSTRAR DOCK", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 10.sp) }
             }
@@ -2046,11 +2066,21 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
             // INFINITY START: búsqueda y catálogo de aplicaciones.
             if (startOpen) {
                 Card(
-                    Modifier.then(if (fluentTaskbar || iconPack == "windows11") Modifier.align(Alignment.BottomCenter) else Modifier.align(Alignment.BottomStart))
+                    Modifier.then(
+                        when {
+                            dockPosition == InfinityDockPosition.TOP && (fluentTaskbar || iconPack == "windows11") -> Modifier.align(Alignment.TopCenter)
+                            dockPosition == InfinityDockPosition.TOP -> Modifier.align(Alignment.TopStart)
+                            fluentTaskbar || iconPack == "windows11" -> Modifier.align(Alignment.BottomCenter)
+                            else -> Modifier.align(Alignment.BottomStart)
+                        }
+                    )
                         .zIndex(15f)
                         .fillMaxWidth(0.94f)
                         .widthIn(max = 420.dp)
-                        .padding(bottom = infinityStartPanelBottomPaddingDp(maxH.value, dockSafeBottom).dp)
+                        .padding(
+                            top = infinityStartPanelTopPaddingDp(dockSafeTop).dp,
+                            bottom = infinityStartPanelBottomPaddingDp(maxH.value, dockSafeBottom).dp
+                        )
                         .heightIn(max = infinityStartPanelMaxHeightDp((dockSafeBottom - dockSafeTop).coerceAtLeast(1f)).dp)
                         .animateContentSize()
                         .shadow(28.dp, RoundedCornerShape(28.dp))
@@ -3156,7 +3186,7 @@ Spacer(Modifier.height(14.dp))
                             valueRange = 2f..18f
                         )
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Desplazamiento horizontal", color = InfinityMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            Text("Desplazar favoritos y ventanas", color = InfinityMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
                             Switch(
                                 checked = dockScrollEnabled,
                                 onCheckedChange = {
