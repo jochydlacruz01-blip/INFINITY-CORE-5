@@ -9,14 +9,18 @@ It is a Windows .NET 8 service and is intentionally kept separate from the Andro
 - The server certificate is loaded from a PFX whose password is supplied through
   `INFINITY_COMPANION_CERT_PASSWORD`; do not put the password in source control.
 - Client certificates must chain to the configured, SHA-256-pinned CA, be currently
-  valid, carry the TLS Client Authentication EKU, and have a CN explicitly listed in
-  `Companion:AllowedDeviceIds`.
+  valid, carry the TLS Client Authentication EKU, and have a CN and exact certificate SHA-256 fingerprint explicitly approved in the
+  persistent device registry. A matching CN alone is never sufficient.
 - The service binds its listener to the Windows host interfaces on port 7443 by default.
   Restrict inbound firewall access to the private LAN/VPN interface and authorized
   client address ranges. Never publish TCP 3389 or this service directly to the Internet.
 - Session bearer tokens are random 256-bit values, returned once, compared in
   constant time, and expire after 15 minutes. Session state is memory-only: service
   restart invalidates all outstanding tokens (fail closed).
+- Device approvals and revocations are stored in a versioned JSON registry. The
+  administrator tool validates certificate CN, validity, client-auth EKU and CA chain
+  before recording the exact certificate fingerprint. Device self-revocation immediately
+  removes every active session for that device.
 - Heartbeats require monotonically increasing sequence numbers and an explicit
   user-activity signal.
 - Responses are marked `Cache-Control: no-store`.
@@ -82,3 +86,27 @@ unless a reviewed operational requirement demands it.
 This is a source foundation, not a production-ready remote access server. Do not expose it
 to untrusted networks or enable the Android remote-desktop feature gate based on this
 milestone alone.
+
+## Device administration
+
+Run PowerShell 7 or later as Administrator:
+
+```powershell
+.\scripts\Manage-Device.ps1 -Action List
+.\scripts\Manage-Device.ps1 -Action Approve -DeviceId tablet-device-id -CertificatePath C:\secure\tablet-client.cer -ClientCaCertificatePath C:\secure\infinity-client-ca.cer
+.\scripts\Manage-Device.ps1 -Action Revoke -DeviceId tablet-device-id
+```
+
+Approval records the exact certificate SHA-256 fingerprint. The server checks both the
+CA chain and approved fingerprint during TLS client-certificate validation. After an
+administrator-side registry change, restart the Companion service to load the updated
+registry. Device self-revocation is immediate and terminates all sessions.
+
+## Restricted service installation
+
+Publish and review the service binaries on Windows, then run
+scripts/Install-Companion.ps1 from an elevated PowerShell 7 session. The installer
+creates a LocalService Windows service and a firewall rule restricted to Private/Domain
+profiles and the supplied remote-address list (LocalSubnet by default). Grant the service
+identity read access to the certificate and registry directories. Do not add a Public
+profile rule, router port-forward, or Internet exposure.
