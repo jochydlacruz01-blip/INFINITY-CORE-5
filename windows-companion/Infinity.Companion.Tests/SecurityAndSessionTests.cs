@@ -39,7 +39,8 @@ public sealed class DeviceRegistryTests
         var path = NewRegistryPath();
         try
         {
-            var firstProcessRegistry = new DeviceRegistry(path, new[] { deviceId });
+            var firstProcessRegistry = new DeviceRegistry(path);
+            firstProcessRegistry.Approve(deviceId, certificate);
             Assert.True(firstProcessRegistry.TryAuthorize(deviceId, certificate, out _));
             Assert.True(firstProcessRegistry.Revoke(deviceId));
 
