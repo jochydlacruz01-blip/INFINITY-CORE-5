@@ -6,7 +6,7 @@ internal sealed class WindowsRdpTunnelRelay
 {
     private const int BufferSize = 32 * 1024;
 
-    public async Task RunAsync(HttpContext context)
+    public async Task RunAsync(HttpContext context, IdentitySessionStore.Session session)
     {
         using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
         connectTimeout.CancelAfter(TimeSpan.FromSeconds(5));
@@ -21,12 +21,13 @@ internal sealed class WindowsRdpTunnelRelay
 
         var inbound = PumpWebSocketToRdpAsync(webSocket, stream, relayCancellation.Token);
         var outbound = PumpRdpToWebSocketAsync(stream, webSocket, relayCancellation.Token);
+        var leaseMonitor = MonitorSessionLeaseAsync(session, relayCancellation.Token);
 
-        await Task.WhenAny(inbound, outbound);
+        await Task.WhenAny(inbound, outbound, leaseMonitor);
         relayCancellation.Cancel();
         rdpClient.Close();
 
-        try { await Task.WhenAll(inbound, outbound); }
+        try { await Task.WhenAll(inbound, outbound, leaseMonitor); }
         catch (OperationCanceledException) { }
         catch (IOException) { }
         catch (WebSocketException) { }
@@ -41,6 +42,17 @@ internal sealed class WindowsRdpTunnelRelay
                     CancellationToken.None);
             }
             catch (WebSocketException) { }
+        }
+    }
+
+    private static async Task MonitorSessionLeaseAsync(
+        IdentitySessionStore.Session session,
+        CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            if (session.IsExpired) return;
+            await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
         }
     }
 
@@ -76,7 +88,7 @@ internal sealed class WindowsRdpTunnelRelay
                 buffer.AsMemory(0, count),
                 WebSocketMessageType.Binary,
                 endOfMessage: true,
-                cancellationToken);
+                cancellationToken: cancellationToken);
         }
     }
 }
