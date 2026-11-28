@@ -422,16 +422,32 @@ internal fun InfinityConnectEnrollmentPanel(
                                 }.getOrDefault(false)
                                 busy = false
                                 if (revoked) {
-                                    vault.delete("windows-device:$expectedServerId", "remote-session:$expectedServerId")
+                                    val credentialDeleted = vault.delete(
+                                        "windows-device:$expectedServerId",
+                                        "remote-session:$expectedServerId"
+                                    )
+                                    val metadataDeleted = credentialDeleted && prefs.edit()
+                                        .remove("remote_session_id")
+                                        .remove("remote_session_expiry")
+                                        .remove("remote_revocation_pending_session_id")
+                                        .commit()
                                     remoteSessionActive = false
-                                    remoteRevocationPending = false
-                                    remoteSessionId = ""
                                     remoteSessionToken = ""
-                                    remoteSessionExpiry = ""
-                                    prefs.edit().remove("remote_session_id").remove("remote_session_expiry")
-                                        .remove("remote_revocation_pending_session_id").apply()
                                     onRemoteAuthorizationChanged(null)
-                                    status = "Permisos de escritorio revocados en Windows."
+                                    if (credentialDeleted && metadataDeleted) {
+                                        remoteRevocationPending = false
+                                        remoteSessionId = ""
+                                        remoteSessionExpiry = ""
+                                        status = "Permisos de escritorio revocados en Windows y credenciales locales eliminadas."
+                                    } else {
+                                        // Keep the session reference so a later mTLS check can retry
+                                        // cleanup/revocation; never report local deletion as complete.
+                                        prefs.edit()
+                                            .putString("remote_revocation_pending_session_id", remoteSessionId)
+                                            .commit()
+                                        remoteRevocationPending = true
+                                        status = "Windows confirmó la revocación, pero la limpieza local quedó pendiente. No autorices otra sesión hasta resolverla."
+                                    }
                                 } else if (token != null) {
                                     val queued = runCatching {
                                         InfinityConnectSessionSupervisorRuntime.requestAuthenticatedRevocation(
