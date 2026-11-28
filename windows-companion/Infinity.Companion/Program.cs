@@ -78,11 +78,22 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.MapGet("/v1/identity", (HttpContext context) =>
+app.MapGet("/v1/identity", async (HttpContext context) =>
 {
     var certificate = context.Connection.ClientCertificate;
     if (certificate is null || !certificatePolicy.TryGetApprovedDeviceId(certificate, out var deviceId))
         return Results.Unauthorized();
+
+    var capabilities = new List<string> { "identity.read" };
+    if (RemoteDesktopPolicy.Enabled)
+    {
+        var hostStatus = await WindowsRdpHostDiagnostics.InspectAsync(context.RequestAborted);
+        if (hostStatus.ReadyForFutureRelay)
+        {
+            capabilities.Add("remote.display");
+            capabilities.Add("remote.input");
+        }
+    }
 
     return Results.Json(new IdentityResponse(
         deviceId,
@@ -90,7 +101,7 @@ app.MapGet("/v1/identity", (HttpContext context) =>
         "0.11.0",
         "TLS 1.3 · mTLS",
         "identity.read",
-        new[] { "identity.read" }));
+        capabilities.ToArray()));
 });
 
 app.MapGet("/v1/device/self", (HttpContext context) =>
