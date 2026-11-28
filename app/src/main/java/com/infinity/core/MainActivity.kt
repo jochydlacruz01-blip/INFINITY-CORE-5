@@ -777,11 +777,11 @@ private fun Infinity08App(resumeSignal: Int) {
         } else {
             prefs.getString(infinityWorkspaceFocusedWindowKey(normalizedTarget), null)
         }
-        preferences.putInt("active_workspace", normalizedTarget).apply()
+        preferences.putInt(infinityActiveWorkspacePreferenceKey(), normalizedTarget)
+        preferences.apply()
         workspace = normalizedTarget
-        prefs.edit().putInt(infinityActiveWorkspacePreferenceKey(), normalizedTarget).apply()
         focusedWindowId = infinityResolveWorkspaceSwitchFocus(
-            focusedWindowId, windows.map { it.id },
+            targetSavedFocus, windows.map { it.id },
             windows.associate { it.id to it.workspace },
             windows.filter { it.minimized }.map { it.id }.toSet(), normalizedTarget
         )
