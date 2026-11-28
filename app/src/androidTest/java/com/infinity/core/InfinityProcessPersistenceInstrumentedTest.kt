@@ -67,6 +67,9 @@ class InfinityProcessPersistenceInstrumentedTest {
 
     private fun seedThreeWorkspaceState() {
         val windows = expectedWindowsJson()
+        val shortcuts = availableShortcutFixtures()
+        assertTrue("The emulator must expose at least three launchable apps for isolated workspace fixtures",
+            shortcuts.size >= 3)
         val prefs = context.getSharedPreferences("infinity_desktop", Context.MODE_PRIVATE)
         val committed = prefs.edit().clear()
             .putInt("active_workspace", 2)
@@ -79,9 +82,9 @@ class InfinityProcessPersistenceInstrumentedTest {
             .putString(infinityVirtualDesktopWallpaperKey(1), "content://invalid.infinity.test/wallpaper-one")
             .putString(infinityVirtualDesktopWallpaperKey(2), "content://invalid.infinity.test/wallpaper-two")
             .putString(infinityVirtualDesktopWallpaperKey(3), "content://invalid.infinity.test/wallpaper-three")
-            .putString(infinityWorkspaceDesktopShortcutKey(1), infinitySerializeDesktopShortcutPackages(listOf("com.android.settings")))
-            .putString(infinityWorkspaceDesktopShortcutKey(2), infinitySerializeDesktopShortcutPackages(listOf("com.android.settings", "com.android.contacts")))
-            .putString(infinityWorkspaceDesktopShortcutKey(3), infinitySerializeDesktopShortcutPackages(listOf("com.android.camera")))
+            .putString(infinityWorkspaceDesktopShortcutKey(1), infinitySerializeDesktopShortcutPackages(listOf(shortcuts[0])))
+            .putString(infinityWorkspaceDesktopShortcutKey(2), infinitySerializeDesktopShortcutPackages(listOf(shortcuts[0], shortcuts[1])))
+            .putString(infinityWorkspaceDesktopShortcutKey(3), infinitySerializeDesktopShortcutPackages(listOf(shortcuts[2])))
             .putFloat(infinityWorkspaceIconPositionKey(1, "files", "x"), 41f)
             .putFloat(infinityWorkspaceIconPositionKey(1, "files", "y"), 61f)
             .putFloat(infinityWorkspaceIconPositionKey(2, "files", "x"), 142f)
@@ -117,13 +120,14 @@ class InfinityProcessPersistenceInstrumentedTest {
                     context,
                     Uri.parse(prefs.getString(infinityVirtualDesktopWallpaperKey(workspace), null) ?: "")
                 ))
+            val shortcuts = availableShortcutFixtures()
+            val expectedShortcuts = listOf(
+                infinitySerializeDesktopShortcutPackages(listOf(shortcuts[0])),
+                infinitySerializeDesktopShortcutPackages(listOf(shortcuts[0], shortcuts[1])),
+                infinitySerializeDesktopShortcutPackages(listOf(shortcuts[2]))
+            )[workspace - 1]
             assertEquals("$stage: workspace $workspace shortcuts",
-                listOf(
-                    infinitySerializeDesktopShortcutPackages(listOf("com.android.settings")),
-                    infinitySerializeDesktopShortcutPackages(listOf("com.android.settings", "com.android.contacts")),
-                    infinitySerializeDesktopShortcutPackages(listOf("com.android.camera"))
-                )[workspace - 1],
-                prefs.getString(infinityWorkspaceDesktopShortcutKey(workspace), null))
+                expectedShortcuts, prefs.getString(infinityWorkspaceDesktopShortcutKey(workspace), null))
             assertEquals("$stage: workspace $workspace focused window",
                 listOf("notes_1", "files_2", "apps_3")[workspace - 1],
                 prefs.getString(infinityWorkspaceFocusedWindowKey(workspace), null))
@@ -152,6 +156,15 @@ class InfinityProcessPersistenceInstrumentedTest {
             assertEquals("$stage: minimized state at $index", left.getBoolean("minimized"), right.getBoolean("minimized"))
             assertEquals("$stage: maximized state at $index", left.getBoolean("maximized"), right.getBoolean("maximized"))
         }
+    }
+
+    private fun availableShortcutFixtures(): List<String> {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return context.packageManager.queryIntentActivities(launcherIntent, 0)
+            .map { it.activityInfo.packageName }
+            .filter { it != packageName }
+            .distinct()
+            .sorted()
     }
 
     private fun expectedWindowsJson() = """
