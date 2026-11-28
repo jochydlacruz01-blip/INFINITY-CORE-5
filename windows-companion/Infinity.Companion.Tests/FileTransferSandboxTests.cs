@@ -153,7 +153,7 @@ public sealed class FileTransferSandboxTests
             var metadataPath = Directory.EnumerateFiles(root, stored.FileId + ".json", SearchOption.AllDirectories).Single();
             await File.WriteAllTextAsync(metadataPath, "{ not-json");
 
-            await Assert.ThrowsAsync<System.Text.Json.JsonException>(() =>
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
                 sandbox.ListAsync("tablet-corrupt-meta", CancellationToken.None));
         }
         finally { DeleteRoot(root); }
