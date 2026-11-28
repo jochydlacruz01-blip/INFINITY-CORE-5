@@ -539,13 +539,24 @@ private fun Infinity08App(resumeSignal: Int) {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
+            val wallpaperKey = infinityVirtualDesktopWallpaperKey(workspace)
+            val previousWallpaper = prefs.getString(wallpaperKey, null)
             val persisted = infinityTakePersistableWallpaperReadPermission(context, uri)
             // A durable wallpaper is saved only after Android's persisted grant table
             // confirms read access. A temporary selection does not erase the previous
             // recoverable wallpaper reference.
             wallpaperUri = uri
             if (persisted) {
-                prefs.edit().putString(infinityVirtualDesktopWallpaperKey(workspace), uri.toString()).commit()
+                val saved = prefs.edit().putString(wallpaperKey, uri.toString()).commit()
+                if (saved && previousWallpaper != uri.toString()) {
+                    releaseUnusedWorkspaceWallpaperPermission(previousWallpaper, workspace)
+                } else if (!saved) {
+                    Toast.makeText(
+                        context,
+                        "No se pudo guardar el fondo. Se conserva la referencia anterior para el próximo inicio.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             } else {
                 Toast.makeText(
                     context,
@@ -870,6 +881,40 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
             infinitySerializeDesktopShortcutPackages(normalized)
         ).apply()
         if (targetWorkspace == workspace) desktopShortcutPackages = normalized
+    }
+
+    fun moveWorkspaceShortcutAtomically(targetWorkspace: Int, sourceNext: List<String>, targetNext: List<String>) {
+        val source = infinityNormalizeDesktopShortcutPackages(sourceNext, installedPackageNames)
+        val target = infinityNormalizeDesktopShortcutPackages(targetNext, installedPackageNames)
+        // One editor writes both workspace lists together. A process interruption cannot
+        // persist only the destination copy or only the source removal.
+        prefs.edit()
+            .putString(
+                infinityWorkspaceDesktopShortcutKey(workspace),
+                infinitySerializeDesktopShortcutPackages(source)
+            )
+            .putString(
+                infinityWorkspaceDesktopShortcutKey(targetWorkspace),
+                infinitySerializeDesktopShortcutPackages(target)
+            )
+            .apply()
+        desktopShortcutPackages = source
+    }
+
+    fun releaseUnusedWorkspaceWallpaperPermission(uriValue: String?, removedWorkspace: Int) {
+        val value = uriValue?.takeIf { it.isNotBlank() } ?: return
+        val stillReferenced = (1..INFINITY_VIRTUAL_DESKTOP_COUNT).any { otherWorkspace ->
+            otherWorkspace != removedWorkspace &&
+                prefs.getString(infinityVirtualDesktopWallpaperKey(otherWorkspace), null) == value
+        }
+        if (!stillReferenced) {
+            runCatching {
+                context.contentResolver.releasePersistableUriPermission(
+                    Uri.parse(value),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
     }
 
     fun launchApp(packageName: String) {
@@ -2336,8 +2381,7 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                                         val (sourceNext, targetNext) = infinityMoveWorkspaceShortcut(
                                                             desktopShortcutPackages, targetPackages, app.packageName
                                                         )
-                                                        persistWorkspaceShortcutPackages(targetWorkspace, targetNext)
-                                                        persistDesktopShortcutPackages(sourceNext)
+                                                        moveWorkspaceShortcutAtomically(targetWorkspace, sourceNext, targetNext)
                                                         shortcutTransferMenuPackage = null
                                                     }
                                                 )
@@ -3258,12 +3302,23 @@ Spacer(Modifier.height(14.dp))
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("nebula" to "Nebula", "interstellar" to "Interestelar", "punk" to "Punk", "aurora" to "Aurora").forEach { (preset, label) ->
                                 FilterChip(selected = backgroundPreset == preset, onClick = {
-                                backgroundPreset = preset
-                                prefs.edit()
+                                val wallpaperKey = infinityVirtualDesktopWallpaperKey(workspace)
+                                val previousWallpaper = prefs.getString(wallpaperKey, null)
+                                val saved = prefs.edit()
                                     .putString(infinityVirtualDesktopBackgroundPresetKey(workspace), preset)
-                                    .remove(infinityVirtualDesktopWallpaperKey(workspace))
-                                    .apply()
-                                wallpaperUri = null
+                                    .remove(wallpaperKey)
+                                    .commit()
+                                if (saved) {
+                                    backgroundPreset = preset
+                                    wallpaperUri = null
+                                    releaseUnusedWorkspaceWallpaperPermission(previousWallpaper, workspace)
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        "No se pudo guardar el fondo de este escritorio.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
                             }, label = { Text(label) })
                             }
                         }
