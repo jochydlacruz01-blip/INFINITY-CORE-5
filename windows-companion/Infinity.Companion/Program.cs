@@ -105,6 +105,7 @@ app.MapGet("/v1/identity", async (HttpContext context) =>
             capabilities.Add("remote.input");
         }
     }
+    if (fileTransferEnabled) capabilities.Add("file.transfer");
 
     return Results.Json(new IdentityResponse(
         deviceId,
