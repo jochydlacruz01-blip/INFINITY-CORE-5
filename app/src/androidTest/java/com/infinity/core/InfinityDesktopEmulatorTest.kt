@@ -424,6 +424,12 @@ class InfinityDesktopEmulatorTest {
             compose.onNodeWithTag(tag).assertIsDisplayed()
         }
 
+        val scrollBounds = compose.onNodeWithTag("infinity-dock-scroll-region")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "The compact Dock must reserve a visible scroll viewport for favorites and running windows: $scrollBounds",
+            scrollBounds.width > 0f
+        )
         val dockBottom = compose.onNodeWithTag("infinity-dock")
             .fetchSemanticsNode().boundsInRoot.bottom
         compose.onNodeWithContentDescription("START").performClick()

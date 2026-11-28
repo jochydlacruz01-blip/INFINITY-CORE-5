@@ -1795,7 +1795,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     // A floating glass rail preserves the full action surface while leaving
                     // a visible spatial margin around the desktop on every side.
                     .padding(
-                        horizontal = if (fluentTaskbar) 12.dp else if (maxW >= 600.dp && futuristicDesktop) 14.dp else 0.dp,
+                        horizontal = if (fluentTaskbar && maxW < 600.dp) 4.dp else if (fluentTaskbar) 12.dp else if (maxW >= 600.dp && futuristicDesktop) 14.dp else 0.dp,
                         vertical = if (fluentTaskbar) 12.dp else if (maxW >= 600.dp && futuristicDesktop) 12.dp else 0.dp
                     )
                     // Todos los formatos conservan el mismo viewport desplazable.
@@ -1809,7 +1809,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                         else Modifier
                     )
                     .padding(
-                        horizontal = if (fluentTaskbar || iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) 0.dp else 12.dp,
+                        horizontal = if (maxW < 600.dp) 2.dp else if (fluentTaskbar || iconPack == "windows11" || futuristicDesktop) 0.dp else 12.dp,
                         vertical = if (fluentTaskbar || iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) 0.dp else 12.dp
                     )
                     .shadow(
@@ -1839,17 +1839,17 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                         RoundedCornerShape(if (fluentTaskbar) 24.dp else if (maxW >= 600.dp && futuristicDesktop) 28.dp else 20.dp)
                     )
                     .padding(
-                        horizontal = if (fluentTaskbar) 14.dp else if (iconPack == "windows11") 12.dp else if (maxW < 600.dp) 6.dp else 18.dp,
+                        horizontal = if (maxW < 600.dp) 2.dp else if (fluentTaskbar) 14.dp else if (iconPack == "windows11") 12.dp else 18.dp,
                         vertical = if (fluentTaskbar) 6.dp else if (maxW >= 600.dp && futuristicDesktop) 8.dp else if (iconPack == "windows11") 7.dp else 10.dp
                     )
                     .heightIn(min = if (fluentTaskbar) 56.dp else if (maxW >= 600.dp && futuristicDesktop) 72.dp else 60.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (fluentTaskbar) Arrangement.SpaceBetween
-                else if (maxW >= 600.dp && futuristicDesktop) Arrangement.SpaceEvenly
+                horizontalArrangement = if (maxW < 600.dp) {
+                    Arrangement.spacedBy(infinityDockOuterSpacingDp(maxW.value, dockSpacing).dp)
+                } else if (fluentTaskbar) Arrangement.SpaceBetween
+                else if (futuristicDesktop) Arrangement.SpaceEvenly
                 else if (iconPack == "windows11") Arrangement.Center
-                else Arrangement.spacedBy(
-                    dockSpacing.dp.coerceIn(2.dp, 24.dp)
-                )
+                else Arrangement.spacedBy(infinityDockOuterSpacingDp(maxW.value, dockSpacing).dp)
             ) {
                 DockAction(if (futuristicDesktop && maxW >= 600.dp) "▦" else "⌂", "HOME", accent, iconPack, iconScale = dockIconScale, compact = maxW < 600.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = dashboardOpen) {
                     dashboardOpen = true
@@ -2022,7 +2022,7 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                             orbitOpen = false
                             advancedOpen = false
                         }
-                        .padding(horizontal = if (maxW < 600.dp) 6.dp else 10.dp, vertical = 5.dp)
+                        .padding(horizontal = if (maxW < 600.dp) 2.dp else 10.dp, vertical = 5.dp)
                         .testTag("infinity-dock-clock")
                         .semantics(mergeDescendants = true) {
                             contentDescription = "Hora y fecha. Abrir centro de control"
