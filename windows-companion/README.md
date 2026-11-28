@@ -120,6 +120,15 @@ The server checks the certificate chain, root pin and exact leaf fingerprint at 
 handshake. Administrator registry changes require a Companion service restart.
 Device self-revocation is immediate and terminates active sessions.
 
+Obtain the separate Windows RDP certificate fingerprint for the Android RDP pin field:
+
+```powershell
+.\scripts\Get-RdpServerCertificate.ps1 -OutputCertificatePath C:\secure\windows-rdp-server.cer
+```
+
+Use the printed SHA-256 fingerprint in the RDP certificate field. This is separate from
+the Companion HTTPS server pin.
+
 ## Restricted service installation
 
 Copy the public CA certificate and server PFX into the configured certificate directory.
