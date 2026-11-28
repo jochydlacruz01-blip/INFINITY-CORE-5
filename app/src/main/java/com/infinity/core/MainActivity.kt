@@ -503,6 +503,22 @@ val iconOffsets = remember {
             val maxW = maxWidth
             val maxH = maxHeight
             val density = LocalDensity.current
+            // On compact phones and short landscape viewports, keep only icons that
+            // have a distinct visible grid cell. Every tool remains available in START.
+            val desktopViewportPlacement = infinityDesktopViewportPlacement(
+                ids = desktopItems.map { it.id },
+                viewportWidth = with(density) { maxW.toPx() },
+                viewportHeight = with(density) { maxH.toPx() },
+                itemWidth = with(density) { 116.dp.toPx() },
+                itemHeight = with(density) { 150.dp.toPx() },
+                leftInset = with(density) { 16.dp.toPx() },
+                topInset = with(density) { 118.dp.toPx() },
+                rightInset = with(density) { 16.dp.toPx() },
+                bottomInset = with(density) { 168.dp.toPx() },
+                horizontalGap = with(density) { 12.dp.toPx() },
+                verticalGap = with(density) { 14.dp.toPx() }
+            )
+            val visibleDesktopItemIds = desktopViewportPlacement.positions.keys
 
             // Reubica iconos guardados cuando cambia el tamaño/orientación del dispositivo.
             LaunchedEffect(maxW, maxH) {
@@ -811,7 +827,7 @@ val iconOffsets = remember {
                     onShowDesktop = { dashboardOpen = false }
                 )
             } else if (desktopIconsVisible) {
-                desktopItems.forEach { item ->
+                desktopItems.filter { it.id in visibleDesktopItemIds }.forEach { item ->
                     val offset = iconOffsets[item.id] ?: Offset(22f, 90f)
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -910,6 +926,27 @@ val iconOffsets = remember {
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+            }
+
+            if (desktopIconsVisible && desktopViewportPlacement.overflowIds.isNotEmpty() &&
+                !dashboardOpen && !startOpen
+            ) {
+                Box(
+                    Modifier.align(Alignment.TopEnd)
+                        .padding(top = 90.dp, end = 18.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xCC101D30))
+                        .border(1.dp, accent.copy(alpha = .42f), RoundedCornerShape(10.dp))
+                        .clickable { search = ""; startOpen = true }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        "+${desktopViewportPlacement.overflowIds.size} accesos en INFINITY START",
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
 

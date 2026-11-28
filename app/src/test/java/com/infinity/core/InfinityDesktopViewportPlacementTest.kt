@@ -5,6 +5,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InfinityDesktopViewportPlacementTest {
+    @Test fun phoneTabletAndLandscapeViewportsExposeOverflowInsteadOfOverlapping() {
+        val ids = listOf("files", "notes", "apps", "about", "settings", "orbit", "connect")
+        val phone = infinityDesktopViewportPlacement(ids, 360f, 640f)
+        assertEquals(4, phone.positions.size)
+        assertEquals(listOf("settings", "orbit", "connect"), phone.overflowIds)
+        assertEquals(phone.positions.size, phone.positions.values.toSet().size)
+
+        val tablet = infinityDesktopViewportPlacement(ids, 900f, 800f)
+        assertEquals(7, tablet.positions.size)
+        assertTrue(tablet.overflowIds.isEmpty())
+
+        val landscape = infinityDesktopViewportPlacement(ids, 900f, 360f)
+        assertEquals(6, landscape.positions.size)
+        assertEquals(listOf("connect"), landscape.overflowIds)
+        assertEquals(landscape.positions.size, landscape.positions.values.toSet().size)
+    }
+
+
     @Test fun placesUniqueIconsWithinReservedDesktopArea() {
         val result = infinityDesktopViewportPlacement(
             listOf("a", "b", "c"), 400f, 500f,
