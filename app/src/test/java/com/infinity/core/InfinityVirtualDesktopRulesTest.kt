@@ -79,6 +79,14 @@ class InfinityVirtualDesktopRulesTest {
         assertEquals(Pair(listOf("a"), listOf("b")), infinityMoveWorkspaceShortcut(listOf("a"), listOf("b"), " "))
     }
 
+    @Test fun workspaceNoteMoveNeverOverwritesDifferentDestinationContent() {
+        assertEquals(true, infinityCanMoveWorkspaceNote("source note", null))
+        assertEquals(true, infinityCanMoveWorkspaceNote("source note", ""))
+        assertEquals(true, infinityCanMoveWorkspaceNote(null, "destination note"))
+        assertEquals(true, infinityCanMoveWorkspaceNote("same note", "same note"))
+        assertEquals(false, infinityCanMoveWorkspaceNote("source note", "destination note"))
+    }
+
     @Test fun movingWindowRekeysItAndPreservesCompleteWindowState() {
         val original = DeskWindow(
             id = "notes_1", title = "Notes", kind = "notes", x = 42f, y = 80f,
