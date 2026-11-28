@@ -903,23 +903,6 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
     ) {
         BoxWithConstraints(
             Modifier.fillMaxSize()
-                .pointerInput(workspace) {
-                    var horizontalTravel = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { horizontalTravel = 0f },
-                        onHorizontalDrag = { change, dragAmount ->
-                            horizontalTravel += dragAmount
-                            change.consume()
-                        },
-                        onDragEnd = {
-                            val target = infinityResolveWorkspaceSwipe(
-                                workspace, horizontalTravel, 0f, size.width.toFloat()
-                            )
-                            if (target != workspace) switchWorkspace(target)
-                        },
-                        onDragCancel = { horizontalTravel = 0f }
-                    )
-                }
                 // Paint the desktop across the complete edge-to-edge window first.
                 // Apply safe insets only to interactive content; otherwise landscape
                 // devices expose unpainted system-bar strips around the desktop.
@@ -1079,6 +1062,29 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                         .padding(top = 88.dp)
                 )
             }
+
+            // Workspace swipe is attached to the empty desktop background, not the
+            // root container. Interactive children (Dock scrolling, window dragging,
+            // dialogs and menus) keep their own horizontal gestures.
+            Box(
+                Modifier.fillMaxSize().pointerInput(workspace) {
+                    var horizontalTravel = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { horizontalTravel = 0f },
+                        onHorizontalDrag = { change, dragAmount ->
+                            horizontalTravel += dragAmount
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            val target = infinityResolveWorkspaceSwipe(
+                                workspace, horizontalTravel, 0f, size.width.toFloat()
+                            )
+                            if (target != workspace) switchWorkspace(target)
+                        },
+                        onDragCancel = { horizontalTravel = 0f }
+                    )
+                }
+            )
 
             // INFINITY AURORA DESKTOP — profundidad ambiental y anillos orbitales.
             Box(
