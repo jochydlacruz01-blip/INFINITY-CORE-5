@@ -86,6 +86,21 @@ internal fun infinityWindowSnapshotKey(entries: List<InfinityWindowSnapshotEntry
     }
 
 /** Wait for short geometry gestures to settle before committing the window snapshot. */
+/** Exact preference values to restore when a workspace note transfer cannot be committed. */
+internal fun infinityWorkspaceNoteRollbackValues(
+    sourceKey: String,
+    destinationKey: String,
+    sourceValue: String,
+    destinationValue: String?
+): Map<String, String?> {
+    require(sourceKey.isNotBlank() && destinationKey.isNotBlank())
+    require(sourceKey != destinationKey)
+    return linkedMapOf(
+        sourceKey to sourceValue,
+        destinationKey to destinationValue
+    )
+}
+
 /** Finds an unused recovery slot without overwriting an earlier malformed window snapshot. */
 internal fun infinityNextWindowRecoveryBackupKey(
     existingKeys: Set<String>,
