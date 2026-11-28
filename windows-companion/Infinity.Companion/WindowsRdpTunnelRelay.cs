@@ -30,6 +30,7 @@ internal sealed class WindowsRdpTunnelRelay
         try { await Task.WhenAll(inbound, outbound, leaseMonitor); }
         catch (OperationCanceledException) { }
         catch (IOException) { }
+        catch (InvalidDataException) { }
         catch (WebSocketException) { }
 
         if (webSocket.State is WebSocketState.Open or WebSocketState.CloseReceived)
