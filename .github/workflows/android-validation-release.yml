@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   build-release-validation:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+    if: false # DISABLED: validation APK generation is prohibited during source-only recovery.
     name: Build and verify ephemeral-signed Release validation APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
