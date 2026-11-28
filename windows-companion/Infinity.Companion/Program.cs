@@ -27,12 +27,9 @@ using var clientCaCertificate = X509Certificate2.CreateFromPemFile(caCertificate
 if (!FixedTimeHexEquals(expectedCaSha256, Sha256(clientCaCertificate.RawData)))
     throw new InvalidOperationException("Configured client CA certificate does not match its pinned SHA-256 fingerprint.");
 
-var allowedDeviceIds = builder.Configuration
-    .GetSection("Companion:AllowedDeviceIds")
-    .Get<string[]>() ?? Array.Empty<string>();
 var registryPath = builder.Configuration["Companion:DeviceRegistryPath"]
     ?? throw new InvalidOperationException("Companion:DeviceRegistryPath is required.");
-var deviceRegistry = new DeviceRegistry(registryPath, allowedDeviceIds);
+var deviceRegistry = new DeviceRegistry(registryPath);
 var certificatePolicy = new ClientCertificatePolicy(clientCaCertificate, expectedCaSha256, deviceRegistry);
 var sessions = new IdentitySessionStore();
 
