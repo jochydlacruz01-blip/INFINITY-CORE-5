@@ -57,6 +57,42 @@ class InfinityAuroraWindowManagerTest {
         assertEquals(0, manager.minimizeAll(setOf("files-w1", "notes-w2")))
     }
 
+    @Test fun focusingVisibleWindowRaisesItWithoutChangingItsGeometry() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+        val original = backing.first { it.id == "files-w1" }
+
+        assertTrue(manager.focus("files-w1"))
+
+        assertEquals("files-w1", backing.last().id)
+        assertEquals(original.copy(), backing.last())
+        assertFalse(manager.focus("notes-w1"))
+        assertEquals("files-w1", backing.last().id)
+    }
+
+    @Test fun restoringMinimizedWindowRaisesItAndPreservesOtherWorkspaceOrder() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+
+        assertTrue(manager.restore("notes-w1"))
+
+        assertEquals(listOf("files-w1", "notes-w2", "notes-w1"), backing.map { it.id })
+        assertEquals(2, backing.count { it.workspace == 1 })
+        assertEquals(1, backing.count { it.workspace == 2 })
+        assertFalse(backing.last().minimized)
+    }
+
+    @Test fun closingFocusedWindowLeavesRemainingWindowGeometryUntouched() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+        val remaining = backing.filter { it.id != "files-w1" }
+
+        assertTrue(manager.close("files-w1"))
+
+        assertEquals(remaining, backing.toList())
+        assertFalse(manager.close("files-w1"))
+    }
+
     @Test fun workspaceQueryNeverLeaksWindowsFromAnotherSpace() {
         val manager = InfinityAuroraWindowManager(windows())
         assertEquals(listOf("files-w1", "notes-w1"), manager.windowsInWorkspace(1).map { it.id })
