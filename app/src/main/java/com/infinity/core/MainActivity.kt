@@ -436,25 +436,42 @@ val iconOffsets = remember {
             put(
                     item.id,
                     Offset(
-                        prefs.getFloat("${item.id}_x", infinityDesktopIconGridOffset(
+                        prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "x"), infinityDesktopIconGridOffset(
                             index, context.resources.displayMetrics.widthPixels.toFloat(),
                             116f * context.resources.displayMetrics.density, 150f * context.resources.displayMetrics.density,
                             horizontalGap = 12f * context.resources.displayMetrics.density,
                             verticalGap = 14f * context.resources.displayMetrics.density,
                             topInset = 118f * context.resources.displayMetrics.density
-                        ).x),
-                        prefs.getFloat("${item.id}_y", infinityDesktopIconGridOffset(
+                        ).let { if (workspace == 1) prefs.getFloat("${item.id}_x", it) else it }),
+                        prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "y"), infinityDesktopIconGridOffset(
                             index, context.resources.displayMetrics.widthPixels.toFloat(),
                             116f * context.resources.displayMetrics.density, 150f * context.resources.displayMetrics.density,
                             horizontalGap = 12f * context.resources.displayMetrics.density,
                             verticalGap = 14f * context.resources.displayMetrics.density,
                             topInset = 118f * context.resources.displayMetrics.density
-                        ).y)
+                        ).let { if (workspace == 1) prefs.getFloat("${item.id}_y", it) else it })
                     )
                 )
             }
         }
     }
+
+LaunchedEffect(workspace) {
+    desktopItems.forEachIndexed { index, item ->
+        val default = infinityDesktopIconGridOffset(
+            index, context.resources.displayMetrics.widthPixels.toFloat(),
+            116f * context.resources.displayMetrics.density, 150f * context.resources.displayMetrics.density,
+            horizontalGap = 12f * context.resources.displayMetrics.density,
+            verticalGap = 14f * context.resources.displayMetrics.density,
+            topInset = 118f * context.resources.displayMetrics.density
+        )
+        val legacyX = if (workspace == 1) prefs.getFloat("${item.id}_x", default.x) else default.x
+        val legacyY = if (workspace == 1) prefs.getFloat("${item.id}_y", default.y) else default.y
+        val x = prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "x"), legacyX)
+        val y = prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "y"), legacyY)
+        iconOffsets[item.id] = Offset(x, y)
+    }
+}
 
     val installedApps = remember {
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -534,8 +551,8 @@ val iconOffsets = remember {
                     if (bounded != current) {
                         iconOffsets[item.id] = bounded
                         prefs.edit()
-                            .putFloat("${item.id}_x", bounded.x)
-                            .putFloat("${item.id}_y", bounded.y)
+                            .putFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "x"), bounded.x)
+                            .putFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "y"), bounded.y)
                             .apply()
                     }
                 }
@@ -558,7 +575,7 @@ val iconOffsets = remember {
                     val next = resolved[index]
                     if (iconOffsets[item.id] != next) {
                         iconOffsets[item.id] = next
-                        prefs.edit().putFloat("${item.id}_x", next.x).putFloat("${item.id}_y", next.y).apply()
+                        prefs.edit().putFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "x"), next.x).putFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "y"), next.y).apply()
                     }
                 }
             }
@@ -783,7 +800,7 @@ val iconOffsets = remember {
                         iconSize = infinityNormalizeIconSize(plan.nextState.iconSizePx)
                         plan.placements?.forEach { (id, position) ->
                             iconOffsets[id] = position
-                            prefs.edit().putFloat("${id}_x", position.x).putFloat("${id}_y", position.y).apply()
+                            prefs.edit().putFloat(infinityWorkspaceIconPositionKey(workspace, id, "x"), position.x).putFloat(infinityWorkspaceIconPositionKey(workspace, id, "y"), position.y).apply()
                         }
                         if (plan.requestWallpaperPicker) wallpaperPicker.launch(arrayOf("image/*"))
                         if (plan.requestAppearancePanel) {
@@ -854,7 +871,7 @@ val iconOffsets = remember {
                                 RoundedCornerShape(if (iconPack == "windows11") 12.dp else 18.dp)
                             )
                             .padding(8.dp)
-                            .pointerInput(item.id) {
+                            .pointerInput(item.id, workspace) {
                                 detectDragGestures { change, drag ->
                                     change.consume()
                                     val viewportWidth = with(density) { maxW.toPx() }
@@ -891,8 +908,8 @@ val iconOffsets = remember {
                                         val position = resolvedOffsets[index]
                                         iconOffsets[desktopItem.id] = position
                                         prefs.edit()
-                                            .putFloat("${desktopItem.id}_x", position.x)
-                                            .putFloat("${desktopItem.id}_y", position.y)
+                                            .putFloat(infinityWorkspaceIconPositionKey(workspace, desktopItem.id, "x"), position.x)
+                                            .putFloat(infinityWorkspaceIconPositionKey(workspace, desktopItem.id, "y"), position.y)
                                             .apply()
                                     }
                                 }

@@ -147,3 +147,14 @@ internal fun infinityResolveRestoredWindowFocus(
 ): String? = infinityResolveWorkspaceFocus(
     savedFocusId, orderedIds, workspaceById, minimizedIds, activeWorkspace
 )
+
+
+/** Namespaced desktop icon coordinates keep each workspace layout independent. */
+internal fun infinityWorkspaceIconPositionKey(workspace: Int, itemId: String, axis: String): String {
+    val safeId = itemId.trim().lowercase(java.util.Locale.ROOT)
+        .replace(Regex("[^a-z0-9_-]"), "")
+        .take(64)
+        .ifBlank { "item" }
+    val safeAxis = if (axis.equals("y", ignoreCase = true)) "y" else "x"
+    return "workspace_${infinityNormalizeWorkspace(workspace)}_${safeId}_${safeAxis}"
+}

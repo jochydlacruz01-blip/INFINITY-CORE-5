@@ -5,6 +5,13 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class InfinityWorkspaceRulesTest {
+    @Test fun desktopIconCoordinatesUseIndependentWorkspaceKeys() {
+        assertEquals("workspace_1_files_x", infinityWorkspaceIconPositionKey(1, "files", "x"))
+        assertEquals("workspace_2_files_x", infinityWorkspaceIconPositionKey(2, "files", "x"))
+        assertEquals("workspace_3_files_y", infinityWorkspaceIconPositionKey(3, "files", "y"))
+        assertEquals("workspace_3_my-app_y", infinityWorkspaceIconPositionKey(99, " My-App ", "Y"))
+    }
+
     @Test fun phoneTabletAndLandscapeBreakpointsKeepWindowControlsConsistent() {
         assertEquals(false, infinityWindowGeometryControlsVisible(599f))
         assertEquals(true, infinityWindowGeometryControlsVisible(600f))
