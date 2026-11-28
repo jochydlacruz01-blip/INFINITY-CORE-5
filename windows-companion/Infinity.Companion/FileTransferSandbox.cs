@@ -10,11 +10,12 @@ internal sealed class FileTransferSandbox
 
     internal sealed record FileMetadata(
         string FileId,
+        string FileName,
         long Length,
         string Sha256,
         DateTimeOffset CreatedAtUtc);
 
-    internal sealed record StoreResult(string FileId, long Length, string Sha256, DateTimeOffset CreatedAtUtc);
+    internal sealed record StoreResult(string FileId, string FileName, long Length, string Sha256, DateTimeOffset CreatedAtUtc);
 
     private readonly string _root;
     private readonly long _quotaBytes;
@@ -36,10 +37,11 @@ internal sealed class FileTransferSandbox
         RejectReparsePoint(_root);
     }
 
-    public async Task<StoreResult> StoreAsync(string deviceId, Stream source, string expectedSha256,
+    public async Task<StoreResult> StoreAsync(string deviceId, string fileName, Stream source, string expectedSha256,
         CancellationToken cancellationToken)
     {
         ValidateDeviceId(deviceId);
+        ValidateFileName(fileName);
         var expected = CompanionCrypto.NormalizeSha256(expectedSha256)
             ?? throw new InvalidDataException("A valid expected SHA-256 digest is required.");
         ArgumentNullException.ThrowIfNull(source);
@@ -89,7 +91,7 @@ internal sealed class FileTransferSandbox
                     throw new InvalidDataException("Uploaded content does not match the supplied SHA-256 digest.");
 
                 var created = DateTimeOffset.UtcNow;
-                var metadata = new FileMetadata(fileId, length, digest, created);
+                var metadata = new FileMetadata(fileId, fileName, length, digest, created);
                 var metadataBytes = System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(metadata, JsonOptions));
                 await using (var metadataOutput = new FileStream(temporaryMetadata, FileMode.CreateNew,
                     FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.WriteThrough))
@@ -106,7 +108,7 @@ internal sealed class FileTransferSandbox
                     if (File.Exists(blobPath)) File.Delete(blobPath);
                     throw;
                 }
-                return new StoreResult(fileId, length, digest, created);
+                return new StoreResult(fileId, fileName, length, digest, created);
             }
             finally
             {
@@ -228,7 +230,8 @@ internal sealed class FileTransferSandbox
         ValidateFileId(metadata.FileId);
         if (!string.Equals(Path.GetFileNameWithoutExtension(path), metadata.FileId, StringComparison.Ordinal) ||
             metadata.Length < 0 || metadata.Length > MaxFileBytes ||
-            CompanionCrypto.NormalizeSha256(metadata.Sha256) is null || metadata.CreatedAtUtc == default)
+            CompanionCrypto.NormalizeSha256(metadata.Sha256) is null || metadata.CreatedAtUtc == default ||
+            string.IsNullOrWhiteSpace(metadata.FileName) || metadata.FileName.Length > 128)
             throw new InvalidDataException("Sandbox metadata fields are invalid.");
         return metadata;
     }
@@ -257,6 +260,20 @@ internal sealed class FileTransferSandbox
         var attributes = File.GetAttributes(path);
         if ((attributes & FileAttributes.ReparsePoint) != 0)
             throw new InvalidDataException("Sandbox paths cannot contain symbolic links or reparse points.");
+    }
+
+    private static void ValidateFileName(string fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName) || fileName.Length > 128 ||
+            fileName is "." or ".." ||
+            fileName.Any(character => char.IsControl(character) || character is '/' or '\\' or ':' or '<' or '>' or '"' or '|' or '?' or '*') ||
+            fileName.EndsWith(' ') || fileName.EndsWith('.'))
+            throw new InvalidDataException("File name is invalid.");
+        var stem = fileName.Split('.')[0].TrimEnd(' ', '.');
+        if (new[] { "CON", "PRN", "AUX", "NUL" }.Contains(stem, StringComparer.OrdinalIgnoreCase) ||
+            (stem.Length == 4 && (stem.StartsWith("COM", StringComparison.OrdinalIgnoreCase) ||
+             stem.StartsWith("LPT", StringComparison.OrdinalIgnoreCase)) && stem[3] is >= '1' and <= '9'))
+            throw new InvalidDataException("File name is reserved by Windows.");
     }
 
     private static void ValidateDeviceId(string deviceId)
