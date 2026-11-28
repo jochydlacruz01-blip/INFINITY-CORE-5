@@ -758,11 +758,20 @@ private fun Infinity08App(resumeSignal: Int) {
             )
         )
     }
-    LaunchedEffect(focusedWindowId, workspace) {
+    // Re-evaluate focus whenever window membership, workspace ownership, minimized state
+    // or AURORA z-order changes. This also repairs focus after a failed snapshot write
+    // restores the last-known-good window list.
+    val focusEligibilitySnapshot = windows.map { Triple(it.id, it.workspace, it.minimized) }
+    LaunchedEffect(focusedWindowId, workspace, focusEligibilitySnapshot) {
+        val id = infinityResolveRestoredWindowFocus(
+            focusedWindowId,
+            windows.map { it.id },
+            windows.associate { it.id to it.workspace },
+            windows.filter { it.minimized }.map { it.id }.toSet(),
+            workspace
+        )
+        if (id != focusedWindowId) focusedWindowId = id
         val key = infinityWorkspaceFocusedWindowKey(workspace)
-        val id = focusedWindowId?.takeIf { windowId ->
-            windows.any { it.id == windowId && it.workspace == workspace && !it.minimized }
-        }
         val editor = prefs.edit()
         if (id == null) editor.remove(key) else editor.putString(key, id)
         // Migrate the legacy global focus key only into workspace 1, then retire it.
@@ -1504,18 +1513,21 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                         startOpen = false
                         controlOpen = false
                         advancedOpen = false
+                        dashboardOpen = false
                     },
                     onOpenAdvanced = {
                         advancedOpen = true
                         startOpen = false
                         orbitOpen = false
                         controlOpen = false
+                        dashboardOpen = false
                     },
                     onOpenControl = {
                         controlOpen = true
                         startOpen = false
                         orbitOpen = false
                         advancedOpen = false
+                        dashboardOpen = false
                     },
                     onShowDesktop = { dashboardOpen = false }
                 )
@@ -1975,6 +1987,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
 
                 DockAction(if (futuristicDesktop && maxW >= 600.dp) "⌕" else "✦", "START", accent, iconPack, iconScale = dockIconScale, compact = maxW < 600.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = startOpen) {
                     startOpen = !startOpen
+                    dashboardOpen = false
                     if (startOpen) {
                         search = ""
                         startCategory = "all"
@@ -1991,6 +2004,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                             .border(1.dp, Brush.horizontalGradient(listOf(Color(0xAA38DFFF), Color(0x887E79FF))), RoundedCornerShape(14.dp))
                             .clickable {
                                 startOpen = true
+                                dashboardOpen = false
                                 search = ""
                                 startCategory = "all"
                                 orbitOpen = false
@@ -2012,6 +2026,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     startOpen = false
                     controlOpen = false
                     advancedOpen = false
+                    dashboardOpen = false
                 }
 
                 DockAction("◉", "CONNECT", Color(0xFF37D8FF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = windows.any { it.kind == "connect" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id }) {
@@ -2071,12 +2086,14 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     startOpen = false
                     orbitOpen = false
                     advancedOpen = false
+                    dashboardOpen = false
                 }
 DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED", accent, iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = advancedOpen) {
     advancedOpen = !advancedOpen
     startOpen = false
     orbitOpen = false
     controlOpen = false
+    dashboardOpen = false
 }
                 Box(
                     Modifier
@@ -2185,6 +2202,7 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                         startOpen = false
                         orbitOpen = false
                         advancedOpen = false
+                        dashboardOpen = false
                     }
                 )
 
@@ -2197,6 +2215,7 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                             startOpen = false
                             orbitOpen = false
                             advancedOpen = false
+                            dashboardOpen = false
                         }
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                         .semantics(mergeDescendants = true) {
@@ -2760,7 +2779,10 @@ Card(
         )
 
         Button(
-            onClick = { advancedOpen = true },
+            onClick = {
+                advancedOpen = true
+                dashboardOpen = false
+            },
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(
                 containerColor = accent
