@@ -1095,14 +1095,24 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     verticalGap = desktopIconMetrics.verticalGapPx,
                     topInset = topInset
                 )
-                iconOffsets.clear()
-                desktopItems.forEachIndexed { index, item -> iconOffsets[item.id] = normalized[index] }
+                val normalizedPositions = desktopItems.mapIndexed { index, item ->
+                    item.id to normalized[index]
+                }.toMap()
                 val editor = prefs.edit()
                 infinityWorkspaceIconPositionPreferences(
                     workspace,
-                    desktopItems.associate { it.id to (iconOffsets[it.id] ?: Offset.Zero) }
+                    normalizedPositions
                 ).forEach { (key, value) -> editor.putFloat(key, value) }
-                editor.apply()
+                val persisted = editor.commit()
+                // Publish the normalized positions only after the durable write has
+                // completed. If storage fails, keep the desktop usable with the
+                // normalized in-memory layout and report that it will be retried.
+                iconOffsets.clear()
+                iconOffsets.putAll(normalizedPositions)
+                if (!persisted) {
+                    Log.e("INFINITY_DESKTOP", "Could not persist normalized icon layout for workspace $workspace.")
+                    Toast.makeText(context, "No se pudieron guardar las posiciones de los iconos; se volverán a intentar.", Toast.LENGTH_LONG).show()
+                }
                 iconLayoutReady = true
             }
 
@@ -1424,15 +1434,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                             leftInset = 16f * densityValue,
                             topInset = 118f * densityValue + with(density) { dockSafeTop.dp.toPx() }
                         )
-                        desktopContextState = plan.nextState
-                        prefs.edit()
-                            .putString("desktop_icon_arrangement", plan.nextState.arrangement.name)
-                            .putBoolean("desktop_icons_visible", plan.nextState.iconsVisible)
-                            .putFloat("icon_size", plan.nextState.iconSizePx)
-                            .apply()
-                        desktopIconsVisible = plan.nextState.iconsVisible
-                        iconSize = infinityNormalizeIconSize(plan.nextState.iconSizePx)
-                        plan.placements?.let { placements ->
+                        val nextPositions = plan.placements?.let { placements ->
                             val safeHeight = with(density) {
                                 infinityDesktopSafeIconHeightPx(
                                     maxH.toPx(),
@@ -1452,15 +1454,32 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                                 verticalGap = desktopIconMetrics.verticalGapPx,
                                 topInset = desktopIconTopInsetPx
                             )
-                            desktopItems.forEachIndexed { index, desktopItem ->
-                                iconOffsets[desktopItem.id] = resolved[index]
-                            }
-                            val editor = prefs.edit()
-                            infinityWorkspaceIconPositionPreferences(
-                                workspace,
-                                desktopItems.associate { it.id to (iconOffsets[it.id] ?: Offset.Zero) }
-                            ).forEach { (key, value) -> editor.putFloat(key, value) }
-                            editor.apply()
+                            desktopItems.mapIndexed { index, desktopItem ->
+                                desktopItem.id to resolved[index]
+                            }.toMap()
+                        }
+                        // Arrangement, visibility, icon size and any new positions
+                        // form one preference transaction. Do not expose a partial
+                        // context-menu operation if the durable write fails.
+                        val editor = prefs.edit()
+                            .putString("desktop_icon_arrangement", plan.nextState.arrangement.name)
+                            .putBoolean("desktop_icons_visible", plan.nextState.iconsVisible)
+                            .putFloat("icon_size", plan.nextState.iconSizePx)
+                        if (nextPositions != null) {
+                            infinityWorkspaceIconPositionPreferences(workspace, nextPositions)
+                                .forEach { (key, value) -> editor.putFloat(key, value) }
+                        }
+                        if (!editor.commit()) {
+                            Log.e("INFINITY_DESKTOP", "Could not persist desktop context action $action for workspace $workspace.")
+                            Toast.makeText(context, "No se pudo guardar el cambio del escritorio. Inténtalo de nuevo.", Toast.LENGTH_LONG).show()
+                            return@InfinityDesktopContextMenu
+                        }
+                        desktopContextState = plan.nextState
+                        desktopIconsVisible = plan.nextState.iconsVisible
+                        iconSize = infinityNormalizeIconSize(plan.nextState.iconSizePx)
+                        nextPositions?.let { positions ->
+                            iconOffsets.clear()
+                            iconOffsets.putAll(positions)
                         }
                         if (plan.requestWallpaperPicker) wallpaperPicker.launch(arrayOf("image/*"))
                         if (plan.requestAppearancePanel) {
