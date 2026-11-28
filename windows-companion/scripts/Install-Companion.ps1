@@ -17,6 +17,8 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 if ($Port -lt 1024 -or $Port -gt 65535) { throw "Port must be between 1024 and 65535." }
 if (-not (Test-Path -LiteralPath $ExecutablePath -PathType Leaf)) { throw "ExecutablePath must point to the reviewed published Windows Companion executable." }
 if (-not (Test-Path -LiteralPath $CertificateDirectory -PathType Container)) { throw "CertificateDirectory must exist and contain the Companion PFX and trusted CA certificate." }
+if (-not (Test-Path -LiteralPath (Join-Path $CertificateDirectory "companion-server.pfx") -PathType Leaf)) { throw "companion-server.pfx is missing from CertificateDirectory." }
+if (-not (Test-Path -LiteralPath (Join-Path $CertificateDirectory "infinity-local-root-ca.cer") -PathType Leaf)) { throw "infinity-local-root-ca.cer is missing from CertificateDirectory." }
 New-Item -ItemType Directory -Force -Path $InstallDirectory | Out-Null
 New-Item -ItemType Directory -Force -Path $RegistryDirectory | Out-Null
 $sourceDirectory = Split-Path -Parent (Resolve-Path -LiteralPath $ExecutablePath)
