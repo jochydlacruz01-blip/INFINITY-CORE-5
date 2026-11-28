@@ -149,7 +149,7 @@ app.MapPost("/v1/sessions", async (HttpContext context, CreateSessionRequest req
     var requested = new HashSet<string>(request.RequestedCapabilities, StringComparer.Ordinal);
     var identityOnly = requested.SetEquals(new[] { "identity.read" });
     var remoteDesktop = requested.SetEquals(new[] { "identity.read", "remote.display", "remote.input" });
-    var fileTransfer = requested.SetEquals(new[] { "identity.read", "files.transfer" });
+    var fileTransfer = requested.SetEquals(new[] { "identity.read", "file.transfer" });
     if (!identityOnly && !remoteDesktop && !fileTransfer)
         return Results.Problem(
             title: "Capability not enabled",
@@ -293,11 +293,14 @@ app.MapPost("/v1/files", async (HttpContext context) =>
         return Results.Unauthorized();
     if (context.Request.ContentLength is > FileTransferSandbox.MaxFileBytes)
         return Results.Problem("Maximum upload size is 50 MiB.", statusCode: 413);
-    var expectedSha256 = context.Request.Headers["X-INFINITY-SHA256"].ToString();
+    string fileName;
+    try { fileName = DecodeFileNameHeader(context.Request.Headers["X-INFINITY-File-Name"].ToString()); }
+    catch (InvalidDataException ex) { return Results.BadRequest(new { error = "invalid_file_name", detail = ex.Message }); }
+    var expectedSha256 = context.Request.Headers["X-INFINITY-File-SHA256"].ToString();
     try
     {
-        var stored = await fileSandbox.StoreAsync(deviceId, context.Request.Body, expectedSha256, context.RequestAborted);
-        return Results.Created($"/v1/files/{stored.FileId}", stored);
+        var stored = await fileSandbox.StoreAsync(deviceId, fileName, context.Request.Body, expectedSha256, context.RequestAborted);
+        return Results.Ok(stored);
     }
     catch (InvalidDataException ex) { return Results.BadRequest(new { error = "upload_rejected", detail = ex.Message }); }
     catch (InvalidOperationException ex) { return Results.Conflict(new { error = "quota_or_policy_rejected", detail = ex.Message }); }
@@ -315,8 +318,9 @@ app.MapGet("/v1/files/{fileId}", async (HttpContext context, string fileId) =>
     try
     {
         var opened = await fileSandbox.OpenReadAsync(deviceId, fileId, context.RequestAborted);
-        context.Response.Headers["X-INFINITY-SHA256"] = opened.Metadata.Sha256;
-        return Results.File(opened.Content, "application/octet-stream", fileDownloadName: opened.Metadata.FileId);
+        context.Response.Headers["X-INFINITY-File-SHA256"] = opened.Metadata.Sha256;
+        context.Response.Headers["X-INFINITY-File-Name"] = EncodeFileNameHeader(opened.Metadata.FileName);
+        return Results.File(opened.Content, "application/octet-stream", fileDownloadName: opened.Metadata.FileName);
     }
     catch (FileNotFoundException) { return Results.NotFound(); }
     catch (ArgumentException) { return Results.BadRequest(new { error = "invalid_file_id" }); }
@@ -341,6 +345,30 @@ app.MapDelete("/v1/files/{fileId}", async (HttpContext context, string fileId) =
 });
 app.Run();
 
+static string DecodeFileNameHeader(string encoded)
+{
+    if (string.IsNullOrWhiteSpace(encoded) || encoded.Length > 512)
+        throw new InvalidDataException("Encoded file name is missing or exceeds its limit.");
+    try
+    {
+        var base64 = encoded.Replace('-', '+').Replace('_', '/');
+        base64 += new string('=', (4 - base64.Length % 4) % 4);
+        var bytes = Convert.FromBase64String(base64);
+        try
+        {
+            if (bytes.Length is 0 or > 384) throw new InvalidDataException("File name exceeds its byte limit.");
+            return new System.Text.UTF8Encoding(false, true).GetString(bytes);
+        }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+    catch (FormatException ex) { throw new InvalidDataException("Encoded file name is not valid base64url.", ex); }
+    catch (System.Text.DecoderFallbackException ex) { throw new InvalidDataException("File name is not valid UTF-8.", ex); }
+}
+
+static string EncodeFileNameHeader(string fileName) =>
+    Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(fileName))
+        .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
 static bool TryAuthorizeFileTransfer(
     HttpContext context,
     IdentitySessionStore sessions,
@@ -348,9 +376,9 @@ static bool TryAuthorizeFileTransfer(
     out string deviceId)
 {
     deviceId = "";
-    var sessionId = context.Request.Headers["X-INFINITY-Session"].ToString();
+    var sessionId = context.Request.Headers["X-INFINITY-Session-ID"].ToString();
     if (!TryAuthorizeSession(context, sessions, registry, sessionId, out var session) ||
-        !session!.Capabilities.Contains("files.transfer"))
+        !session!.Capabilities.Contains("file.transfer"))
         return false;
     deviceId = session.DeviceId;
     return true;
