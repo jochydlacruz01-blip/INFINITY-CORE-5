@@ -189,92 +189,132 @@ def _release_validation_job_bounds(content: str) -> tuple[int, int, str] | None:
 
 
 def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
-    """Allow one ephemeral-signed Release job after verify on the authorized PR or branch."""
+    """Allow only the authorized 0.11 PR Release validation job with ephemeral signing."""
     if path.name != "android-pr.yml":
         return False
     bounds = _release_validation_job_bounds(content)
     if bounds is None:
         return False
     _, _, job = bounds
-    trigger_match = re.search(r"(?ms)^on:\s*\n(.*?)^permissions:", content)
+    trigger_match = re.search(r"(?ms)^on:\\s*\\n(.*?)^permissions:", content)
     trigger = trigger_match.group(1) if trigger_match else ""
-    if re.search(r"(?m)^\s+(?:schedule|workflow_run):\s*$", trigger):
+
+    # The workflow may run only for the 0.11 PR targeting the approved integration
+    # branch, or a push/manual run on the same authorized feature branch.
+    push_match = re.search(r"(?ms)^  push:\\s*\\n(.*?)(?=^  [A-Za-z0-9_-]+\\s*:|\\Z)", content)
+    if not push_match or push_match.group(1).strip() != "branches:\\n      - INFINITY-0.11-VIRTUAL-DESKTOPS":
         return False
-    push_match = re.search(r"(?ms)^  push:\s*\n(.*?)(?=^  [A-Za-z0-9_-]+\s*:|\Z)", content)
-    if not push_match or push_match.group(1).strip() != "branches:\n      - INFINITY-0.11-VIRTUAL-DESKTOPS":
-        return False
-    required = (
-        re.search(r"(?m)^\s+pull_request:\s*$", trigger),
-        re.search(r"(?m)^\s+workflow_dispatch:\s*$", trigger),
-        re.search(r"(?m)^\s+branches:\s*$", trigger),
-        re.search(r"(?m)^\s+- INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\s*$", trigger),
-        re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", content),
-        re.search(r"(?m)^    needs:\s*verify\s*$", job),
-        re.search(
-            r"(?m)^    if:\s*\$\{\{\s*\(github\.event_name\s*==\s*'pull_request'\s*&&\s*github\.event\.pull_request\.head\.ref\s*==\s*'INFINITY-0\.11-VIRTUAL-DESKTOPS'\s*&&\s*github\.event\.pull_request\.head\.repo\.full_name\s*==\s*github\.repository\s*&&\s*github\.event\.pull_request\.base\.ref\s*==\s*'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE'\s*\)\s*\|\|\s*\(\(github\.event_name\s*==\s*'push'\s*\|\|\s*github\.event_name\s*==\s*'workflow_dispatch'\)\s*&&\s*github\.ref\s*==\s*'refs/heads/INFINITY-0\.11-VIRTUAL-DESKTOPS'\s*\)\s*\}\}\s*$",
-            job,
-        ),
-        re.search(r"(?m)^    runs-on:\s*ubuntu-latest\s*$", job),
-        re.search(r"(?m)^\s+permissions:\s*\n\s+contents:\s*read\s*$", job),
-        re.search(r"actions/checkout@v7", job),
-        re.search(r"(?m)^\s+ref:\s*\$\{\{\s*github\.sha\s*\}\}\s*$", job),
-        re.search(r"EXPECTED_SOURCE_SHA", job),
-        re.search(r"EXPECTED_HEAD_BRANCH", job),
-        re.search(r"EXPECTED_BASE_BRANCH", job),
-        re.search(r"EXPECTED_HEAD_REPOSITORY", job),
-        re.search(r"GITHUB_EVENT_NAME", job),
-        re.search(r"GITHUB_REF", job),
-        re.search(r"git rev-parse HEAD", job),
-        re.search(r"keytool\s+-genkeypair", job),
-        re.search(r"(?s)keytool\s+-genkeypair.*?-storetype\s+PKCS12", job),
-        re.search(r"openssl\s+rand", job),
-        re.search(r"CN=INFINITY VALIDATION ONLY", job),
-        re.search(r"INFINITY_KEYSTORE_FILE", job),
-        re.search(r"INFINITY_KEYSTORE_PASSWORD", job),
-        re.search(r"INFINITY_KEY_ALIAS", job),
-        re.search(r"INFINITY_KEY_PASSWORD", job),
-        re.search(r"-PINFINITY_BUILD_FREERDP_NATIVE=true", job),
-        re.search(r"-PINFINITY_REMOTE_ACCEPTANCE_BUILD=true", job),
-        re.search(r"-PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH", job),
-        re.search(r"172800", job),
-        re.search(r"FILE_TRANSFER_ENABLED=false", job),
-        re.search(r"CLIPBOARD_REDIRECTION_ENABLED=false", job),
-        re.search(r":freerdpCore:externalNativeBuildRelease", job),
-        re.search(r"assembleRelease", job),
-        re.search(r"testReleaseUnitTest", job),
-        re.search(r"lintRelease", job),
-        re.search(r"app/build/outputs/apk/release/app-release\.apk", job),
-        re.search(r"APKSIGNER.*verify\s+--verbose\s+--print-certs", job),
-        re.search(r"keytool\s+-exportcert", job),
-        re.search(r"APK_CERT_SHA256", job),
-        re.search(r"KEYSTORE_CERT_SHA256", job),
-        re.search(r"certificate SHA-256 digest", job),
-        re.search(r'(?im)^\s*AAPT="\$\(\s*find .*?\b-name aapt\b.*', job),
-        re.search(r'(?im)^\s*"\$\{AAPT\}"\s+dump\s+badging', job),
-        re.search(r"versionCode='8' versionName='0\.11\.0'", job),
-        re.search(r"readelf\s+-h", job),
-        re.search(r"lib/arm64-v8a", job),
-        re.search(r"sha256sum", job),
-        re.search(r"release-validation-acceptance\.txt", job),
+    trigger_requirements = (
+        re.search(r"(?m)^  pull_request:\\s*$", trigger),
+        re.search(r"(?m)^    branches:\\s*$", trigger),
+        re.search(r"(?m)^      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\\s*$", trigger),
+        re.search(r"(?m)^  workflow_dispatch:\\s*$", trigger),
+        re.search(r"(?m)^permissions:\\s*\\n\\s+contents:\\s*read\\s*$", content),
     )
-    if not all(required):
+    if not all(trigger_requirements):
         return False
+
+    # Keep the Release job behind the source gate and bind it to the exact commit.
+    authorization = (
+        "needs: verify",
+        "github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS'",
+        "github.event.pull_request.head.repo.full_name == github.repository",
+        "github.event.pull_request.base.ref == 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE'",
+        "github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS'",
+        "runs-on: ubuntu-latest",
+        "contents: read",
+        "actions/checkout@v7",
+        "ref: ${{ github.sha }}",
+        "EXPECTED_SOURCE_SHA",
+        "EXPECTED_HEAD_BRANCH",
+        "EXPECTED_BASE_BRANCH",
+        "EXPECTED_HEAD_REPOSITORY",
+        "git rev-parse HEAD",
+        "GITHUB_EVENT_NAME",
+        "GITHUB_REF",
+    )
+    if not all(item in job for item in authorization):
+        return False
+
+    # A one-run PKCS12 identity is generated at runtime; no repository secrets
+    # or long-lived signing material may be referenced.
+    ephemeral_signing = (
+        "openssl rand",
+        "keytool -genkeypair",
+        "-storetype PKCS12",
+        "CN=INFINITY VALIDATION ONLY",
+        "INFINITY_KEYSTORE_FILE",
+        "INFINITY_KEYSTORE_PASSWORD",
+        "INFINITY_KEY_ALIAS",
+        "INFINITY_KEY_PASSWORD",
+    )
+    if not all(item in job for item in ephemeral_signing):
+        return False
+
+    # Compile/test/lint and native Release packaging are required before APK assembly.
+    build_requirements = (
+        "-PINFINITY_BUILD_FREERDP_NATIVE=true",
+        "-PINFINITY_REMOTE_ACCEPTANCE_BUILD=true",
+        "-PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH",
+        "172800",
+        "FILE_TRANSFER_ENABLED=false",
+        "CLIPBOARD_REDIRECTION_ENABLED=false",
+        ":freerdpCore:externalNativeBuildRelease",
+        "compileReleaseKotlin",
+        "testReleaseUnitTest",
+        "lintRelease",
+        "assembleRelease",
+        "app/build/outputs/apk/release/app-release.apk",
+    )
+    if not all(item in job for item in build_requirements):
+        return False
+
+    # Verify package identity, alignment, certificate equality, and all required
+    # ARM64 ELF libraries before the temporary artifact can be uploaded.
+    verification = (
+        "apksigner",
+        "verify --verbose --print-certs",
+        "keytool -exportcert",
+        "APK_CERT_SHA256",
+        "KEYSTORE_CERT_SHA256",
+        "certificate SHA-256 digest",
+        "aapt",
+        "dump badging",
+        "versionCode='8' versionName='0.11.0'",
+        "zipalign",
+        "readelf -h",
+        "ELF64",
+        "AArch64",
+        "lib/arm64-v8a",
+        "libfreerdp-android.so",
+        "libfreerdp3.so",
+        "libfreerdp-client3.so",
+        "libwinpr3.so",
+        "libssl.so",
+        "libcrypto.so",
+        "liburiparser.so",
+        "sha256sum",
+    )
+    if not all(item in job for item in verification):
+        return False
+
     forbidden = (
-        r"(?i)secrets\.|softprops/action-gh-release|gh\s+release|actions/upload-release-asset|"
-        r"contents:\s*write|packages:\s*write|INFINITY_KEYSTORE_BASE64|push:|schedule:"
+        r"(?i)secrets\\.|softprops/action-gh-release|gh\\s+release|actions/upload-release-asset|"
+        r"contents:\\s*write|packages:\\s*write|INFINITY_KEYSTORE_BASE64|schedule:"
     )
     if re.search(forbidden, job):
         return False
+
     artifact_blocks = _artifact_steps(job)
     if len(artifact_blocks) != 1:
         return False
-    artifact_block = artifact_blocks[0]
+    artifact = artifact_blocks[0]
     return bool(
-        "app/build/outputs/apk/release/app-release.apk" in artifact_block
-        and "release-validation-acceptance.txt" in artifact_block
-        and re.search(r"(?m)^\s+name:\s*PROJECT-INFINITY-0\.11-TEMPORARY-RELEASE-APK\s*$", artifact_block)
-        and "if-no-files-found: error" in artifact_block
-        and re.search(r"(?m)^\s+retention-days:\s*7\s*$", artifact_block)
+        "app/build/outputs/apk/release/app-release.apk" in artifact
+        and "release-validation-acceptance.txt" in artifact
+        and re.search(r"(?m)^\\s+name:\\s*PROJECT-INFINITY-0\\.11-TEMPORARY-RELEASE-APK\\s*$", artifact)
+        and "if-no-files-found: error" in artifact
+        and re.search(r"(?m)^\\s+retention-days:\\s*7\\s*$", artifact)
     )
 
 
