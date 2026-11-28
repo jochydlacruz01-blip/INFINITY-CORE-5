@@ -21,7 +21,10 @@ internal fun infinityDesktopGridOffsets(
     val safeWidth = (viewportWidth.takeIf { it.isFinite() && it > 0f } ?: safeItemWidth).coerceAtMost(1_000_000f)
     val safeGap = (horizontalGap.takeIf { it.isFinite() && it >= 0f } ?: 0f).coerceAtMost(1_000_000f)
     val safeVerticalGap = (verticalGap.takeIf { it.isFinite() && it >= 0f } ?: 0f).coerceAtMost(1_000_000f)
-    val safeLeft = (leftInset.takeIf { it.isFinite() && it >= 0f } ?: 0f).coerceAtMost(1_000_000f)
+    // Keep the first grid column inside the viewport even when an old layout or
+    // caller supplies an inset larger than the available screen width.
+    val requestedLeft = (leftInset.takeIf { it.isFinite() && it >= 0f } ?: 0f).coerceAtMost(1_000_000f)
+    val safeLeft = requestedLeft.coerceAtMost((safeWidth - safeItemWidth).coerceAtLeast(0f))
     val safeTop = (topInset.takeIf { it.isFinite() && it >= 0f } ?: 0f).coerceAtMost(1_000_000f)
     val columns = max(1, ((safeWidth - safeLeft + safeGap) / (safeItemWidth + safeGap)).toInt())
     return List(count) { index ->
