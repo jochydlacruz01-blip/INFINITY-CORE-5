@@ -1168,7 +1168,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                                 .selectable(selected = selected, role = Role.RadioButton) {
                                     switchWorkspace(targetWorkspace)
                                 }
-                                .semantics { contentDescription = infinityWorkspaceAccessibilityLabel(targetWorkspace) }
+                                .semantics { contentDescription = "Espacio $targetWorkspace, ${infinityVirtualDesktopDisplayName(workspaceNames[targetWorkspace], targetWorkspace)}" }
                                 .padding(horizontal = 11.dp, vertical = 7.dp)
                         ) {
                             Text(
