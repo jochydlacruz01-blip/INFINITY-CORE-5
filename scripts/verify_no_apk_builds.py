@@ -205,12 +205,13 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
         return False
     required = (
         re.search(r"(?m)^\s+pull_request:\s*$", trigger),
+        re.search(r"(?m)^\s+workflow_dispatch:\s*$", trigger),
         re.search(r"(?m)^\s+branches:\s*$", trigger),
         re.search(r"(?m)^\s+- INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\s*$", trigger),
         re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", content),
         re.search(r"(?m)^    needs:\s*verify\s*$", job),
         re.search(
-            r"(?m)^    if:\s*\$\{\{\s*\(github\.event_name\s*==\s*'pull_request'\s*&&\s*github\.event\.pull_request\.head\.ref\s*==\s*'INFINITY-0\.11-VIRTUAL-DESKTOPS'\s*&&\s*github\.event\.pull_request\.head\.repo\.full_name\s*==\s*github\.repository\s*&&\s*github\.event\.pull_request\.base\.ref\s*==\s*'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE'\s*\)\s*\|\|\s*\(github\.event_name\s*==\s*'push'\s*&&\s*github\.ref\s*==\s*'refs/heads/INFINITY-0\.11-VIRTUAL-DESKTOPS'\s*\)\s*\}\}\s*$",
+            r"(?m)^    if:\s*\$\{\{\s*\(github\.event_name\s*==\s*'pull_request'\s*&&\s*github\.event\.pull_request\.head\.ref\s*==\s*'INFINITY-0\.11-VIRTUAL-DESKTOPS'\s*&&\s*github\.event\.pull_request\.head\.repo\.full_name\s*==\s*github\.repository\s*&&\s*github\.event\.pull_request\.base\.ref\s*==\s*'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE'\s*\)\s*\|\|\s*\(\(github\.event_name\s*==\s*'push'\s*\|\|\s*github\.event_name\s*==\s*'workflow_dispatch'\)\s*&&\s*github\.ref\s*==\s*'refs/heads/INFINITY-0\.11-VIRTUAL-DESKTOPS'\s*\)\s*\}\}\s*$",
             job,
         ),
         re.search(r"(?m)^    runs-on:\s*ubuntu-latest\s*$", job),
