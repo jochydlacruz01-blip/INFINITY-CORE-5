@@ -26,7 +26,7 @@ internal sealed class FileTransferSandbox
         int maxFilesPerDevice = DefaultMaxFilesPerDevice)
     {
         if (string.IsNullOrWhiteSpace(root)) throw new ArgumentException("A sandbox root is required.", nameof(root));
-        if (quotaBytes < MaxFileBytes || quotaBytes > 10L * 1024 * 1024 * 1024)
+        if (quotaBytes < 1 || quotaBytes > 10L * 1024 * 1024 * 1024)
             throw new ArgumentOutOfRangeException(nameof(quotaBytes));
         if (maxFilesPerDevice is < 1 or > 1000) throw new ArgumentOutOfRangeException(nameof(maxFilesPerDevice));
         _root = Path.GetFullPath(root);
