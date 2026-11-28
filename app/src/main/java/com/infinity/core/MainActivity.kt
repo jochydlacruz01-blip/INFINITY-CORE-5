@@ -1388,7 +1388,8 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(horizontal = 12.dp, bottom = dockSafeBottom.dp + 16.dp)
+                        .padding(horizontal = 12.dp)
+                        .padding(bottom = dockSafeBottom.dp + 16.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .background(
                             Brush.verticalGradient(
