@@ -23,7 +23,7 @@ RELEASE_UPLOAD = re.compile(
     r"(?:softprops/action-gh-release|gh\s+release\s+upload|actions/upload-release-asset)",
     re.IGNORECASE,
 )
-ALLOWED_REPORT_PATHS = ("app/build/test-results/", "app/build/reports/tests/")
+ALLOWED_REPORT_PATHS = ("app/build/test-results/", "app/build/reports/tests/", "app/build/reports/androidTests/connected/")
 ALLOWED_LINT_REPORTS = ("app/build/reports/lint-results", "freerdp-core/build/reports/lint-results")
 ALLOWED_NON_APK_ARTIFACT_PATHS = (
     "artifacts/infinity-windows-companion/",
