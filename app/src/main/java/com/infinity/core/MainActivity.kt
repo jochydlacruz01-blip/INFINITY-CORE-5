@@ -2965,14 +2965,28 @@ Spacer(Modifier.height(14.dp))
                                                         },
                                                         onClick = {
                                                             val movedId = infinityWindowIdentity(win.kind, targetWorkspace)
-                                                            val savedNote = prefs.getString("note_${win.id}", null)
+                                                            val savedNote = if (win.kind == "notes") {
+                                                                prefs.getString("note_${win.id}", null)
+                                                            } else null
+                                                            val destinationNote = if (win.kind == "notes") {
+                                                                prefs.getString("note_$movedId", null)
+                                                            } else null
                                                             cancelWindowGeometryTransaction(win.id)
-                                                            if (auroraWindowManager.moveToWorkspace(win.id, targetWorkspace)) {
-                                                                savedNote?.let { note ->
-                                                                    prefs.edit()
-                                                                        .putString("note_$movedId", note)
-                                                                        .remove("note_${win.id}")
-                                                                        .apply()
+                                                            if (win.kind == "notes" &&
+                                                                !infinityCanMoveWorkspaceNote(savedNote, destinationNote)
+                                                            ) {
+                                                                Toast.makeText(
+                                                                    context,
+                                                                    "El escritorio destino ya conserva notas diferentes. No se movió la ventana para evitar perder contenido.",
+                                                                    Toast.LENGTH_LONG
+                                                                ).show()
+                                                            } else if (auroraWindowManager.moveToWorkspace(win.id, targetWorkspace)) {
+                                                                if (win.kind == "notes" && savedNote != null) {
+                                                                    val noteEditor = prefs.edit()
+                                                                    if (destinationNote.isNullOrBlank() && savedNote.isNotBlank()) {
+                                                                        noteEditor.putString("note_$movedId", savedNote)
+                                                                    }
+                                                                    noteEditor.remove("note_${win.id}").apply()
                                                                 }
                                                                 focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
                                                                     win.id, focusedWindowId,
