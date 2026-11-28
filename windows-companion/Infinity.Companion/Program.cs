@@ -180,6 +180,11 @@ app.MapMethods("/v1/files", new[] { "GET", "POST", "DELETE" }, () => Results.Pro
     detail: "File transfer remains disabled until its Windows-side storage sandbox and acceptance checks are complete.",
     statusCode: StatusCodes.Status503ServiceUnavailable));
 
+app.MapMethods("/v1/files/{fileId}", new[] { "GET", "DELETE" }, () => Results.Problem(
+    title: "File transfer unavailable",
+    detail: "File transfer remains disabled until its Windows-side storage sandbox and acceptance checks are complete.",
+    statusCode: StatusCodes.Status503ServiceUnavailable));
+
 app.Run();
 
 static bool TryAuthorizeSession(
