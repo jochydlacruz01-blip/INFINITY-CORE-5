@@ -26,6 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -162,20 +165,45 @@ internal fun InfinityConnectFileTransferPanel(
                 try {
                     val result = runCatching {
                         withContext(Dispatchers.IO) {
-                            val output = context.contentResolver.openOutputStream(uri)
-                                ?: error("No se pudo abrir el destino de descarga.")
-                            output.use {
-                                transport.downloadFileTo(
-                                    baseUrl,
-                                    clientKeyAlias,
-                                    serverPin,
-                                    expectedServerId,
-                                    sessionId,
-                                    sessionToken,
-                                    selected.fileId,
-                                    it,
-                                    cancellation
-                                )
+                            // Stage into app-private storage first. Never expose unverified bytes
+                            // in the user-selected document provider.
+                            val stagedFile = File.createTempFile(
+                                "infinity-connect-download-",
+                                ".part",
+                                context.cacheDir
+                            )
+                            try {
+                                FileOutputStream(stagedFile).use { stagedOutput ->
+                                    transport.downloadFileTo(
+                                        baseUrl,
+                                        clientKeyAlias,
+                                        serverPin,
+                                        expectedServerId,
+                                        sessionId,
+                                        sessionToken,
+                                        selected.fileId,
+                                        stagedOutput,
+                                        cancellation
+                                    )
+                                }
+                                cancellation.throwIfCanceled()
+                                val output = context.contentResolver.openOutputStream(uri, "w")
+                                    ?: error("No se pudo abrir el destino de descarga.")
+                                output.use { destination ->
+                                    FileInputStream(stagedFile).use { stagedInput ->
+                                        val buffer = ByteArray(64 * 1024)
+                                        while (true) {
+                                            cancellation.throwIfCanceled()
+                                            val count = stagedInput.read(buffer)
+                                            if (count < 0) break
+                                            destination.write(buffer, 0, count)
+                                        }
+                                    }
+                                    destination.flush()
+                                }
+                                cancellation.throwIfCanceled()
+                            } finally {
+                                stagedFile.delete()
                             }
                         }
                     }
