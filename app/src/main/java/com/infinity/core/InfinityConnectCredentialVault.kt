@@ -103,9 +103,9 @@ class InfinityConnectCredentialVault(context: Context) {
         }
     }
 
-    fun delete(profileId: String, endpoint: String) {
-        if (!isValidIdentity(profileId, endpoint)) return
-        prefs.edit()
+    fun delete(profileId: String, endpoint: String): Boolean {
+        if (!isValidIdentity(profileId, endpoint)) return false
+        return prefs.edit()
             .remove(storageId(profileId))
             .remove(legacyStorageId(endpoint))
             .commit()
