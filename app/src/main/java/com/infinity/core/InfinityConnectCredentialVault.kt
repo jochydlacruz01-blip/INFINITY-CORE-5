@@ -48,8 +48,7 @@ class InfinityConnectCredentialVault(context: Context) {
             try {
                 prefs.edit()
                     .putString(id(endpoint), Base64.encodeToString(payload, Base64.NO_WRAP))
-                    .apply()
-                true
+                    .commit()
             } finally {
                 iv.fill(0)
                 encryptedBytes.fill(0)

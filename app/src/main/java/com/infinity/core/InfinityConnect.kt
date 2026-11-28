@@ -111,7 +111,7 @@ private fun loadInfinityProfiles(
 private fun saveInfinityProfiles(
     context: Context,
     profiles: List<InfinityConnectionProfile>
-) {
+): Boolean {
     val json = JSONArray()
 
     profiles.take(INFINITY_CONNECT_MAX_PROFILES).forEach { profile ->
@@ -125,12 +125,16 @@ private fun saveInfinityProfiles(
         )
     }
 
-    context.getSharedPreferences(
-        INFINITY_CONNECT_PREFS,
-        Context.MODE_PRIVATE
-    ).edit()
-        .putString(INFINITY_CONNECT_KEY, json.toString())
-        .apply()
+    return try {
+        context.getSharedPreferences(
+            INFINITY_CONNECT_PREFS,
+            Context.MODE_PRIVATE
+        ).edit()
+            .putString(INFINITY_CONNECT_KEY, json.toString())
+            .commit()
+    } catch (_: Exception) {
+        false
+    }
 }
 
 @Composable
@@ -517,26 +521,32 @@ fun InfinityConnectPanel() {
                                 username = editingUsername.value.trim()
                             )
 
-                            // Remove the old encrypted credential when an edited profile changes endpoint.
+                            // Persist profile and encrypted secret safely before removing an old secret.
                             val previousProfile = profiles.getOrNull(editingIndex.value)
+                            val previousProfiles = profiles.toList()
+                            val updatedProfiles = previousProfiles.toMutableList().apply {
+                                if (editingIndex.value in indices) this[editingIndex.value] = profile
+                                else add(profile)
+                            }
+                            if (!saveInfinityProfiles(context, updatedProfiles)) {
+                                notifyUser("No se pudo guardar el perfil. No se modificaron las credenciales.")
+                                return@TextButton
+                            }
+                            if (!credentialVault.save(profile.address, editingPassword.value)) {
+                                saveInfinityProfiles(context, previousProfiles)
+                                notifyUser("No se pudo proteger la contraseña. El perfil anterior se conservó.")
+                                return@TextButton
+                            }
+                            profiles.clear()
+                            profiles.addAll(updatedProfiles)
                             if (previousProfile != null && previousProfile.address != profile.address) {
                                 credentialVault.delete(previousProfile.address)
                             }
-                            if (editingIndex.value in profiles.indices) {
-                                profiles[editingIndex.value] = profile
-                            } else {
-                                profiles.add(profile)
-                            }
-                            saveInfinityProfiles(context, profiles)
-                            val credentialSaved = credentialVault.save(profile.address, editingPassword.value)
 
                             editingPassword.value = ""
                             showEditor.value = false
                             editingIndex.value = -1
-                            notifyUser(
-                                if (credentialSaved) "Computadora guardada"
-                                else "Perfil guardado; no se pudo proteger la contraseña. Inténtalo de nuevo."
-                            )
+                            notifyUser("Computadora guardada")
                         }
                     }
                 ) {
