@@ -5,6 +5,17 @@ using System.Security.Authentication;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 
+if (args.Length > 0 && args[0] == "--issue-client-csr")
+{
+    CertificateAuthorityCommands.IssueClient(args.Skip(1).ToArray());
+    return;
+}
+if (args.Length > 0 && args[0] == "--issue-server-certificate")
+{
+    CertificateAuthorityCommands.IssueServer(args.Skip(1).ToArray());
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseWindowsService(options => options.ServiceName = "INFINITYWindowsCompanion");
 
@@ -236,9 +247,7 @@ internal sealed class ClientCertificatePolicy(
         using var chain = new X509Chain();
         chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
         chain.ChainPolicy.CustomTrustStore.Add(trustedCa);
-        chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
-        chain.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
-        chain.ChainPolicy.UrlRetrievalTimeout = TimeSpan.FromSeconds(5);
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
         chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
         if (!chain.Build(certificate) || chain.ChainElements.Count == 0) return false;
 
