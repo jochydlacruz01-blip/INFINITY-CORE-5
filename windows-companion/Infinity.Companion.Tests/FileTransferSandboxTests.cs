@@ -141,6 +141,25 @@ public sealed class FileTransferSandboxTests
     }
 
     [Fact]
+    public async Task ListingRejectsCorruptedPersistedMetadata()
+    {
+        var root = NewRoot();
+        try
+        {
+            var sandbox = new FileTransferSandbox(root);
+            var bytes = new byte[] { 1, 4, 9 };
+            var stored = await sandbox.StoreAsync("tablet-corrupt-meta", "sample.bin",
+                new MemoryStream(bytes), Convert.ToHexString(SHA256.HashData(bytes)), CancellationToken.None);
+            var metadataPath = Directory.EnumerateFiles(root, stored.FileId + ".json", SearchOption.AllDirectories).Single();
+            await File.WriteAllTextAsync(metadataPath, "{ not-json");
+
+            await Assert.ThrowsAsync<System.Text.Json.JsonException>(() =>
+                sandbox.ListAsync("tablet-corrupt-meta", CancellationToken.None));
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
     public async Task AbandonedTemporaryUploadsRemainAccountedAgainstQuota()
     {
         var root = NewRoot();
