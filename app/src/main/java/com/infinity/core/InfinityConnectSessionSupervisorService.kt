@@ -92,6 +92,7 @@ internal class InfinityConnectSessionSupervisorService : Service() {
                     }
                 }.getOrDefault(false)
                 if (confirmed) {
+                    clearPersistedRemoteGrant(config)
                     InfinityConnectSessionSupervisorRuntime.clear(config.sessionId)
                     updateNotification("Sesión revocada por Windows · conexión cerrada")
                     stopForeground(STOP_FOREGROUND_REMOVE)
@@ -142,6 +143,26 @@ internal class InfinityConnectSessionSupervisorService : Service() {
                 updateNotification("Esperando actividad humana · no se renueva la autorización")
             }
             waitForNextHeartbeat()
+        }
+    }
+
+    private fun clearPersistedRemoteGrant(config: InfinityConnectSessionConfig) {
+        val prefs = getSharedPreferences("infinity_connect_enrollment", Context.MODE_PRIVATE)
+        val ownsSavedGrant = prefs.getString("remote_session_id", null) == config.sessionId
+        val ownsPendingMarker = prefs.getString("remote_revocation_pending_session_id", null) == config.sessionId
+        val editor = prefs.edit()
+        if (ownsSavedGrant) {
+            editor.remove("remote_session_id").remove("remote_session_expiry")
+        }
+        if (ownsPendingMarker) editor.remove("remote_revocation_pending_session_id")
+        editor.apply()
+        if (ownsSavedGrant) {
+            runCatching {
+                InfinityConnectCredentialVault(applicationContext).delete(
+                    "windows-device:${config.expectedDeviceId}",
+                    "remote-session:${config.expectedDeviceId}"
+                )
+            }
         }
     }
 
@@ -273,6 +294,12 @@ internal object InfinityConnectSessionSupervisorRuntime {
             check(active == null || active == config) {
                 "INFINITY CONNECT already supervises a different authorized session."
             }
+            check(
+                context.getSharedPreferences("infinity_connect_enrollment", Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("remote_revocation_pending_session_id", config.sessionId)
+                    .commit()
+            ) { "No se pudo guardar la solicitud de revocación pendiente." }
             if (active == null) {
                 current.set(config)
                 lastActivityElapsed.set(0L)
@@ -306,6 +333,43 @@ internal object InfinityConnectSessionSupervisorRuntime {
             // The foreground supervisor is already running for this in-memory grant.
             // startService updates its command without attempting a second background FGS start.
             context.startService(intent)
+        }
+    }
+
+    /**
+     * Revokes a grant even when RDP closes before its CONNECTED callback.
+     * If no supervisor owns it yet, start one directly in revoke mode.
+     * The bearer token stays in process memory and is never placed in an Intent.
+     */
+    fun requestAuthenticatedRevocation(context: Context, config: InfinityConnectSessionConfig) {
+        synchronized(gate) {
+            val active = current.get()
+            check(active == null || active == config) {
+                "INFINITY CONNECT already supervises a different authorized session."
+            }
+            if (active == null) {
+                current.set(config)
+                lastActivityElapsed.set(0L)
+                startedElapsed.set(android.os.SystemClock.elapsedRealtime())
+                heartbeatSequence.set(0L)
+            }
+            val intent = Intent(context, InfinityConnectSessionSupervisorService::class.java)
+                .setAction(InfinityConnectSessionSupervisorService.ACTION_REVOKE)
+            try {
+                if (active == null && Build.VERSION.SDK_INT >= 26) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (failure: RuntimeException) {
+                if (active == null) {
+                    current.compareAndSet(config, null)
+                    lastActivityElapsed.set(0L)
+                    startedElapsed.set(0L)
+                    heartbeatSequence.set(0L)
+                }
+                throw failure
+            }
         }
     }
 

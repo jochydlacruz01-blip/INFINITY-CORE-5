@@ -12,8 +12,10 @@ internal fun isInfinityConnectRemoteGrantActive(
     sessionId: String,
     token: String,
     expiresAtUtc: String,
-    now: Instant = Instant.now()
+    now: Instant = Instant.now(),
+    pendingRevocationSessionId: String? = null
 ): Boolean {
+    if (pendingRevocationSessionId == sessionId) return false
     val validSessionId = runCatching {
         UUID.fromString(sessionId).toString() == sessionId
     }.getOrDefault(false)

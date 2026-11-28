@@ -32,6 +32,24 @@ class InfinityConnectRemoteGrantRulesTest {
         assertFalse(isInfinityConnectRemoteGrantActive(sessionId, token, "not-an-instant", now))
     }
 
+    @Test fun pendingRevocationPreventsGrantRestoration() {
+        assertFalse(
+            isInfinityConnectRemoteGrantActive(
+                sessionId, token, "2026-11-28T12:10:00Z", now,
+                pendingRevocationSessionId = sessionId
+            )
+        )
+    }
+
+    @Test fun unrelatedPendingRevocationDoesNotBlockGrant() {
+        assertTrue(
+            isInfinityConnectRemoteGrantActive(
+                sessionId, token, "2026-11-28T12:10:00Z", now,
+                pendingRevocationSessionId = "different-session"
+            )
+        )
+    }
+
     @Test fun rejectsGrantExpiringExactlyNow() {
         assertFalse(
             isInfinityConnectRemoteGrantActive(

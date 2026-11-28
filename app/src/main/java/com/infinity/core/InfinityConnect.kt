@@ -25,11 +25,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -142,6 +145,8 @@ private fun saveInfinityProfiles(
 @Composable
 fun InfinityConnectPanel() {
     val context = LocalContext.current
+    var remoteAuthorization by remember { mutableStateOf<InfinityConnectRemoteAuthorization?>(null) }
+    var enrollmentRevision by remember { mutableIntStateOf(0) }
 
     val profiles = remember(context) {
         mutableStateListOf<InfinityConnectionProfile>().apply {
@@ -208,7 +213,29 @@ fun InfinityConnectPanel() {
             style = MaterialTheme.typography.titleMedium
         )
 
-        InfinityConnectEnrollmentPanel()
+        key(enrollmentRevision) {
+            InfinityConnectEnrollmentPanel(
+                onRemoteAuthorizationChanged = { remoteAuthorization = it }
+            )
+        }
+
+        remoteAuthorization?.let { authorization ->
+            InfinityConnectRemoteDesktopPanel(
+                companionHost = authorization.companionHost,
+                companionPort = authorization.companionPort,
+                clientKeyAlias = authorization.clientKeyAlias,
+                companionServerPin = authorization.companionServerPin,
+                expectedWindowsDeviceId = authorization.expectedWindowsDeviceId,
+                remoteSessionId = authorization.remoteSessionId,
+                remoteSessionToken = authorization.remoteSessionToken,
+                remoteSessionExpiry = authorization.remoteSessionExpiry,
+                remoteDesktopEnabled = InfinityConnectFeatureGates.isRemoteDesktopEnabled(),
+                onSessionRevoked = {
+                    remoteAuthorization = null
+                    enrollmentRevision++
+                }
+            )
+        }
 
         Card(
             modifier = Modifier.fillMaxWidth(),
