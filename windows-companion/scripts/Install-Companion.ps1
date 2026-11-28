@@ -42,7 +42,7 @@ if ($securePassword.Length -lt 16) { throw "Server PFX password must contain at 
 $passwordBstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
 try {
     $plainPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordBstr)
-    $serviceRegistryPath = "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\$serviceName"
+    $serviceRegistryPath = "HKLM:\SYSTEM\CurrentControlSet\Services\$serviceName"
     New-ItemProperty -Path $serviceRegistryPath -Name Environment -PropertyType MultiString -Value @("INFINITY_COMPANION_CERT_PASSWORD=$plainPassword") -Force | Out-Null
 } finally {
     if ($null -ne $passwordBstr) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordBstr) }
