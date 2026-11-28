@@ -15,7 +15,7 @@ internal sealed class DeviceRegistry
         DateTimeOffset ApprovedAtUtc,
         DateTimeOffset LastSeenUtc);
 
-    private sealed record RegistryDocument(
+    internal sealed record RegistryDocument(
         int SchemaVersion,
         DeviceRecord[] Approved,
         string[] Revoked);
