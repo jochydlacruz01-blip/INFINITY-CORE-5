@@ -16,7 +16,6 @@ $principal = [Security.Principal.WindowsPrincipal]::new($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "Run installation from an elevated PowerShell session." }
 if ($Port -lt 1024 -or $Port -gt 65535) { throw "Port must be between 1024 and 65535." }
 if (-not (Test-Path -LiteralPath $ExecutablePath -PathType Leaf)) { throw "ExecutablePath must point to the reviewed published Windows Companion executable." }
-if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable("INFINITY_COMPANION_CERT_PASSWORD", "Machine"))) { throw "Provision INFINITY_COMPANION_CERT_PASSWORD in the protected machine/service environment before installation." }
 if (-not (Test-Path -LiteralPath $CertificateDirectory -PathType Container)) { throw "CertificateDirectory must exist and contain the Companion PFX and trusted CA certificate." }
 New-Item -ItemType Directory -Force -Path $InstallDirectory | Out-Null
 New-Item -ItemType Directory -Force -Path $RegistryDirectory | Out-Null
@@ -37,6 +36,18 @@ if ($null -ne $existing) {
 $binaryPath = '"' + $installedExecutable + '"'
 & sc.exe create $serviceName binPath= $binaryPath start= auto obj= $serviceAccount
 if ($LASTEXITCODE -ne 0) { throw "Windows Service Control Manager could not create the Companion service." }
+
+$securePassword = Read-Host "Enter the Windows Companion server PFX password" -AsSecureString
+if ($securePassword.Length -lt 16) { throw "Server PFX password must contain at least 16 characters." }
+$passwordBstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
+try {
+    $plainPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordBstr)
+    $serviceRegistryPath = "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\$serviceName"
+    New-ItemProperty -Path $serviceRegistryPath -Name Environment -PropertyType MultiString -Value @("INFINITY_COMPANION_CERT_PASSWORD=$plainPassword") -Force | Out-Null
+} finally {
+    if ($null -ne $passwordBstr) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordBstr) }
+    $plainPassword = $null
+}
 & sc.exe description $serviceName "INFINITY secure Windows Companion control plane"
 & sc.exe sidtype $serviceName unrestricted | Out-Null
 & sc.exe failure $serviceName reset= 86400 actions= restart/5000/restart/15000/none/0 | Out-Null
