@@ -152,12 +152,18 @@ public sealed class WindowsRdpHostDiagnosticsTests
     [Fact]
     public void ProEditionRequiresRdpNlaAndLocalListener()
     {
+        var rdpCertificate = new WindowsRdpHostDiagnostics.RdpServerCertificateInfo(
+            new string('A', 64),
+            "CN=Windows RDP",
+            DateTimeOffset.UtcNow.AddDays(-1),
+            DateTimeOffset.UtcNow.AddDays(30));
         var status = WindowsRdpHostDiagnostics.Evaluate(
             "Windows Pro",
-            new WindowsRdpHostDiagnostics.Inputs("Professional", true, true, true));
+            new WindowsRdpHostDiagnostics.Inputs("Professional", true, true, true, rdpCertificate));
 
         Assert.True(status.IsSupportedWindowsEdition);
         Assert.True(status.ReadyForFutureRelay);
+        Assert.Equal(new string('A', 64), status.RdpServerCertificateSha256);
         Assert.Empty(status.Blockers);
     }
 
