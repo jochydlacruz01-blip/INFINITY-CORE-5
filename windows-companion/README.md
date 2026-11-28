@@ -7,20 +7,25 @@ remote desktop release.
 ## Security contract
 
 - HTTPS with TLS 1.3 and mandatory mutual TLS.
-- Server PFX password is read from INFINITY_COMPANION_CERT_PASSWORD; never store it in source.
-- Client certificates must chain to the configured SHA-256-pinned root CA, be valid,
+- Server PFX password is loaded from a service-specific Windows service environment value.
+- Android validates the exact Windows server leaf SHA-256 fingerprint confirmed by the
+  user, then performs PKIX path validation to that pinned leaf. This permits private
+  self-managed certificates without trusting arbitrary public or user-installed roots.
+  HTTPS hostname/IP SAN verification remains enabled.
+- Client certificates must chain to the configured SHA-256-pinned local CA root, be valid,
   use EC P-256, permit Digital Signature and TLS Client Authentication, and match an
   exact certificate SHA-256 fingerprint explicitly approved by the administrator.
   Matching a CN alone is never sufficient.
 - Device approvals and revocations are persisted in a versioned JSON registry.
-  Self-revocation immediately removes the device and all its live sessions.
+  Self-revocation immediately removes the device and all its live sessions. Because this
+  local CA does not publish CRLs, the registry's exact-fingerprint allowlist is the
+  online revocation authority. Replacing the root CA pin invalidates the entire old CA.
 - Sessions use random 256-bit bearer tokens, constant-time token comparison, a 15-minute
   lifetime, monotonic activity heartbeats and fail-closed in-memory state.
 - Listener defaults to TCP 7443. Restrict firewall access to Private/Domain profiles and
-  the approved LAN/VPN address ranges. Never expose TCP 3389 or this service to the Internet.
+  approved LAN/VPN address ranges. Never expose TCP 3389 or this service to the Internet.
 - Responses use Cache-Control: no-store.
-- The Android client has separate remote desktop and file-transfer feature gates; keep
-  them disabled until the Windows data plane and authorized physical acceptance are complete.
+- Android remote desktop and file-transfer feature gates remain disabled.
 
 ## Current API
 
@@ -34,58 +39,12 @@ remote desktop release.
 | POST /v1/sessions/{id}/heartbeat | Renews only with fresh sequence and user activity |
 | DELETE /v1/sessions/{id} | Revokes the caller session |
 | GET /v1/tunnel/rdp | Deliberately returns 503; relay is not enabled |
-| /v1/files | Deliberately returns 503; file transfer is not enabled |
+| /v1/files and /v1/files/{id} | Deliberately return 503; transfer is not enabled |
 
-Windows Home is reported as unsupported for hosting RDP. The host preflight is diagnostic
-only; it does not enable RDP or accept remote control.
+Windows Home is reported as unsupported for hosting RDP. Host preflight is diagnostic only;
+it does not enable RDP or accept remote control.
 
-## Configuration
-
-Copy appsettings.json to the protected deployment directory and set:
-
-1. ServerCertificatePath: PFX with server-auth EKU and private key.
-2. ClientCaCertificatePath: DER-encoded trusted root CA certificate.
-3. ClientCaSha256: SHA-256 fingerprint of that CA certificate DER bytes.
-4. DeviceRegistryPath: protected persistent device registry path.
-5. INFINITY_COMPANION_CERT_PASSWORD in the protected machine/service environment.
-
-The sample configuration contains placeholders and an empty registry. It accepts no
-Android device until the CA issues a client certificate and an administrator approves
-that exact certificate fingerprint.
-
-## Android certificate issuance and approval
-
-The Android app creates a non-exportable P-256 key and exports a signed PKCS#10 CSR.
-The Windows CA must use an AD CS certificate template configured for:
-- ECDSA P-256 subject public keys and SHA-256 signatures.
-- TLS Client Authentication EKU.
-- Digital Signature key usage.
-- Subject supplied in the request, with administrator-controlled issuance.
-- No private-key archival.
-
-Run PowerShell 7 or later from a secured Windows administration workstation:
-
-```powershell
-# Issue a certificate and export the bounded leaf-to-root DER chain for Android.
-.\scripts\Issue-AndroidCertificate.ps1 -CsrPath C:\secure\tablet.csr -CaConfig "CAHOST\\CA-NAME" -TrustedRootCaPath C:\secure\infinity-client-ca.cer
-
-# Inspect the persistent registry.
-.\scripts\Manage-Device.ps1 -Action List
-
-# Approve the exact certificate fingerprint after confirming the device ID.
-.\scripts\Manage-Device.ps1 -Action Approve -DeviceId tablet-device-id -CertificatePath .\issued-device\android-client.cer -ClientCaCertificatePath C:\secure\infinity-client-ca.cer
-
-# Revoke a device.
-.\scripts\Manage-Device.ps1 -Action Revoke -DeviceId tablet-device-id
-```
-
-Import android-client-chain.der into the Android app. The app verifies the leaf public key
-matches its non-exportable Keystore key and verifies the chain against the independently
-entered CA fingerprint. The administrator script independently validates the issued
-certificate and chain before pinning its leaf fingerprint. Administrator registry changes
-require a Companion service restart; device self-revocation is immediate.
-
-## Build, tests and service installation
+## Build source
 
 On a Windows machine with the .NET 8 SDK:
 
@@ -93,25 +52,75 @@ On a Windows machine with the .NET 8 SDK:
 dotnet restore .\Infinity.Companion.Tests\Infinity.Companion.Tests.csproj
 dotnet test .\Infinity.Companion.Tests\Infinity.Companion.Tests.csproj --configuration Release
 dotnet build .\Infinity.Companion\Infinity.Companion.csproj --configuration Release
+dotnet publish .\Infinity.Companion\Infinity.Companion.csproj --configuration Release -o .\publish
 ```
 
-These commands are documented but have not been executed in this environment because
-the .NET SDK and PowerShell are unavailable here. No test pass or build success is claimed.
+The commands are documented but have not been executed in this environment because
+the .NET SDK and PowerShell are unavailable here. No build or test pass is claimed.
 
-Publish and review the Windows service binaries, then run scripts/Install-Companion.ps1
-from elevated PowerShell 7. It creates the LocalService service and a firewall rule
-restricted to Private/Domain profiles and the supplied remote-address list (LocalSubnet
-by default). Grant the service identity read access to the PFX, CA certificate and
-registry directory. The installer does not start the service or perform a network check.
+## Create and use a private local CA
+
+Run PowerShell 7 or later on the Windows PC. Keep the CA PFX offline and protected:
+
+```powershell
+.\scripts\Initialize-LocalCa.ps1 -ExecutablePath .\publish\Infinity.Companion.exe -OutputDirectory C:\secure\INFINITY-CA
+```
+
+The script creates:
+- infinity-local-root-ca.pfx — private signing key; keep offline.
+- infinity-local-root-ca.cer — public root certificate; copy to the Windows Companion cert directory.
+
+Issue the Windows server certificate for the PC's numeric private LAN/VPN IP:
+
+```powershell
+.\scripts\Issue-ServerCertificate.ps1 -ExecutablePath .\publish\Infinity.Companion.exe -CaPfxPath C:\secure\INFINITY-CA\infinity-local-root-ca.pfx -PrivateHostIp 192.168.1.20
+```
+
+Record the printed server leaf SHA-256 fingerprint. Configure appsettings.json:
+- ServerCertificatePath: companion-server.pfx
+- ClientCaCertificatePath: infinity-local-root-ca.cer
+- ClientCaSha256: SHA-256 of the DER root certificate
+- DeviceRegistryPath: protected ProgramData registry path
+
+Issue a certificate for an Android CSR exported by INFINITY CONNECT:
+
+```powershell
+.\scripts\Issue-AndroidCertificate.ps1 -ExecutablePath .\publish\Infinity.Companion.exe -CaPfxPath C:\secure\INFINITY-CA\infinity-local-root-ca.pfx -CsrPath C:\secure\tablet.csr -DeviceId tablet-device-id
+```
+
+The output includes android-client.cer and android-client-chain.der. Import the DER chain
+into Android. The Android installer verifies the leaf public key matches its non-exportable
+Keystore key and checks the root fingerprint entered by the user.
+
+Approve the exact issued leaf certificate on Windows:
+
+```powershell
+.\scripts\Manage-Device.ps1 -Action Approve -DeviceId tablet-device-id -CertificatePath .\issued-device\android-client.cer -ClientCaCertificatePath C:\secure\INFINITY-CA\infinity-local-root-ca.cer
+.\scripts\Manage-Device.ps1 -Action List
+.\scripts\Manage-Device.ps1 -Action Revoke -DeviceId tablet-device-id
+```
+
+The server checks the certificate chain, root pin and exact leaf fingerprint at TLS
+handshake. Administrator registry changes require a Companion service restart.
+Device self-revocation is immediate and terminates active sessions.
+
+## Restricted service installation
+
+Copy the public CA certificate and server PFX into the configured certificate directory.
+Publish and review the service binaries, then run scripts/Install-Companion.ps1 from an
+elevated PowerShell 7 session. The installer creates a LocalService Windows service,
+sets the server PFX password in that service's environment (not machine-wide), applies
+least-privilege read access to certificates and write access to the registry, and creates
+a firewall rule restricted to Private/Domain profiles and the supplied remote-address
+list (LocalSubnet by default). It does not start the service or perform a network check.
 
 ## Remaining work before remote desktop can be enabled
 
-- Automated certificate renewal. The CA must publish reachable CRLs/OCSP endpoints; the Companion performs online chain revocation checking and fails closed if status cannot be established.
-- RDP WebSocket data plane, session capability grants and per-session loopback-only relay.
+- RDP WebSocket data plane, remote session capability grants and per-session loopback-only relay.
 - Secure remote display/input pipeline and hard teardown on timeout, revoke or app exit.
 - Sandboxed file transfer, quotas, scanning policy and audit trail.
 - Automated .NET build/test execution and source-only CI verification.
-- Security review of service ACLs, certificate lifecycle and Windows firewall deployment.
+- Security review of local CA key custody, service ACLs, certificate pin rotation and firewall deployment.
 
 This is not production-ready remote access software. Keep remote desktop and file transfer
 disabled, do not expose the service to untrusted networks, and do not treat preflight
