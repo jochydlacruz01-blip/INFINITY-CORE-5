@@ -446,6 +446,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+      - run: |
+          echo "${GITHUB_HEAD_REF} ${GITHUB_BASE_REF}"
+          echo "${EXPECTED_HEAD_REPOSITORY} ${EXPECTED_SOURCE_SHA}"
       - run: openssl rand -hex 32
       - run: |
           keytool -genkeypair -storetype PKCS12 -dname "CN=INFINITY VALIDATION ONLY"
