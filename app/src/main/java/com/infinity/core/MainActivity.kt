@@ -2436,7 +2436,11 @@ Row(
 
         Button(
             onClick = {
+                // Apply the workspace transition, then dismiss ORBIT so the
+                // selected desktop is immediately visible instead of remaining
+                // covered by the launcher overlay.
                 switchWorkspace(number)
+                orbitOpen = false
             },
             modifier = Modifier
                 .weight(1f)
