@@ -115,7 +115,7 @@ class InfinityProcessPersistenceInstrumentedTest {
             assertFalse("$stage: invalid URI must not be treated as a persisted grant",
                 infinityHasPersistedWallpaperReadPermission(
                     context,
-                    Uri.parse(prefs.getString(infinityVirtualDesktopWallpaperKey(workspace), null))
+                    Uri.parse(prefs.getString(infinityVirtualDesktopWallpaperKey(workspace), null) ?: "")
                 ))
             assertEquals("$stage: workspace $workspace shortcuts",
                 listOf(
