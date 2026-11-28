@@ -3105,11 +3105,14 @@ Spacer(Modifier.height(14.dp))
                                                                     // Restore both identities explicitly before leaving the window at source.
                                                                     val rollback = if (win.kind == "notes" && savedNote != null) {
                                                                         val rollbackEditor = prefs.edit()
-                                                                            .putString("note_${win.id}", savedNote)
-                                                                        if (destinationNote == null) {
-                                                                            rollbackEditor.remove("note_$movedId")
-                                                                        } else {
-                                                                            rollbackEditor.putString("note_$movedId", destinationNote)
+                                                                        infinityWorkspaceNoteRollbackValues(
+                                                                            sourceKey = "note_${win.id}",
+                                                                            destinationKey = "note_$movedId",
+                                                                            sourceValue = savedNote,
+                                                                            destinationValue = destinationNote
+                                                                        ).forEach { (key, value) ->
+                                                                            if (value == null) rollbackEditor.remove(key)
+                                                                            else rollbackEditor.putString(key, value)
                                                                         }
                                                                         rollbackEditor.commit()
                                                                     } else {
@@ -3139,11 +3142,14 @@ Spacer(Modifier.height(14.dp))
                                                                     // Defensive rollback: restore both keys exactly as they were.
                                                                     val rollback = if (win.kind == "notes" && savedNote != null) {
                                                                         val rollbackEditor = prefs.edit()
-                                                                            .putString("note_${win.id}", savedNote)
-                                                                        if (destinationNote == null) {
-                                                                            rollbackEditor.remove("note_$movedId")
-                                                                        } else {
-                                                                            rollbackEditor.putString("note_$movedId", destinationNote)
+                                                                        infinityWorkspaceNoteRollbackValues(
+                                                                            sourceKey = "note_${win.id}",
+                                                                            destinationKey = "note_$movedId",
+                                                                            sourceValue = savedNote,
+                                                                            destinationValue = destinationNote
+                                                                        ).forEach { (key, value) ->
+                                                                            if (value == null) rollbackEditor.remove(key)
+                                                                            else rollbackEditor.putString(key, value)
                                                                         }
                                                                         rollbackEditor.commit()
                                                                     } else {
