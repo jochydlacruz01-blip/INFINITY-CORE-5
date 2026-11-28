@@ -375,9 +375,19 @@ fun InfinityConnectPanel() {
                                     onClick = {
                                         val updatedProfiles = profiles.filterNot { it.profileId == profile.profileId }
                                         if (saveInfinityProfiles(context, updatedProfiles)) {
-                                            profiles.remove(profile)
-                                            credentialVault.delete(profile.profileId, profile.address)
-                                            notifyUser("Perfil eliminado")
+                                            if (credentialVault.delete(profile.profileId, profile.address)) {
+                                                profiles.remove(profile)
+                                                notifyUser("Perfil eliminado")
+                                            } else {
+                                                val rollbackSucceeded = saveInfinityProfiles(context, profiles.toList())
+                                                notifyUser(
+                                                    if (rollbackSucceeded) {
+                                                        "No se pudo confirmar la eliminación de la credencial; el perfil se conservó."
+                                                    } else {
+                                                        "Falló la eliminación segura y la restauración del perfil. Revisa los datos antes de continuar."
+                                                    }
+                                                )
+                                            }
                                         } else {
                                             notifyUser("No se pudo guardar el cambio; el perfil se conservó.")
                                         }
@@ -410,9 +420,19 @@ fun InfinityConnectPanel() {
                                     onClick = {
                                         val updatedProfiles = profiles.filterNot { it.profileId == profile.profileId }
                                         if (saveInfinityProfiles(context, updatedProfiles)) {
-                                            profiles.remove(profile)
-                                            credentialVault.delete(profile.profileId, profile.address)
-                                            notifyUser("Perfil eliminado")
+                                            if (credentialVault.delete(profile.profileId, profile.address)) {
+                                                profiles.remove(profile)
+                                                notifyUser("Perfil eliminado")
+                                            } else {
+                                                val rollbackSucceeded = saveInfinityProfiles(context, profiles.toList())
+                                                notifyUser(
+                                                    if (rollbackSucceeded) {
+                                                        "No se pudo confirmar la eliminación de la credencial; el perfil se conservó."
+                                                    } else {
+                                                        "Falló la eliminación segura y la restauración del perfil. Revisa los datos antes de continuar."
+                                                    }
+                                                )
+                                            }
                                         } else {
                                             notifyUser("No se pudo guardar el cambio; el perfil se conservó.")
                                         }
