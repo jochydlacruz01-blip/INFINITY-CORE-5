@@ -587,14 +587,17 @@ fun InfinityConnectPanel() {
                             }
                             profiles.clear()
                             profiles.addAll(updatedProfiles)
-                            if (previousProfile != null && previousProfile.address != profile.address) {
+                            val oldCredentialRemoved = previousProfile == null ||
+                                previousProfile.address == profile.address ||
                                 credentialVault.delete(previousProfile.address)
-                            }
 
                             editingPassword.value = ""
                             showEditor.value = false
                             editingIndex.value = -1
-                            notifyUser("Computadora guardada")
+                            notifyUser(
+                                if (oldCredentialRemoved) "Computadora guardada"
+                                else "Perfil guardado, pero no se pudo confirmar el borrado de la credencial anterior."
+                            )
                         }
                     }
                 ) {

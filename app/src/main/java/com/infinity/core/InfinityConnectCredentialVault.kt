@@ -33,7 +33,7 @@ class InfinityConnectCredentialVault(context: Context) {
 
     fun save(endpoint: String, secret: String): Boolean {
         if (endpoint.isBlank()) return false
-        if (secret.isEmpty()) { delete(endpoint); return true }
+        if (secret.isEmpty()) return delete(endpoint)
         val secretBytes = secret.toByteArray(Charsets.UTF_8)
         if (secretBytes.size > MAX_SECRET_LENGTH) {
             secretBytes.fill(0)
@@ -93,9 +93,14 @@ class InfinityConnectCredentialVault(context: Context) {
         } catch (_: Exception) { null }
     }
 
-    fun delete(endpoint: String) {
-        if (endpoint.isBlank()) return
-        prefs.edit().remove(id(endpoint)).apply()
+    /** Returns false when the encrypted record could not be durably removed. */
+    fun delete(endpoint: String): Boolean {
+        if (endpoint.isBlank()) return false
+        return try {
+            prefs.edit().remove(id(endpoint)).commit()
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private companion object {
