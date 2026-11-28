@@ -224,7 +224,7 @@ app.MapGet("/v1/tunnel/rdp", async (HttpContext context) =>
         return;
     }
 
-    await new WindowsRdpTunnelRelay().RunAsync(context, session);
+    await new WindowsRdpTunnelRelay().RunAsync(context, session!);
 });
 
 app.MapMethods("/v1/files", new[] { "GET", "POST", "DELETE" }, () => Results.Problem(
