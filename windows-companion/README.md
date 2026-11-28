@@ -86,11 +86,15 @@ Issue the Windows server certificate for the PC's numeric private LAN/VPN IP:
 .\scripts\Issue-ServerCertificate.ps1 -ExecutablePath .\publish\Infinity.Companion.exe -CaPfxPath C:\secure\INFINITY-CA\infinity-local-root-ca.pfx -PrivateHostIp 192.168.1.20
 ```
 
-Record the printed server leaf SHA-256 fingerprint. Configure appsettings.json:
-- ServerCertificatePath: companion-server.pfx
-- ClientCaCertificatePath: infinity-local-root-ca.cer
-- ClientCaSha256: SHA-256 of the DER root certificate
-- DeviceRegistryPath: protected ProgramData registry path
+Record the printed server leaf SHA-256 fingerprint, then configure appsettings.json
+without hand-editing the CA fingerprint:
+
+```powershell
+.\scripts\Configure-Companion.ps1 -AppSettingsPath .\publish\appsettings.json -CaCertificatePath C:\ProgramData\INFINITY\certs\infinity-local-root-ca.cer -ServerCertificatePath C:\ProgramData\INFINITY\certs\companion-server.pfx
+```
+
+The script validates the root CA constraints and writes the exact DER SHA-256 pin,
+server PFX path and protected registry path.
 
 Issue a certificate for an Android CSR exported by INFINITY CONNECT:
 
