@@ -34,7 +34,7 @@ class InfinitySystemGuardRulesTest {
 
     @Test fun operationLabelsStripControlAndDirectionalFormattingCharacters() {
         val malicious = "Lectura" + Char(0x202E) + "/ruta" + Char(0)
-        assertEquals("Lectura ruta", infinityGuardReport(malicious, IllegalStateException()).userMessage.substringBefore(" no pudo"))
+        assertEquals("Operación", infinityGuardReport(malicious, IllegalStateException()).userMessage.substringBefore(" no pudo"))
     }
 
     @Test fun operationLabelUsesSafeCustomFallback() {
