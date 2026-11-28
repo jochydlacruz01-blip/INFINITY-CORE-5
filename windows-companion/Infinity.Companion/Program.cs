@@ -52,6 +52,16 @@ var deviceRegistry = new DeviceRegistry(registryPath);
 var certificatePolicy = new ClientCertificatePolicy(clientCaCertificate, expectedCaSha256, deviceRegistry);
 var sessions = new IdentitySessionStore();
 
+var fileStorageRoot = builder.Configuration["FileTransfer:StorageRoot"]
+    ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "INFINITY", "files");
+var fileQuotaBytes = builder.Configuration.GetValue<long?>("FileTransfer:PerDeviceQuotaBytes")
+    ?? FileTransferSandbox.DefaultDeviceQuotaBytes;
+var fileMaxCount = builder.Configuration.GetValue<int?>("FileTransfer:MaxFilesPerDevice")
+    ?? FileTransferSandbox.DefaultMaxFilesPerDevice;
+var fileSandbox = new FileTransferSandbox(fileStorageRoot, fileQuotaBytes, fileMaxCount);
+var fileTransferEnabled = FileTransferPolicy.Enabled &&
+    builder.Configuration.GetValue<bool>("FileTransfer:Enabled");
+
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.AddServerHeader = false;
@@ -253,16 +263,78 @@ app.MapGet("/v1/tunnel/rdp", async (HttpContext context) =>
     await new WindowsRdpTunnelRelay().RunAsync(context, session!);
 });
 
-app.MapMethods("/v1/files", new[] { "GET", "POST", "DELETE" }, () => Results.Problem(
-    title: "File transfer unavailable",
-    detail: "File transfer remains disabled until its Windows-side storage sandbox and acceptance checks are complete.",
-    statusCode: StatusCodes.Status503ServiceUnavailable));
+app.MapGet("/v1/files", async (HttpContext context) =>
+{
+    if (!fileTransferEnabled) return Results.Problem(
+        title: "File transfer unavailable",
+        detail: "File transfer remains hard-disabled pending security review and explicit acceptance.",
+        statusCode: StatusCodes.Status503ServiceUnavailable);
+    var certificate = context.Connection.ClientCertificate;
+    if (certificate is null || !certificatePolicy.TryGetApprovedDeviceId(certificate, out var deviceId))
+        return Results.Unauthorized();
+    try { return Results.Json(await fileSandbox.ListAsync(deviceId, context.RequestAborted)); }
+    catch (InvalidDataException) { return Results.Problem("Sandbox integrity validation failed.", statusCode: 500); }
+});
 
-app.MapMethods("/v1/files/{fileId}", new[] { "GET", "DELETE" }, () => Results.Problem(
-    title: "File transfer unavailable",
-    detail: "File transfer remains disabled until its Windows-side storage sandbox and acceptance checks are complete.",
-    statusCode: StatusCodes.Status503ServiceUnavailable));
+app.MapPost("/v1/files", async (HttpContext context) =>
+{
+    if (!fileTransferEnabled) return Results.Problem(
+        title: "File transfer unavailable",
+        detail: "File transfer remains hard-disabled pending security review and explicit acceptance.",
+        statusCode: StatusCodes.Status503ServiceUnavailable);
+    var certificate = context.Connection.ClientCertificate;
+    if (certificate is null || !certificatePolicy.TryGetApprovedDeviceId(certificate, out var deviceId))
+        return Results.Unauthorized();
+    if (context.Request.ContentLength is > FileTransferSandbox.MaxFileBytes)
+        return Results.Problem("Maximum upload size is 50 MiB.", statusCode: 413);
+    var expectedSha256 = context.Request.Headers["X-INFINITY-SHA256"].ToString();
+    try
+    {
+        var stored = await fileSandbox.StoreAsync(deviceId, context.Request.Body, expectedSha256, context.RequestAborted);
+        return Results.Created($"/v1/files/{stored.FileId}", stored);
+    }
+    catch (InvalidDataException ex) { return Results.BadRequest(new { error = "upload_rejected", detail = ex.Message }); }
+    catch (InvalidOperationException ex) { return Results.Conflict(new { error = "quota_or_policy_rejected", detail = ex.Message }); }
+    catch (OverflowException) { return Results.Problem("Sandbox quota accounting overflowed.", statusCode: 500); }
+});
 
+app.MapGet("/v1/files/{fileId}", async (HttpContext context, string fileId) =>
+{
+    if (!fileTransferEnabled) return Results.Problem(
+        title: "File transfer unavailable",
+        detail: "File transfer remains hard-disabled pending security review and explicit acceptance.",
+        statusCode: StatusCodes.Status503ServiceUnavailable);
+    var certificate = context.Connection.ClientCertificate;
+    if (certificate is null || !certificatePolicy.TryGetApprovedDeviceId(certificate, out var deviceId))
+        return Results.Unauthorized();
+    try
+    {
+        var opened = await fileSandbox.OpenReadAsync(deviceId, fileId, context.RequestAborted);
+        context.Response.Headers["X-INFINITY-SHA256"] = opened.Metadata.Sha256;
+        return Results.File(opened.Content, "application/octet-stream", fileDownloadName: opened.Metadata.FileId);
+    }
+    catch (FileNotFoundException) { return Results.NotFound(); }
+    catch (ArgumentException) { return Results.BadRequest(new { error = "invalid_file_id" }); }
+    catch (InvalidDataException) { return Results.Problem("Sandbox integrity validation failed.", statusCode: 500); }
+});
+
+app.MapDelete("/v1/files/{fileId}", async (HttpContext context, string fileId) =>
+{
+    if (!fileTransferEnabled) return Results.Problem(
+        title: "File transfer unavailable",
+        detail: "File transfer remains hard-disabled pending security review and explicit acceptance.",
+        statusCode: StatusCodes.Status503ServiceUnavailable);
+    var certificate = context.Connection.ClientCertificate;
+    if (certificate is null || !certificatePolicy.TryGetApprovedDeviceId(certificate, out var deviceId))
+        return Results.Unauthorized();
+    try
+    {
+        return await fileSandbox.DeleteAsync(deviceId, fileId, context.RequestAborted)
+            ? Results.NoContent() : Results.NotFound();
+    }
+    catch (ArgumentException) { return Results.BadRequest(new { error = "invalid_file_id" }); }
+    catch (InvalidDataException) { return Results.Problem("Sandbox integrity validation failed.", statusCode: 500); }
+});
 app.Run();
 
 static bool TryAuthorizeSession(
