@@ -9,6 +9,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseWindowsService(options => options.ServiceName = "INFINITY Windows Companion");
 
 var port = builder.Configuration.GetValue("Companion:Port", 7443);
+if (port is < 1024 or > 65535) throw new InvalidOperationException("Companion:Port must be between 1024 and 65535.");
 var serverCertificatePath = builder.Configuration["Companion:ServerCertificatePath"]
     ?? throw new InvalidOperationException("Companion:ServerCertificatePath is required.");
 var caCertificatePath = builder.Configuration["Companion:ClientCaCertificatePath"]
@@ -22,7 +23,9 @@ using var serverCertificate = new X509Certificate2(
     serverCertificatePath,
     serverPassword,
     X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.EphemeralKeySet);
-using var clientCaCertificate = X509Certificate2.CreateFromPemFile(caCertificatePath);
+using var clientCaCertificate = new X509Certificate2(caCertificatePath);
+CompanionCertificateValidation.ValidateServerCertificate(serverCertificate);
+CompanionCertificateValidation.ValidateClientCaCertificate(clientCaCertificate);
 
 if (!CompanionCrypto.FixedTimeHexEquals(expectedCaSha256, CompanionCrypto.Sha256(clientCaCertificate.RawData)))
     throw new InvalidOperationException("Configured client CA certificate does not match its pinned SHA-256 fingerprint.");
@@ -191,6 +194,14 @@ internal sealed class ClientCertificatePolicy(
         var deviceId = certificate.GetNameInfo(X509NameType.SimpleName, false);
         if (registry.IsRevoked(deviceId)) return false;
 
+        using var clientPublicKey = certificate.GetECDsaPublicKey();
+        if (clientPublicKey is null || clientPublicKey.KeySize != 256) return false;
+
+        var digitalSignatureAllowed = certificate.Extensions
+            .OfType<X509KeyUsageExtension>()
+            .Any(extension => extension.KeyUsages.HasFlag(X509KeyUsageFlags.DigitalSignature));
+        if (!digitalSignatureAllowed) return false;
+
         var clientAuth = certificate.Extensions
             .OfType<X509EnhancedKeyUsageExtension>()
             .SelectMany(extension => extension.EnhancedKeyUsages.Cast<Oid>())
@@ -335,5 +346,37 @@ internal static class CompanionCrypto
                 Convert.FromHexString(actual));
         }
         catch (FormatException) { return false; }
+    }
+}
+
+internal static class CompanionCertificateValidation
+{
+    public static void ValidateServerCertificate(X509Certificate2 certificate)
+    {
+        if (!certificate.HasPrivateKey)
+            throw new InvalidOperationException("The HTTPS server certificate must include its private key.");
+        var now = DateTime.UtcNow;
+        if (now < certificate.NotBefore.ToUniversalTime() || now > certificate.NotAfter.ToUniversalTime())
+            throw new InvalidOperationException("The HTTPS server certificate is outside its validity period.");
+        var serverAuth = certificate.Extensions
+            .OfType<X509EnhancedKeyUsageExtension>()
+            .SelectMany(extension => extension.EnhancedKeyUsages.Cast<Oid>())
+            .Any(oid => oid.Value == "1.3.6.1.5.5.7.3.1");
+        if (!serverAuth)
+            throw new InvalidOperationException("The HTTPS certificate must contain the TLS Server Authentication EKU.");
+    }
+
+    public static void ValidateClientCaCertificate(X509Certificate2 certificate)
+    {
+        var constraints = certificate.Extensions
+            .OfType<X509BasicConstraintsExtension>()
+            .FirstOrDefault();
+        if (constraints is null || !constraints.CertificateAuthority)
+            throw new InvalidOperationException("The trusted client certificate must be a CA root certificate.");
+        var keyUsage = certificate.Extensions
+            .OfType<X509KeyUsageExtension>()
+            .FirstOrDefault();
+        if (keyUsage is null || !keyUsage.KeyUsages.HasFlag(X509KeyUsageFlags.KeyCertSign))
+            throw new InvalidOperationException("The trusted client CA must permit certificate signing.");
     }
 }
