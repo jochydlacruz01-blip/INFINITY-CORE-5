@@ -344,8 +344,8 @@ jobs:
 
     def test_release_validation_push_trigger_is_rejected(self):
         content = self._authorized_release_validation_workflow_fixture().replace(
-            "  workflow_dispatch:\\n",
-            "  workflow_dispatch:\\n  push:\\n    branches:\\n      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\\n",
+            "  workflow_dispatch:\n",
+            "  workflow_dispatch:\n  push:\n    branches:\n      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\n",
             1,
         )
         self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
