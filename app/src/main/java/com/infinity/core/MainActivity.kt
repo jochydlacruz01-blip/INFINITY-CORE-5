@@ -535,6 +535,22 @@ private fun Infinity08App(resumeSignal: Int) {
         }
     }
 
+    fun releaseUnusedWorkspaceWallpaperPermission(uriValue: String?, removedWorkspace: Int) {
+        val value = uriValue?.takeIf { it.isNotBlank() } ?: return
+        val stillReferenced = (1..INFINITY_VIRTUAL_DESKTOP_COUNT).any { otherWorkspace ->
+            otherWorkspace != removedWorkspace &&
+                prefs.getString(infinityVirtualDesktopWallpaperKey(otherWorkspace), null) == value
+        }
+        if (!stillReferenced) {
+            runCatching {
+                context.contentResolver.releasePersistableUriPermission(
+                    Uri.parse(value),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+    }
+
     val wallpaperPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -551,6 +567,9 @@ private fun Infinity08App(resumeSignal: Int) {
                 if (saved && previousWallpaper != uri.toString()) {
                     releaseUnusedWorkspaceWallpaperPermission(previousWallpaper, workspace)
                 } else if (!saved) {
+                    if (previousWallpaper != uri.toString()) {
+                        releaseUnusedWorkspaceWallpaperPermission(uri.toString(), workspace)
+                    }
                     Toast.makeText(
                         context,
                         "No se pudo guardar el fondo. Se conserva la referencia anterior para el próximo inicio.",
@@ -906,22 +925,6 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
             )
             .apply()
         desktopShortcutPackages = source
-    }
-
-    fun releaseUnusedWorkspaceWallpaperPermission(uriValue: String?, removedWorkspace: Int) {
-        val value = uriValue?.takeIf { it.isNotBlank() } ?: return
-        val stillReferenced = (1..INFINITY_VIRTUAL_DESKTOP_COUNT).any { otherWorkspace ->
-            otherWorkspace != removedWorkspace &&
-                prefs.getString(infinityVirtualDesktopWallpaperKey(otherWorkspace), null) == value
-        }
-        if (!stillReferenced) {
-            runCatching {
-                context.contentResolver.releasePersistableUriPermission(
-                    Uri.parse(value),
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-        }
     }
 
     fun launchApp(packageName: String) {
