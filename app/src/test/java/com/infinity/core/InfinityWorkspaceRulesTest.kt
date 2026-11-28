@@ -120,6 +120,19 @@ class InfinityWorkspaceRulesTest {
         assertEquals("", infinityDockLabel("   "))
     }
 
+    @Test fun allThreeWorkspacesKeepIndependentModuleWindowIdentities() {
+        val ids = (1..3).map { infinityWindowIdentity("files", it) }
+        assertEquals(listOf("files_1", "files_2", "files_3"), ids)
+        assertEquals(3, ids.toSet().size)
+        val workspaces = ids.associateWith { id -> id.substringAfterLast('_').toInt() }
+        assertEquals(ids, infinityWorkspaceWindowIds(ids, workspaces, 1).plus(
+            infinityWorkspaceWindowIds(ids, workspaces, 2)
+        ).plus(infinityWorkspaceWindowIds(ids, workspaces, 3)))
+        assertEquals(1, infinityWorkspaceWindowCount(ids, workspaces, 1))
+        assertEquals(1, infinityWorkspaceWindowCount(ids, workspaces, 2))
+        assertEquals(1, infinityWorkspaceWindowCount(ids, workspaces, 3))
+    }
+
     @Test fun workspaceWindowFilterNormalizesWorkspaceAndPreservesOrder() {
         assertEquals(listOf("b", "d"), infinityWorkspaceWindowIds(listOf("a", "b", "c", "d"), mapOf("a" to 1, "b" to 2, "c" to 3, "d" to 2), 2))
         assertEquals(listOf("a"), infinityWorkspaceWindowIds(listOf("a", "b"), mapOf("a" to 0, "b" to 3), 1))
