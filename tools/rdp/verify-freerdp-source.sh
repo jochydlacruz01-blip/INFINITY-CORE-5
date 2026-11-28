@@ -35,7 +35,7 @@ if ! git -C "$work_dir" cat-file tag "$tag" | grep -q -- '-----BEGIN PGP SIGNATU
 fi
 
 license_files="$(git -C "$work_dir" ls-tree -r --name-only "$expected_commit" |
-  grep -E '(^|/)(LICENSE|LICENSE\\.[^/]+|COPYING|NOTICE)(\\.|$)' || true)"
+  grep -E '(^|/)(LICENSE|LICENSE\.[^/]+|COPYING|NOTICE)(\.|$)' || true)"
 if ! grep -qx 'LICENSE' <<<"$license_files"; then
   echo "::error::Expected upstream root LICENSE file was not found"
   exit 1
