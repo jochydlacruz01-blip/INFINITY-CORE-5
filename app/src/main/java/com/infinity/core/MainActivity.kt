@@ -2910,53 +2910,29 @@ Spacer(Modifier.height(14.dp))
                                                             Text("A ${workspaceNames[targetWorkspace] ?: infinityDefaultVirtualDesktopName(targetWorkspace)}")
                                                         },
                                                         onClick = {
-                                                            val index = windows.indexOfFirst { it.id == win.id }
-                                                            if (index >= 0) {
-                                                                val allModels = windows.mapIndexed { order, item ->
-                                                                    InfinityAuroraWindow(
-                                                                        id = item.id, workspace = item.workspace,
-                                                                        x = item.x, y = item.y, width = item.width, height = item.height,
-                                                                        minimized = item.minimized, maximized = item.maximized,
-                                                                        zIndex = order.toLong()
-                                                                    )
+                                                            val movedId = infinityWindowIdentity(win.kind, targetWorkspace)
+                                                            val savedNote = prefs.getString("note_${win.id}", null)
+                                                            cancelWindowGeometryTransaction(win.id)
+                                                            if (auroraWindowManager.moveToWorkspace(win.id, targetWorkspace)) {
+                                                                savedNote?.let { note ->
+                                                                    prefs.edit()
+                                                                        .putString("note_$movedId", note)
+                                                                        .remove("note_${win.id}")
+                                                                        .apply()
                                                                 }
-                                                                if (infinityCanMoveAuroraWindow(allModels, win.id, win.kind, targetWorkspace)) {
-                                                                    cancelWindowGeometryTransaction(win.id)
-                                                                    val current = windows[index]
-                                                                    val model = InfinityAuroraWindow(
-                                                                        id = current.id,
-                                                                        workspace = current.workspace,
-                                                                        x = current.x,
-                                                                        y = current.y,
-                                                                        width = current.width,
-                                                                        height = current.height,
-                                                                        minimized = current.minimized,
-                                                                        maximized = current.maximized,
-                                                                        zIndex = index.toLong()
-                                                                    )
-                                                                    val moved = infinityMoveAuroraWindow(model, win.kind, targetWorkspace)
-                                                                    val movedWindow = current.copy(id = moved.id, workspace = moved.workspace)
-                                                                    prefs.getString("note_${win.id}", null)?.let { note ->
-                                                                        prefs.edit()
-                                                                            .putString("note_${moved.id}", note)
-                                                                            .remove("note_${win.id}")
-                                                                            .apply()
-                                                                    }
-                                                                    windows[index] = movedWindow
-                                                                    focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
-                                                                        win.id, focusedWindowId,
-                                                                        windows.map { it.id },
-                                                                        windows.associate { it.id to it.workspace },
-                                                                        windows.filter { it.minimized }.map { it.id }.toSet(),
-                                                                        workspace
-                                                                    )
-                                                                } else {
-                                                                    Toast.makeText(
-                                                                        context,
-                                                                        "Ya existe una ventana de este tipo en ese escritorio.",
-                                                                        Toast.LENGTH_SHORT
-                                                                    ).show()
-                                                                }
+                                                                focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
+                                                                    win.id, focusedWindowId,
+                                                                    windows.map { it.id },
+                                                                    windows.associate { it.id to it.workspace },
+                                                                    windows.filter { it.minimized }.map { it.id }.toSet(),
+                                                                    workspace
+                                                                )
+                                                            } else {
+                                                                Toast.makeText(
+                                                                    context,
+                                                                    "Ya existe una ventana de este tipo en ese escritorio.",
+                                                                    Toast.LENGTH_SHORT
+                                                                ).show()
                                                             }
                                                             windowTransferMenuId = null
                                                         }
