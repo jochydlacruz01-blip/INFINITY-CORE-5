@@ -442,14 +442,14 @@ val iconOffsets = remember {
                             horizontalGap = 12f * context.resources.displayMetrics.density,
                             verticalGap = 14f * context.resources.displayMetrics.density,
                             topInset = 118f * context.resources.displayMetrics.density
-                        ).let { if (workspace == 1) prefs.getFloat("${item.id}_x", it) else it }.x),
+                        ).let { if (workspace == 1) prefs.getFloat("${item.id}_x", it.x) else it.x }),
                         prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "y"), infinityDesktopIconGridOffset(
                             index, context.resources.displayMetrics.widthPixels.toFloat(),
                             116f * context.resources.displayMetrics.density, 150f * context.resources.displayMetrics.density,
                             horizontalGap = 12f * context.resources.displayMetrics.density,
                             verticalGap = 14f * context.resources.displayMetrics.density,
                             topInset = 118f * context.resources.displayMetrics.density
-                        ).let { if (workspace == 1) prefs.getFloat("${item.id}_y", it) else it }.y)
+                        ).let { if (workspace == 1) prefs.getFloat("${item.id}_y", it.y) else it.y })
                     )
                 )
             }
