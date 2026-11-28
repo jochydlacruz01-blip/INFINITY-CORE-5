@@ -35,6 +35,17 @@ $acl = Get-Acl -LiteralPath $InstallDirectory
 $rule = [Security.AccessControl.FileSystemAccessRule]::new($serviceAccount,[Security.AccessControl.FileSystemRights]::ReadAndExecute,[Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
 $acl.SetAccessRule($rule)
 Set-Acl -LiteralPath $InstallDirectory -AclObject $acl
+
+$certificateAcl = Get-Acl -LiteralPath $CertificateDirectory
+$certificateReadRule = [Security.AccessControl.FileSystemAccessRule]::new($serviceAccount,[Security.AccessControl.FileSystemRights]::ReadAndExecute,[Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+$certificateAcl.SetAccessRule($certificateReadRule)
+Set-Acl -LiteralPath $CertificateDirectory -AclObject $certificateAcl
+
+$registryAcl = Get-Acl -LiteralPath $RegistryDirectory
+$registryWriteRule = [Security.AccessControl.FileSystemAccessRule]::new($serviceAccount,[Security.AccessControl.FileSystemRights]::Modify,[Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+$registryAcl.SetAccessRule($registryWriteRule)
+Set-Acl -LiteralPath $RegistryDirectory -AclObject $registryAcl
+
 $installedExecutable = Join-Path $InstallDirectory (Split-Path -Leaf $ExecutablePath)
 $existing = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 if ($null -ne $existing) {
