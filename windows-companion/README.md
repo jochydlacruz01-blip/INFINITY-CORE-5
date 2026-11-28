@@ -98,6 +98,8 @@ Approve the exact issued leaf certificate on Windows:
 .\scripts\Manage-Device.ps1 -Action Approve -DeviceId tablet-device-id -CertificatePath .\issued-device\android-client.cer -ClientCaCertificatePath C:\secure\INFINITY-CA\infinity-local-root-ca.cer
 .\scripts\Manage-Device.ps1 -Action List
 .\scripts\Manage-Device.ps1 -Action Revoke -DeviceId tablet-device-id
+# Explicitly re-enroll a revoked device only after issuing a new certificate
+.\scripts\Manage-Device.ps1 -Action ReEnroll -DeviceId tablet-device-id -CertificatePath .\issued-device\android-client.cer -ClientCaCertificatePath C:\secure\INFINITY-CA\infinity-local-root-ca.cer
 ```
 
 The server checks the certificate chain, root pin and exact leaf fingerprint at TLS
