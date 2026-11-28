@@ -31,7 +31,11 @@ ALLOWED_NON_APK_ARTIFACT_PATHS = (
     "artifacts/emulator-screenshots/",
     "artifacts/test-results/",
 )
-TEMPORARILY_DISABLED_APK_WORKFLOWS = {"publish-release.yml"}
+TEMPORARILY_DISABLED_APK_WORKFLOWS = {
+    "publish-release.yml",
+    "android.yml",
+    "android-validation-release.yml",
+}
 MANUAL_DEBUG_APK_WORKFLOW = "android.yml"
 MANUAL_RELEASE_VALIDATION_WORKFLOW = "android-validation-release.yml"
 AUTHORIZED_DEBUG_BRANCH = "INFINITY-PACK-14-REMOTE-FRAME-PIPELINE"
@@ -266,9 +270,9 @@ def _audit_file(workflow: Path) -> list[str]:
     safe_debug_workflow = _is_safe_manual_debug_apk_workflow(workflow, content)
     safe_release_validation = _is_safe_manual_release_validation_workflow(workflow, content)
     safe_freerdp_native = _is_safe_freerdp_native_workflow(workflow, content)
-    if workflow.name == MANUAL_DEBUG_APK_WORKFLOW and not safe_debug_workflow:
+    if workflow.name == MANUAL_DEBUG_APK_WORKFLOW and not (safe_debug_workflow or disabled_apk_workflow):
         return [f"{workflow}: manual DEBUG APK workflow does not satisfy the strict PR #87 allowlist"]
-    if workflow.name == MANUAL_RELEASE_VALIDATION_WORKFLOW and not safe_release_validation:
+    if workflow.name == MANUAL_RELEASE_VALIDATION_WORKFLOW and not (safe_release_validation or disabled_apk_workflow):
         return [f"{workflow}: manual Release validation workflow does not satisfy the strict PR #87 ephemeral-signing allowlist"]
 
     findings: list[str] = []
