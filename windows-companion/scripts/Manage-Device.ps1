@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("Approve", "Revoke", "List")]
+    [ValidateSet("Approve", "ReEnroll", "Revoke", "List")]
     [string]$Action,
 
     [string]$DeviceId,
@@ -65,6 +65,12 @@ if (Test-Path -LiteralPath $RegistryPath) {
 
 $approved = @($document.Approved)
 $revoked = @($document.Revoked)
+$requestedAction = $Action
+if ($Action -eq "ReEnroll") {
+    Assert-DeviceId $DeviceId
+    $revoked = @($revoked | Where-Object { $_ -cne $DeviceId })
+    $Action = "Approve"
+}
 
 switch ($Action) {
     "List" {
@@ -135,7 +141,7 @@ switch ($Action) {
         }
 
         if ($revoked -ccontains $DeviceId) {
-            throw "Device is revoked. Re-approval requires a separate, explicit revocation-removal procedure."
+            throw "Device is revoked. Use the explicit ReEnroll action with a newly issued certificate."
         }
 
         $approved = @($approved | Where-Object { $_.DeviceId -cne $DeviceId })
@@ -151,7 +157,7 @@ switch ($Action) {
             Revoked = $revoked
         }
         Save-Registry $document
-        Write-Output "APPROVED: $DeviceId"
+        Write-Output "$($requestedAction.ToUpperInvariant()): $DeviceId"
         Write-Output "Certificate SHA-256: $fingerprint"
         Write-Warning "Restart the INFINITY Windows Companion service to load this administrator change."
     }
