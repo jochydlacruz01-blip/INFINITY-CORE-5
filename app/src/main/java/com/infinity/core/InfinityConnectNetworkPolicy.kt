@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.Socket
 
 /** Gate for diagnostic TCP checks. Public/unknown destinations require an active OS VPN. */
 internal enum class InfinityConnectNetworkAccess {
@@ -48,16 +49,23 @@ private fun isInfinityPrivateAddress(host: String): Boolean {
     }
 }
 
-internal fun isInfinityVpnActive(context: Context): Boolean {
+/**
+ * Returns a socket binder for an actual Android VPN network.
+ * Binding is mandatory for public/unknown targets so split-tunnel exclusions cannot
+ * silently fall back to the underlying Wi-Fi/mobile network.
+ */
+internal fun infinityActiveVpnSocketBinder(context: Context): ((Socket) -> Unit)? {
     return try {
         val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: return false
-        val network = manager.activeNetwork ?: return false
-        val capabilities = manager.getNetworkCapabilities(network) ?: return false
-        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            ?: return null
+        val vpnNetwork = manager.allNetworks.firstOrNull { network ->
+            manager.getNetworkCapabilities(network)
+                ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        } ?: return null
+        { socket -> vpnNetwork.bindSocket(socket) }
     } catch (_: SecurityException) {
-        false
+        null
     } catch (_: Exception) {
-        false
+        null
     }
 }

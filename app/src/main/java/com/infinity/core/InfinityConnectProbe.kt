@@ -19,6 +19,7 @@ internal enum class InfinityProbeStatus(val message: String) {
     REFUSED("El equipo respondió, pero rechazó la conexión en ese puerto."),
     BLOCKED("Android o la política de red bloqueó la comprobación."),
     VPN_REQUIRED("Esta dirección requiere una VPN activa. No se intentó conectar directamente por Internet."),
+    VPN_ROUTE_UNAVAILABLE("La VPN no ofrece una ruta utilizable hacia este equipo. No se usó la conexión directa."),
     NETWORK_ERROR("No se pudo completar la comprobación por un error de red.")
 }
 
@@ -40,18 +41,27 @@ internal suspend fun probeInfinityTcpEndpoint(
     host: String,
     port: String,
     timeoutMs: Int = 4_000,
-    vpnActive: Boolean = false
+    vpnSocketBinder: ((Socket) -> Unit)? = null
 ): InfinityProbeStatus = withContext(Dispatchers.IO) {
     val parsedPort = parseInfinityPort(port)
     if (!isValidInfinityHost(host) || parsedPort == null || timeoutMs <= 0) {
         return@withContext InfinityProbeStatus.INVALID_ENDPOINT
     }
-    if (classifyInfinityConnectNetworkAccess(host, vpnActive) == InfinityConnectNetworkAccess.VPN_REQUIRED) {
+    val requiresVpn = classifyInfinityConnectNetworkAccess(host, vpnActive = false) ==
+        InfinityConnectNetworkAccess.VPN_REQUIRED
+    if (requiresVpn && vpnSocketBinder == null) {
         return@withContext InfinityProbeStatus.VPN_REQUIRED
     }
 
     try {
         Socket().use { socket ->
+            if (requiresVpn) {
+                try {
+                    vpnSocketBinder?.invoke(socket)
+                } catch (_: Exception) {
+                    return@withContext InfinityProbeStatus.VPN_ROUTE_UNAVAILABLE
+                }
+            }
             socket.connect(InetSocketAddress(host.trim(), parsedPort), timeoutMs)
         }
         InfinityProbeStatus.CONNECTED
