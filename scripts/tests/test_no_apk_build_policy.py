@@ -368,39 +368,98 @@ jobs:
           retention-days: 14
 """
 
-    def test_authorized_branch_push_ephemeral_release_validation_workflow_is_allowed(self):
+    def test_authorized_pr_ephemeral_release_validation_workflow_is_allowed(self):
         self.assertEqual(
             audit_named_workflow("android-validation-release.yml", self._authorized_release_validation_workflow_fixture()),
             [],
         )
 
     def test_release_validation_allows_formatting_blank_line_before_permissions(self):
-        needle = """      - INFINITY-0.11-VIRTUAL-DESKTOPS
+        needle = """      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
 permissions:"""
-        replacement = """      - INFINITY-0.11-VIRTUAL-DESKTOPS
+        replacement = """      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
 
 permissions:"""
         content = self._authorized_release_validation_workflow_fixture().replace(needle, replacement, 1)
         self.assertNotEqual(content, self._authorized_release_validation_workflow_fixture())
         self.assertEqual(audit_named_workflow("android-validation-release.yml", content), [])
 
-    def test_release_validation_wrong_push_branch_is_rejected(self):
+    def test_release_validation_wrong_base_branch_is_rejected(self):
         content = self._authorized_release_validation_workflow_fixture().replace(
-            "      - INFINITY-0.11-VIRTUAL-DESKTOPS",
+            "      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE",
             "      - main",
             1,
         )
+        self.assertNotEqual(content, self._authorized_release_validation_workflow_fixture())
+        self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
+
+    def test_release_validation_wrong_head_branch_is_rejected(self):
+        content = self._authorized_release_validation_workflow_fixture().replace(
+            "github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS'",
+            "github.event.pull_request.head.ref == 'main'",
+            1,
+        )
+        self.assertNotEqual(content, self._authorized_release_validation_workflow_fixture())
         self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
 
     def test_release_validation_additional_trigger_is_rejected(self):
-        needle = """      - INFINITY-0.11-VIRTUAL-DESKTOPS
+        needle = """      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
 permissions:"""
-        replacement = """      - INFINITY-0.11-VIRTUAL-DESKTOPS
-  pull_request:
+        replacement = """      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+  push:
+    branches:
+      - main
 permissions:"""
         content = self._authorized_release_validation_workflow_fixture().replace(needle, replacement, 1)
         self.assertNotEqual(content, self._authorized_release_validation_workflow_fixture())
         self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
+
+    def test_release_validation_workflow_with_commercial_secret_is_rejected(self):
+        content = self._authorized_release_validation_workflow_fixture().replace(
+            "keytool -genkeypair", "echo ${{ secrets.INFINITY_KEYSTORE_PASSWORD }}\\n      - run: keytool -genkeypair"
+        )
+        self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
+
+    def _authorized_release_validation_workflow_fixture(self):
+        return r"""name: PROJECT INFINITY 0.11 - TEMPORARY RELEASE VALIDATION APK (EPHEMERAL SIGNING)
+on:
+  pull_request:
+    branches:
+      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+permissions:
+  contents: read
+jobs:
+  build-release-validation:
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - run: |
+          test "${GITHUB_HEAD_REF}" = "INFINITY-0.11-VIRTUAL-DESKTOPS"
+          test "${GITHUB_BASE_REF}" = "INFINITY-PACK-14-REMOTE-FRAME-PIPELINE"
+          test "${EXPECTED_HEAD_REPOSITORY}" = "${GITHUB_REPOSITORY}"
+          test "$(git rev-parse HEAD)" = "${EXPECTED_SOURCE_SHA}"
+      - run: openssl rand -hex 32
+      - run: keytool -genkeypair -dname "CN=INFINITY VALIDATION ONLY"
+      - run: |
+          export INFINITY_KEYSTORE_FILE=/tmp/validation.jks
+          export INFINITY_KEYSTORE_PASSWORD=ephemeral
+          export INFINITY_KEY_ALIAS=infinity-validation-only
+          export INFINITY_KEY_PASSWORD=ephemeral
+          gradle testReleaseUnitTest lintRelease assembleRelease
+      - run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          "${APKSIGNER}" verify --verbose --print-certs "${APK}"
+          sha256sum "${APK}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PROJECT-INFINITY-0.11-TEMPORARY-RELEASE-APK
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+"""
 
     def test_instrumented_android_ui_reports_are_allowed(self):
         content = """steps:
