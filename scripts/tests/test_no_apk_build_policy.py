@@ -342,13 +342,23 @@ jobs:
             [],
         )
 
-    def test_release_validation_push_trigger_is_pinned_to_authorized_branch(self):
+    def test_release_validation_push_trigger_is_rejected(self):
         content = self._authorized_release_validation_workflow_fixture().replace(
-            "      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE",
-            "      - main",
+            "  workflow_dispatch:\\n",
+            "  workflow_dispatch:\\n  push:\\n    branches:\\n      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\\n",
             1,
         )
         self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
+
+    def test_instrumented_android_ui_reports_are_allowed(self):
+        content = """steps:
+  - name: Upload instrumented Android reports
+    uses: actions/upload-artifact@v7
+    with:
+      name: UI-REPORTS
+      path: app/build/reports/androidTests/connected/**
+"""
+        self.assertEqual(audit_text(content), [])
 
     def test_release_validation_workflow_with_commercial_secret_is_rejected(self):
         content = self._authorized_release_validation_workflow_fixture().replace(
@@ -360,25 +370,11 @@ jobs:
         return r"""name: PROJECT INFINITY 0.10 - RELEASE VALIDATION APK (EPHEMERAL SIGNING)
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
-    paths:
-      - '.github/workflows/android-validation-release.yml'
-      - 'app/**'
-      - 'freerdp-core/**'
-      - 'external/FreeRDP/**'
-      - 'settings.gradle.kts'
-      - 'build.gradle.kts'
-      - 'gradle.properties'
-      - 'gradle/**'
-      - 'gradlew'
-      - 'gradlew.bat'
 permissions:
   contents: read
 jobs:
   build-release-validation:
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref == 'refs/heads/INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
     steps:
       - uses: actions/checkout@v7
         with:
