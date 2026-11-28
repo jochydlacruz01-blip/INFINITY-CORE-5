@@ -789,7 +789,14 @@ private fun Infinity08App(resumeSignal: Int) {
             prefs.getString(infinityWorkspaceFocusedWindowKey(normalizedTarget), null)
         }
         preferences.putInt(infinityActiveWorkspacePreferenceKey(), normalizedTarget)
-        preferences.apply()
+        // Persist the outgoing focus and active desktop together before exposing
+        // the destination. A failed disk commit must not leave the UI switched
+        // while the next process launch silently returns to the previous space.
+        if (!preferences.commit()) {
+            Log.e("INFINITY_WORKSPACE", "Workspace switch persistence failed; keeping the current desktop active.")
+            Toast.makeText(context, "No se pudo guardar el cambio de escritorio. Inténtalo de nuevo.", Toast.LENGTH_LONG).show()
+            return
+        }
         workspace = normalizedTarget
         focusedWindowId = infinityResolveWorkspaceSwitchFocus(
             targetSavedFocus, windows.map { it.id },
