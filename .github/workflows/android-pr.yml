@@ -180,7 +180,7 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Run dock favorite persistence test on phone
+      - name: Run Dock persistence and responsive layout tests on phone
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -193,7 +193,7 @@ jobs:
           heap-size: 512M
           disable-animations: true
           script: >-
-            set -u; evidence="artifacts/emulator-screenshots/phone"; mkdir -p "$evidence"; adb devices -l > "$evidence/adb-before.txt" 2>&1 || true; adb wait-for-device; booted=0; for attempt in $(seq 1 90); do if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')" = "1" ]; then booted=1; break; fi; sleep 2; done; if [ "$booted" -ne 1 ]; then echo "Emulator did not report sys.boot_completed=1." > "$evidence/emulator-boot-failure.txt"; adb devices -l >> "$evidence/emulator-boot-failure.txt" 2>&1 || true; exit 70; fi; adb shell getprop > "$evidence/device-properties.txt" 2>&1 || true; test_exit=0; gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.infinity.core.InfinityDesktopEmulatorTest#dockFavoriteCanBePinnedAndPersistsAcrossActivityRecreation --stacktrace || test_exit=$?; adb devices -l > "$evidence/adb-after.txt" 2>&1 || true; adb logcat -d -v threadtime ComposeTest:D INFINITY_DEBUG:D INFINITY_TEST_DIAGNOSTIC:D INFINITY_DOCK_PERSISTENCE:I AndroidRuntime:E '*:S' > "$evidence/logcat-diagnostics.txt" 2>&1 || echo "ADB/logcat unavailable after test execution." >> "$evidence/logcat-diagnostics.txt"; if [ "$test_exit" -ne 0 ]; then exit "$test_exit"; fi
+            set -u; evidence="artifacts/emulator-screenshots/phone"; mkdir -p "$evidence"; adb devices -l > "$evidence/adb-before.txt" 2>&1 || true; adb wait-for-device; booted=0; for attempt in $(seq 1 90); do if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')" = "1" ]; then booted=1; break; fi; sleep 2; done; if [ "$booted" -ne 1 ]; then echo "Emulator did not report sys.boot_completed=1." > "$evidence/emulator-boot-failure.txt"; adb devices -l >> "$evidence/emulator-boot-failure.txt" 2>&1 || true; exit 70; fi; adb shell getprop > "$evidence/device-properties.txt" 2>&1 || true; test_exit=0; gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.infinity.core.InfinityDesktopEmulatorTest#dockFavoriteCanBePinnedAndPersistsAcrossActivityRecreation --stacktrace || test_exit=$?; if [ "$test_exit" -eq 0 ]; then gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.infinity.core.InfinityDesktopEmulatorTest#dockKeepsPrimaryActionsPinnedAndStartPanelBelowTopTaskbar --stacktrace || test_exit=$?; fi; adb devices -l > "$evidence/adb-after.txt" 2>&1 || true; adb logcat -d -v threadtime ComposeTest:D INFINITY_DEBUG:D INFINITY_TEST_DIAGNOSTIC:D INFINITY_DOCK_PERSISTENCE:I AndroidRuntime:E '*:S' > "$evidence/logcat-diagnostics.txt" 2>&1 || echo "ADB/logcat unavailable after test execution." >> "$evidence/logcat-diagnostics.txt"; if [ "$test_exit" -ne 0 ]; then exit "$test_exit"; fi
 
       - name: Preserve phone UI reports and diagnostics
         if: always()
@@ -204,7 +204,7 @@ jobs:
             app/build/outputs/androidTest-results/connected/**
             app/build/reports/androidTests/connected/**
             app/build/test-results/**
-            artifacts/emulator-screenshots/phone/**
+            artifacts/emulator-screenshots/**
           if-no-files-found: warn
           retention-days: 14
 
@@ -238,7 +238,7 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Run dock favorite persistence test on tablet
+      - name: Run Dock persistence and responsive layout tests on tablet
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -262,7 +262,7 @@ jobs:
             app/build/outputs/androidTest-results/connected/**
             app/build/reports/androidTests/connected/**
             app/build/test-results/**
-            artifacts/emulator-screenshots/tablet/**
+            artifacts/emulator-screenshots/**
           if-no-files-found: warn
           retention-days: 14
   process-persistence:
