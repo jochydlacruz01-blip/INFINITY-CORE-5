@@ -48,8 +48,8 @@ class InfinityConnectCredentialVault(context: Context) {
     fun save(profileId: String, endpoint: String, secret: String): Boolean {
         if (!isValidIdentity(profileId, endpoint)) return false
         if (secret.isEmpty()) {
-            delete(profileId, endpoint)
-            return true
+            // Clearing a password is successful only when deletion is durably confirmed.
+            return delete(profileId, endpoint)
         }
 
         val clear = secret.toByteArray(StandardCharsets.UTF_8)

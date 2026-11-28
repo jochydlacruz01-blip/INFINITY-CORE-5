@@ -86,9 +86,16 @@ private fun loadInfinityProfiles(
 
             val profile = try {
                 val item = json.optJSONObject(index) ?: continue
-                var profileId = item.optString("profileId", "").trim()
-                if (!isValidInfinityProfileId(profileId) || profileId in seenProfileIds) {
-                    profileId = UUID.randomUUID().toString()
+                val storedProfileId = item.optString("profileId", "").trim()
+                // Keep the first row for a duplicated stable ID. Re-keying a second
+                // row could silently detach it from the credential authenticated by that ID.
+                if (isValidInfinityProfileId(storedProfileId) && storedProfileId in seenProfileIds) {
+                    continue
+                }
+                var profileId = if (isValidInfinityProfileId(storedProfileId)) {
+                    storedProfileId
+                } else {
+                    UUID.randomUUID().toString()
                 }
                 while (profileId in seenProfileIds) {
                     profileId = UUID.randomUUID().toString()
@@ -162,13 +169,16 @@ fun InfinityConnectPanel() {
     var remoteAuthorization by remember { mutableStateOf<InfinityConnectRemoteAuthorization?>(null) }
     var enrollmentRevision by remember { mutableIntStateOf(0) }
 
+    val initialProfilesLoad = remember(context) { loadInfinityProfiles(context) }
+    // Never allow profile mutations unless the existing store was readable and its
+    // sanitized representation was durably committed.
+    val profilesStoreReady = remember(context) {
+        initialProfilesLoad.sourceReadable &&
+            saveInfinityProfiles(context, initialProfilesLoad.profiles)
+    }
     val profiles = remember(context) {
         mutableStateListOf<InfinityConnectionProfile>().apply {
-            val loaded = loadInfinityProfiles(context)
-            addAll(loaded.profiles)
-            if (loaded.sourceReadable) {
-                saveInfinityProfiles(context, loaded.profiles)
-            }
+            addAll(initialProfilesLoad.profiles)
         }
     }
 
@@ -284,6 +294,7 @@ fun InfinityConnectPanel() {
         }
 
         Button(
+            enabled = profilesStoreReady,
             onClick = {
                 if (profiles.size >= INFINITY_CONNECT_MAX_PROFILES) {
                     notifyUser("Límite alcanzado: máximo 100 computadoras")
@@ -307,7 +318,19 @@ fun InfinityConnectPanel() {
             style = MaterialTheme.typography.titleMedium
         )
 
-        if (profiles.isEmpty()) {
+        if (!profilesStoreReady) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        "No se pudieron verificar los datos guardados de CONNECT. " +
+                            "Por seguridad, la edición y el alta de perfiles están bloqueadas " +
+                            "para evitar sobrescribir información recuperable."
+                    )
+                }
+            }
+        }
+
+        if (profiles.isEmpty() && profilesStoreReady) {
             Card(
                 modifier = Modifier.fillMaxWidth()
             ) {
