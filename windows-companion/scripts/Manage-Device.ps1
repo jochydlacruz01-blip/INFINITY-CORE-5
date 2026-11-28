@@ -6,10 +6,12 @@ param(
 
     [string]$DeviceId,
     [string]$CertificatePath,
+    [string]$ClientCaCertificatePath,
     [string]$RegistryPath = "$env:ProgramData\INFINITY\data\devices.json"
 )
 
 $ErrorActionPreference = "Stop"
+if ($PSVersionTable.PSVersion.Major -lt 7) { throw "PowerShell 7 or later is required." }
 
 function Assert-Administrator {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -106,6 +108,23 @@ switch ($Action) {
             }
             if (-not $hasClientAuth) {
                 throw "Certificate must contain the TLS Client Authentication EKU."
+            }
+            if ([string]::IsNullOrWhiteSpace($ClientCaCertificatePath) -or
+                -not (Test-Path -LiteralPath $ClientCaCertificatePath -PathType Leaf)) {
+                throw "ClientCaCertificatePath must point to the trusted client CA root certificate."
+            }
+            $clientCa = [Security.Cryptography.X509Certificates.X509Certificate2]::new($ClientCaCertificatePath)
+            try {
+                $chain = [Security.Cryptography.X509Certificates.X509Chain]::new()
+                $chain.ChainPolicy.TrustMode = [Security.Cryptography.X509Certificates.X509ChainTrustMode]::CustomRootTrust
+                $chain.ChainPolicy.CustomTrustStore.Add($clientCa)
+                $chain.ChainPolicy.RevocationMode = [Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+                if (-not $chain.Build($certificate)) {
+                    throw "Client certificate does not chain to the configured trusted CA root."
+                }
+            } finally {
+                if ($null -ne $chain) { $chain.Dispose() }
+                $clientCa.Dispose()
             }
 
             $fingerprint = [Convert]::ToHexString(
