@@ -2,6 +2,7 @@ package com.infinity.core
 
 import java.io.IOException
 import java.net.ConnectException
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
@@ -41,7 +42,7 @@ internal suspend fun probeInfinityTcpEndpoint(
     host: String,
     port: String,
     timeoutMs: Int = 4_000,
-    vpnSocketBinder: ((Socket) -> Unit)? = null
+    vpnRoute: InfinityConnectVpnRoute? = null
 ): InfinityProbeStatus = withContext(Dispatchers.IO) {
     val parsedPort = parseInfinityPort(port)
     if (!isValidInfinityHost(host) || parsedPort == null || timeoutMs <= 0) {
@@ -49,20 +50,32 @@ internal suspend fun probeInfinityTcpEndpoint(
     }
     val requiresVpn = classifyInfinityConnectNetworkAccess(host, vpnActive = false) ==
         InfinityConnectNetworkAccess.VPN_REQUIRED
-    if (requiresVpn && vpnSocketBinder == null) {
+    if (requiresVpn && vpnRoute == null) {
         return@withContext InfinityProbeStatus.VPN_REQUIRED
     }
 
     try {
+        // Resolve unknown/public hosts using the VPN's DNS before creating the TCP socket.
+        val destination = if (requiresVpn) {
+            try {
+                vpnRoute!!.resolve(host.trim())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return@withContext InfinityProbeStatus.HOST_NOT_FOUND
+            }
+        } else {
+            InetAddress.getByName(host.trim())
+        }
         Socket().use { socket ->
             if (requiresVpn) {
                 try {
-                    vpnSocketBinder?.invoke(socket)
+                    vpnRoute!!.bindSocket(socket)
                 } catch (_: Exception) {
                     return@withContext InfinityProbeStatus.VPN_ROUTE_UNAVAILABLE
                 }
             }
-            socket.connect(InetSocketAddress(host.trim(), parsedPort), timeoutMs)
+            socket.connect(InetSocketAddress(destination, parsedPort), timeoutMs)
         }
         InfinityProbeStatus.CONNECTED
     } catch (cancelled: CancellationException) {

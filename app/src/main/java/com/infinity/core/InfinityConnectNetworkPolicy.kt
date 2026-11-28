@@ -49,12 +49,17 @@ private fun isInfinityPrivateAddress(host: String): Boolean {
     }
 }
 
+/** A VPN-bound resolver and socket route; DNS must never use the default network. */
+internal data class InfinityConnectVpnRoute(
+    val resolve: (String) -> InetAddress,
+    val bindSocket: (Socket) -> Unit
+)
+
 /**
- * Returns a socket binder for an actual Android VPN network.
- * Binding is mandatory for public/unknown targets so split-tunnel exclusions cannot
- * silently fall back to the underlying Wi-Fi/mobile network.
+ * Resolves hostnames through the selected Android VPN and binds TCP sockets to that
+ * same network. This prevents DNS from escaping through Wi-Fi/mobile on split tunnels.
  */
-internal fun infinityActiveVpnSocketBinder(context: Context): ((Socket) -> Unit)? {
+internal fun infinityActiveVpnRoute(context: Context): InfinityConnectVpnRoute? {
     return try {
         val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return null
@@ -62,7 +67,10 @@ internal fun infinityActiveVpnSocketBinder(context: Context): ((Socket) -> Unit)
             manager.getNetworkCapabilities(network)
                 ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
         } ?: return null
-        return { socket: Socket -> vpnNetwork.bindSocket(socket) }
+        InfinityConnectVpnRoute(
+            resolve = { host -> vpnNetwork.getByName(host) },
+            bindSocket = { socket -> vpnNetwork.bindSocket(socket) }
+        )
     } catch (_: SecurityException) {
         null
     } catch (_: Exception) {
