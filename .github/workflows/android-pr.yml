@@ -92,9 +92,16 @@ jobs:
           test -s "${APK}"
           APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "${APKSIGNER}"
-          "${APKSIGNER}" verify --verbose --print-certs "${APK}"
-          keytool -list -keystore "${INFINITY_KEYSTORE_FILE}" \
-            -storepass "${INFINITY_KEYSTORE_PASSWORD}" -alias "${INFINITY_KEY_ALIAS}" >/dev/null
+          SIGNATURE_OUTPUT="$("${APKSIGNER}" verify --verbose --print-certs "${APK}")"
+          printf '%s\n' "${SIGNATURE_OUTPUT}"
+          EXPECTED_CERT="$(keytool -exportcert -keystore "${INFINITY_KEYSTORE_FILE}" \
+            -storepass "${INFINITY_KEYSTORE_PASSWORD}" -alias "${INFINITY_KEY_ALIAS}" | sha256sum | awk '{print toupper($1)}')"
+          ACTUAL_CERT="$(printf '%s\n' "${SIGNATURE_OUTPUT}" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print toupper($2)}')"
+          test -n "${EXPECTED_CERT}"
+          test -n "${ACTUAL_CERT}"
+          test "${EXPECTED_CERT}" = "${ACTUAL_CERT}"
+          echo "Temporary CI certificate matches the APK signer."
+          sha256sum "${APK}"
 
       - name: Verify packaged ARM64 native bootstrap
         run: bash tools/rdp/verify-native-apk.sh app/build/outputs/apk/release/app-release.apk
