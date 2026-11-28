@@ -1,4 +1,3 @@
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,8 +12,8 @@ android {
         applicationId = "com.infinity.core"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.10.0"
+        versionCode = 8
+        versionName = "0.11.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
