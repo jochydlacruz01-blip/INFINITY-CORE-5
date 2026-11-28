@@ -7,8 +7,8 @@ on:
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
     paths:
       - "windows/**"
-      - "app/**"
-      - ".github/workflows/infinity-windows-companion.yml"
+      - "app/src/main/**"
+      - "app/build.gradle.kts"
   workflow_dispatch:
 
 permissions:

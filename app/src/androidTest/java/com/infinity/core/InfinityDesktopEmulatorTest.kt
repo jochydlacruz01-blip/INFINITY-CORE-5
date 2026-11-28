@@ -697,6 +697,121 @@ class InfinityDesktopEmulatorTest {
         compose.onNodeWithText("Bloc de ideas").assertExists()
     }
 
+
+    @Test(timeout = 180_000)
+    fun auroraWindowsWorkspaceAndDesktopIconPositionsRecoverAfterActivityRecreation() {
+        val preferences = context.getSharedPreferences("infinity_desktop", 0)
+        val isTablet = context.resources.configuration.smallestScreenWidthDp >= 600
+
+        // Save a real icon drag on the compact phone before opening a window over the desktop.
+        val initialFilesPosition = waitForPersistedIconPosition(1, "files")
+        val workspaceOneFilesPosition = if (!isTablet) {
+            compose.onNodeWithTag("infinity-desktop-shortcut-files").performTouchInput {
+                swipe(center, center + Offset(30f, 24f), durationMillis = 450)
+            }
+            settleComposeFrame()
+            compose.mainClock.advanceTimeBy(100)
+            val moved = waitForPersistedIconPosition(1, "files")
+            assertTrue(
+                "Dragging the Files shortcut must change its saved position",
+                kotlin.math.abs(initialFilesPosition.first - moved.first) > 1f ||
+                    kotlin.math.abs(initialFilesPosition.second - moved.second) > 1f
+            )
+            moved
+        } else {
+            initialFilesPosition
+        }
+
+        openStartApp("Este Equipo", "infinity-start-app-files")
+        waitForTag("infinity-window-files")
+        waitForPersistedWindow("files_1", 1)
+
+        val workspaceTwoNotesPosition = if (isTablet) {
+            selectWorkspaceThroughOrbit(2)
+            openStartApp("Notas", "infinity-start-app-notes")
+            waitForTag("infinity-window-notes")
+            waitForPersistedWindow("notes_2", 2)
+            waitForPersistedWindow("files_1", 1)
+            waitForPersistedIconPosition(2, "notes")
+        } else {
+            null
+        }
+
+        val expectedWorkspace = if (isTablet) 2 else 1
+        compose.waitUntil(timeoutMillis = 10_000) {
+            preferences.getInt("active_workspace", -1) == expectedWorkspace
+        }
+
+        compose.activityRule.scenario.recreate()
+        settleComposeFrame()
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+
+        assertTrue(
+            "Active workspace must survive Activity recreation",
+            preferences.getInt("active_workspace", -1) == expectedWorkspace
+        )
+        val recoveredWindows = preferences.getString("saved_windows", null).orEmpty()
+        assertTrue(
+            "Workspace 1 Files window snapshot must survive recreation",
+            windowSnapshotContains(recoveredWindows, "files_1", 1)
+        )
+        if (isTablet) {
+            assertTrue(
+                "Workspace 2 Notes window snapshot must survive recreation",
+                windowSnapshotContains(recoveredWindows, "notes_2", 2)
+            )
+            compose.onNodeWithTag("infinity-window-notes").assertExists()
+            val recoveredWorkspaceTwoNotesPosition = waitForPersistedIconPosition(2, "notes")
+            assertTrue(
+                "Workspace 2 Notes icon X coordinate must be unchanged",
+                kotlin.math.abs(workspaceTwoNotesPosition!!.first - recoveredWorkspaceTwoNotesPosition.first) < 0.01f
+            )
+            assertTrue(
+                "Workspace 2 Notes icon Y coordinate must be unchanged",
+                kotlin.math.abs(workspaceTwoNotesPosition!!.second - recoveredWorkspaceTwoNotesPosition.second) < 0.01f
+            )
+            selectWorkspaceThroughOrbit(1)
+        }
+
+        compose.onNodeWithTag("infinity-window-files").assertExists()
+        val recoveredWorkspaceOneFilesPosition = waitForPersistedIconPosition(1, "files")
+        assertTrue(
+            "Workspace 1 Files icon X coordinate must survive Activity recreation",
+            kotlin.math.abs(workspaceOneFilesPosition.first - recoveredWorkspaceOneFilesPosition.first) < 0.01f
+        )
+        assertTrue(
+            "Workspace 1 Files icon Y coordinate must survive Activity recreation",
+            kotlin.math.abs(workspaceOneFilesPosition.second - recoveredWorkspaceOneFilesPosition.second) < 0.01f
+        )
+    }
+
+    private fun windowSnapshotContains(snapshot: String, windowId: String, targetWorkspace: Int): Boolean {
+        val objectStart = snapshot.indexOf("\"id\":\"$windowId\"")
+        if (objectStart < 0) return false
+        val objectEnd = snapshot.indexOf('}', objectStart).let { if (it < 0) snapshot.length else it }
+        return snapshot.substring(objectStart, objectEnd).contains("\"workspace\":$targetWorkspace")
+    }
+
+    private fun waitForPersistedWindow(windowId: String, targetWorkspace: Int) {
+        compose.mainClock.advanceTimeBy(INFINITY_WINDOW_PERSISTENCE_DEBOUNCE_MS + 50)
+        compose.waitForIdle()
+        val preferences = context.getSharedPreferences("infinity_desktop", 0)
+        compose.waitUntil(timeoutMillis = 10_000) {
+            windowSnapshotContains(preferences.getString("saved_windows", null).orEmpty(), windowId, targetWorkspace)
+        }
+    }
+
+    private fun waitForPersistedIconPosition(workspace: Int, itemId: String): Pair<Float, Float> {
+        val preferences = context.getSharedPreferences("infinity_desktop", 0)
+        val xKey = infinityWorkspaceIconPositionKey(workspace, itemId, "x")
+        val yKey = infinityWorkspaceIconPositionKey(workspace, itemId, "y")
+        compose.waitUntil(timeoutMillis = 10_000) {
+            preferences.contains(xKey) && preferences.contains(yKey)
+        }
+        return preferences.getFloat(xKey, Float.NaN) to preferences.getFloat(yKey, Float.NaN)
+    }
+
     private fun openStartApp(query: String, appTag: String) {
         compose.onNodeWithContentDescription("START").performClick()
         settleComposeFrame()

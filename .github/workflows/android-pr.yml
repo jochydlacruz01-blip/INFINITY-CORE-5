@@ -34,7 +34,6 @@ on:
       - INFINITY-PACK-11-SECURE-PAIRING
       - INFINITY-PACK-12-WINDOWS-COMPANION
       - INFINITY-PACK-13-FUTURISTIC-DESKTOP-VISUAL
-      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
     paths:
       - "app/**"
       - "freerdp-core/**"
@@ -59,14 +58,15 @@ on:
         options:
           - orbitMinimizeAllOnlyAffectsTheActiveWorkspace
           - exerciseDesktopCaptureRealScreensAcrossOrientations
+          - auroraWindowsWorkspaceAndDesktopIconPositionsRecoverAfterActivityRecreation
           - all
 
 permissions:
   contents: read
 
 concurrency:
-  # Each dispatch/push is isolated so independent verification sends can run concurrently.
-  group: infinity-pr-${{ github.run_id }}
+  # Serialize verification for this PR/ref so duplicate events do not race emulators.
+  group: infinity-pr-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -204,8 +204,99 @@ jobs:
           # Keep the runner's maintained emulator flags; custom camera options can prevent AVD boot.
           # Keep this as one command: android-emulator-runner invokes its script through sh -c.
           # Capture the real test exit code and preserve screenshots without masking failures.
-          script: >-
-            set -u; evidence="artifacts/emulator-screenshots/${{ matrix.device }}"; mkdir -p "$evidence"; adb devices -l > "$evidence/adb-before.txt" 2>&1 || true; adb wait-for-device; booted=0; for attempt in $(seq 1 90); do if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')" = "1" ]; then booted=1; break; fi; sleep 2; done; if [ "$booted" -ne 1 ]; then echo "Emulator did not report sys.boot_completed=1." > "$evidence/emulator-boot-failure.txt"; adb devices -l >> "$evidence/emulator-boot-failure.txt" 2>&1 || true; exit 70; fi; adb shell getprop > "$evidence/device-properties.txt" 2>&1 || true; test_exit=0; if [ "${{ github.event_name }}" = "pull_request" ]; then for test_name in dockFavoriteCanBePinnedAndPersistsAcrossActivityRecreation exerciseDesktopCaptureRealScreensAcrossOrientations advancedPanelSurvivesRotationAndAndroidSettingsRoundTrips automationConsentRevocationPersistsAndDisablesExecution advancedQuickActionsReturnToInfinityAfterSettingsHandoff notificationAccessSettingsRefreshAndFeedSurvivesActivityRecreation notificationDismissActionRespectsAndroidClearability notificationPrivacyRedactsExistingAndFutureContent; do gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.infinity.core.InfinityDesktopEmulatorTest#"$test_name" --stacktrace || { test_exit=$?; break; }; done; if [ "$test_exit" -eq 0 ]; then gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.infinity.core.InfinityAndroidApplicationLauncherInstrumentedTest --stacktrace || test_exit=$?; fi; else case "${{ inputs.instrumentation_test || 'all' }}" in all) gradle connectedDebugAndroidTest --stacktrace ;; *) gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.infinity.core.InfinityDesktopEmulatorTest#${{ inputs.instrumentation_test }} --stacktrace ;; esac; test_exit=$?; fi; adb devices -l > "$evidence/adb-after.txt" 2>&1 || true; adb logcat -d -v threadtime ComposeTest:D INFINITY_DEBUG:D INFINITY_TEST_DIAGNOSTIC:D AndroidRuntime:E '*:S' > "$evidence/logcat-diagnostics.txt" 2>&1 || echo "ADB/logcat unavailable after test execution." >> "$evidence/logcat-diagnostics.txt"; export_exit=0; if adb shell test -d /sdcard/Pictures/infinity-ui-captures; then if adb pull /sdcard/Pictures/infinity-ui-captures "$evidence/"; then echo "Shared MediaStore screenshots exported." >> "$evidence/logcat-diagnostics.txt"; else echo "Failed to pull shared MediaStore screenshots." >> "$evidence/logcat-diagnostics.txt"; export_exit=1; fi; else echo "Shared MediaStore screenshot directory was not created." >> "$evidence/logcat-diagnostics.txt"; fi; if [ "$test_exit" -ne 0 ]; then exit "$test_exit"; fi; exit "$export_exit"
+          script: |
+            set -u
+            evidence="artifacts/emulator-screenshots/${{ matrix.device }}"
+            mkdir -p "$evidence"
+            timeout 5s adb devices -l > "$evidence/adb-before.txt" 2>&1 || true
+            if ! timeout --kill-after=5s 60s adb wait-for-device; then
+              echo "ADB did not detect the emulator within 60 seconds." > "$evidence/emulator-boot-failure.txt"
+              exit 70
+            fi
+
+            booted=0
+            for attempt in $(seq 1 90); do
+              boot_status="$(timeout 5s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+              if [ "$boot_status" = "1" ]; then
+                booted=1
+                break
+              fi
+              sleep 2
+            done
+            if [ "$booted" -ne 1 ]; then
+              echo "Emulator did not report sys.boot_completed=1." > "$evidence/emulator-boot-failure.txt"
+              timeout 5s adb devices -l >> "$evidence/emulator-boot-failure.txt" 2>&1 || true
+              exit 70
+            fi
+
+            timeout 5s adb shell getprop > "$evidence/device-properties.txt" 2>&1 || true
+            test_exit=0
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              for test_name in auroraWindowsWorkspaceAndDesktopIconPositionsRecoverAfterActivityRecreation dockFavoriteCanBePinnedAndPersistsAcrossActivityRecreation exerciseDesktopCaptureRealScreensAcrossOrientations advancedPanelSurvivesRotationAndAndroidSettingsRoundTrips automationConsentRevocationPersistsAndDisablesExecution advancedQuickActionsReturnToInfinityAfterSettingsHandoff notificationAccessSettingsRefreshAndFeedSurvivesActivityRecreation notificationDismissActionRespectsAndroidClearability notificationPrivacyRedactsExistingAndFutureContent; do
+                if gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.infinity.core.InfinityDesktopEmulatorTest#"$test_name" --stacktrace; then
+                  :
+                else
+                  test_exit=$?
+                  echo "Instrumented test failed: $test_name (exit $test_exit)." | tee -a "$evidence/test-failure.txt"
+                  break
+                fi
+              done
+              if [ "$test_exit" -eq 0 ]; then
+                gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.infinity.core.InfinityAndroidApplicationLauncherInstrumentedTest --stacktrace || test_exit=$?
+              fi
+            else
+              case "${{ inputs.instrumentation_test || 'all' }}" in
+                all)
+                  gradle connectedDebugAndroidTest --stacktrace || test_exit=$?
+                  ;;
+                *)
+                  gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.infinity.core.InfinityDesktopEmulatorTest#${{ inputs.instrumentation_test }} --stacktrace || test_exit=$?
+                  ;;
+              esac
+            fi
+
+            export_exit=0
+            device_state="$(timeout 5s adb get-state 2>/dev/null || true)"
+            if [ "$device_state" = "device" ]; then
+              timeout 5s adb devices -l > "$evidence/adb-after.txt" 2>&1 || true
+              if timeout --kill-after=5s 15s adb logcat -d -v threadtime ComposeTest:D INFINITY_DEBUG:D INFINITY_TEST_DIAGNOSTIC:D AndroidRuntime:E '*:S' > "$evidence/logcat-diagnostics.txt" 2>&1; then
+                :
+              else
+                echo "Timed out or failed while collecting emulator logcat." >> "$evidence/logcat-diagnostics.txt"
+                export_exit=1
+              fi
+              if timeout --kill-after=5s 10s adb shell test -d /sdcard/Pictures/infinity-ui-captures; then
+                if timeout --kill-after=5s 20s adb pull /sdcard/Pictures/infinity-ui-captures "$evidence/"; then
+                  echo "Shared MediaStore screenshots exported." >> "$evidence/logcat-diagnostics.txt"
+                else
+                  echo "Failed or timed out while pulling shared MediaStore screenshots." >> "$evidence/logcat-diagnostics.txt"
+                  export_exit=1
+                fi
+              else
+                echo "Shared MediaStore screenshot directory was not created." >> "$evidence/logcat-diagnostics.txt"
+              fi
+            else
+              echo "Emulator disconnected after instrumentation; adb state='$device_state'." > "$evidence/adb-after.txt"
+              echo "Skipped logcat and screenshot pull because the emulator was unavailable." > "$evidence/logcat-diagnostics.txt"
+              export_exit=1
+            fi
+
+            if [ "$test_exit" -ne 0 ]; then
+              exit "$test_exit"
+            fi
+            exit "$export_exit"
+
+
+      - name: Upload instrumented Android test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: INFINITY-ANDROID-UI-TEST-REPORTS-${{ matrix.device }}-${{ github.sha }}
+          path: |
+            app/build/reports/androidTests/connected/**
+            app/build/outputs/androidTest-results/connected/**
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Upload real emulator screenshots
         if: always()
