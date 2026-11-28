@@ -374,6 +374,14 @@ jobs:
             [],
         )
 
+    def test_release_validation_allows_formatting_blank_line_before_permissions(self):
+        content = self._authorized_release_validation_workflow_fixture().replace(
+            "      - INFINITY-0.11-VIRTUAL-DESKTOPS\\npermissions:",
+            "      - INFINITY-0.11-VIRTUAL-DESKTOPS\\n\\npermissions:",
+            1,
+        )
+        self.assertEqual(audit_named_workflow("android-validation-release.yml", content), [])
+
     def test_release_validation_wrong_push_branch_is_rejected(self):
         content = self._authorized_release_validation_workflow_fixture().replace(
             "      - INFINITY-0.11-VIRTUAL-DESKTOPS",

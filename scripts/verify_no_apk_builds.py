@@ -185,7 +185,7 @@ def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> boo
     trigger_match = re.search(r"(?ms)^on:\n(.*?)^permissions:", content)
     expected_trigger = "  push:\n    branches:\n      - " + AUTHORIZED_DEBUG_BRANCH + "\n"
     required = (
-        bool(trigger_match and trigger_match.group(1) == expected_trigger),
+        bool(trigger_match and trigger_match.group(1).strip() == expected_trigger.strip()),
         re.search(r"(?m)^    if:\s*\$\{\{\s*github\.event_name\s*==\s*'push'\s*&&\s*github\.ref\s*==\s*'refs/heads/" + re.escape(AUTHORIZED_DEBUG_BRANCH) + r"'\s*\}\}\s*$", content),
         re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", content),
         re.search(r"(?m)^\s+ref:\s*" + re.escape(AUTHORIZED_DEBUG_BRANCH) + r"\s*$", content),
@@ -258,8 +258,9 @@ def _audit_file(workflow: Path) -> list[str]:
     except OSError as exc:
         return [f"{workflow}: cannot read workflow: {exc}"]
 
-    # Release remains disabled; the sole APK exception is a manually dispatched,
-    # branch-pinned DEBUG-only workflow with no commercial signing or publication.
+    # APK generation remains deny-by-default. The only enabled Release exception is
+    # a branch-pinned 0.11 validation build signed with a one-run ephemeral key;
+    # the separate DEBUG exception remains narrowly scoped and non-commercial.
     disabled_apk_workflow = _is_temporarily_disabled_apk_workflow(workflow, content)
     safe_debug_workflow = _is_safe_manual_debug_apk_workflow(workflow, content)
     safe_release_validation = _is_safe_manual_release_validation_workflow(workflow, content)
