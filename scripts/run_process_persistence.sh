@@ -47,12 +47,30 @@ run_instrumented "window-recovery" "com.infinity.core.InfinityWindowSnapshotReco
 run_instrumented "seed" "$test_class#seedThreeWorkspaceStateBeforeHostForceStop"
 run_instrumented "capture" "$test_class#captureStateAfterInitialAppLaunch"
 
-before_pid="$(adb shell pidof "$package" 2>/dev/null | tr -d '\r' || true)"
+# Instrumentation can return after the target activity has left the foreground.
+# Explicitly bring the installed app to the foreground from the host before
+# recording the baseline PID; then observe the real app process with bounded polling.
+adb shell monkey -p "$package" -c android.intent.category.LAUNCHER 1 > "$evidence/host-initial-launch.log" 2>&1
+before_pid=""
+attempt=0
+while [ "$attempt" -lt 30 ]; do
+  before_pid="$(adb shell pidof "$package" 2>/dev/null | tr -d '\r' || true)"
+  [ -n "$before_pid" ] && break
+  attempt=$((attempt + 1))
+  sleep 1
+done
 if [ -z "$before_pid" ]; then
-  echo "ERROR: could not observe the original INFINITY process." >&2
+  {
+    echo "ERROR: could not observe the INFINITY process after host launch."
+    echo "--- package process listing ---"
+    adb shell ps -A | grep -F "$package" || true
+    echo "--- activity state ---"
+    adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity|Resumed' || true
+  } | tee "$evidence/process-observation-failure.txt" >&2
   exit 1
 fi
-printf 'Original app PID: %s\n' "$before_pid" | tee "$evidence/process-lifecycle.txt"
+printf 'Original app PID after host launch: %s\n' "$before_pid" | tee "$evidence/process-lifecycle.txt"
+adb shell ps -A | grep -F "$package" > "$evidence/process-baseline-ps.txt" 2>&1 || true
 
 adb shell am force-stop "$package"
 stopped=0
