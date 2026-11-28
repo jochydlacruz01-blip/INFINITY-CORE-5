@@ -118,6 +118,32 @@ public sealed class FileTransferSandboxTests
         finally { DeleteRoot(root); }
     }
 
+    [Fact]
+    public async Task PerDeviceByteQuotaIsEnforcedDuringStreaming()
+    {
+        var root = NewRoot();
+        try
+        {
+            var sandbox = new FileTransferSandbox(root, quotaBytes: 3);
+            var first = new byte[] { 1, 2, 3 };
+            await sandbox.StoreAsync("tablet-byte-quota", new MemoryStream(first),
+                Convert.ToHexString(SHA256.HashData(first)), CancellationToken.None);
+
+            var extra = new byte[] { 4 };
+            await Assert.ThrowsAsync<InvalidOperationException>(() => sandbox.StoreAsync(
+                "tablet-byte-quota", new MemoryStream(extra),
+                Convert.ToHexString(SHA256.HashData(extra)), CancellationToken.None));
+            Assert.Single(await sandbox.ListAsync("tablet-byte-quota", CancellationToken.None));
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
+    public void FileTransferFeatureGateRemainsDisabled()
+    {
+        Assert.False(FileTransferPolicy.Enabled);
+    }
+
     private static string NewRoot() =>
         Path.Combine(Path.GetTempPath(), "infinity-file-sandbox-tests", Guid.NewGuid().ToString("N"));
 
