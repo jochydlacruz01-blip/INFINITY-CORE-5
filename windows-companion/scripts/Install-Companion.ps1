@@ -15,6 +15,9 @@ $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = [Security.Principal.WindowsPrincipal]::new($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "Run installation from an elevated PowerShell session." }
 if ($Port -lt 1024 -or $Port -gt 65535) { throw "Port must be between 1024 and 65535." }
+if ($AllowedRemoteAddress -contains "Any" -or $AllowedRemoteAddress -contains "0.0.0.0/0" -or $AllowedRemoteAddress -contains "::/0") {
+    throw "Companion firewall scope cannot be Any or a public all-address range. Specify exact LAN/VPN subnets."
+}
 $firewallProfiles = Get-NetFirewallProfile -Profile Domain,Private,Public
 if ($firewallProfiles | Where-Object { -not $_.Enabled -or $_.DefaultInboundAction -ne "Block" }) {
     throw "Windows Firewall must be enabled with DefaultInboundAction=Block on Domain, Private and Public profiles."
