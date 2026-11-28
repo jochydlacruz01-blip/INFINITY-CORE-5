@@ -124,7 +124,7 @@ switch ($Action) {
                 $chain = [Security.Cryptography.X509Certificates.X509Chain]::new()
                 $chain.ChainPolicy.TrustMode = [Security.Cryptography.X509Certificates.X509ChainTrustMode]::CustomRootTrust
                 $chain.ChainPolicy.CustomTrustStore.Add($clientCa)
-                $chain.ChainPolicy.RevocationMode = [Security.Cryptography.X509Certificates.X509RevocationMode]::Online
+                $chain.ChainPolicy.RevocationMode = [Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
                 if (-not $chain.Build($certificate)) {
                     throw "Client certificate does not chain to the configured trusted CA root."
                 }
