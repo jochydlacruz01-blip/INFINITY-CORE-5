@@ -141,6 +141,28 @@ public sealed class FileTransferSandboxTests
     }
 
     [Fact]
+    public async Task AbandonedTemporaryUploadsRemainAccountedAgainstQuota()
+    {
+        var root = NewRoot();
+        try
+        {
+            var deviceKey = Convert.ToHexString(SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes("tablet-orphan")));
+            var deviceDirectory = Path.Combine(root, deviceKey);
+            Directory.CreateDirectory(deviceDirectory);
+            await File.WriteAllBytesAsync(Path.Combine(deviceDirectory, ".abandoned.upload.tmp"),
+                new byte[] { 1, 2, 3, 4 });
+
+            var sandbox = new FileTransferSandbox(root, quotaBytes: 3);
+            var bytes = new byte[] { 5 };
+            await Assert.ThrowsAsync<InvalidDataException>(() => sandbox.StoreAsync(
+                "tablet-orphan", "sample.bin", new MemoryStream(bytes),
+                Convert.ToHexString(SHA256.HashData(bytes)), CancellationToken.None));
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
     public async Task OriginalFilenameIsPreservedButPathAndReservedNamesAreRejected()
     {
         var root = NewRoot();
