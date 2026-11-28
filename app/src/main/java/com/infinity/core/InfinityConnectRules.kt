@@ -21,6 +21,12 @@ internal fun parseInfinityPort(value: String): Int? {
     return value.trim().toIntOrNull()?.takeIf { it in 1..65535 }
 }
 
+/** Stable profile IDs are opaque storage keys and must stay within a conservative ASCII set. */
+internal fun isValidInfinityProfileId(value: String): Boolean =
+    value.length in 1..128 &&
+        value.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' ||
+            it == '.' || it == '_' || it == '-' }
+
 /** Profile labels are user-visible metadata; reject blank, oversized and control-character values. */
 internal fun isValidInfinityProfileName(value: String): Boolean {
     val name = value.trim()

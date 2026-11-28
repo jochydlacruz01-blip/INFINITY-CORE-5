@@ -111,6 +111,12 @@ class InfinityConnectCredentialVault(context: Context) {
             .commit()
     }
 
+    /** Removes only a legacy endpoint-keyed entry without touching the current profile-bound secret. */
+    fun deleteLegacyEndpoint(endpoint: String): Boolean {
+        if (endpoint.isBlank() || endpoint.length > MAX_ENDPOINT_LENGTH) return false
+        return prefs.edit().remove(legacyStorageId(endpoint)).commit()
+    }
+
     private fun decryptV2(profileId: String, endpoint: String, encoded: String): String? {
         val payload = decodeBounded(encoded) ?: return null
         try {
