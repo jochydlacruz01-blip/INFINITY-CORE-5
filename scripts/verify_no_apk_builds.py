@@ -182,22 +182,22 @@ def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> boo
     """Allow only a same-repository PR from the authorized 0.11 branch to the PACK14 base."""
     if path.name != MANUAL_RELEASE_VALIDATION_WORKFLOW:
         return False
-    trigger_match = re.search(r"(?ms)^on:\\n(.*?)^permissions:", content)
-    expected_trigger = "  pull_request:\\n    branches:\\n      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\\n"
+    trigger_match = re.search(r"(?ms)^on:\n(.*?)^permissions:", content)
+    expected_trigger = "  pull_request:\n    branches:\n      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\n"
     required = (
         bool(trigger_match and trigger_match.group(1).strip() == expected_trigger.strip()),
         re.search(
-            r"(?m)^    if:\\s*\\$\\{\\{\\s*github\\.event_name\\s*==\\s*'pull_request'\\s*&&\\s*github\\.event\\.pull_request\\.head\\.ref\\s*==\\s*'INFINITY-0\\.11-VIRTUAL-DESKTOPS'\\s*&&\\s*github\\.event\\.pull_request\\.head\\.repo\\.full_name\\s*==\\s*github\\.repository\\s*&&\\s*github\\.event\\.pull_request\\.base\\.ref\\s*==\\s*'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE'\\s*\\}\\}\\s*$",
+            r"(?m)^    if:\s*\$\{\{\s*github\.event_name\s*==\s*'pull_request'\s*&&\s*github\.event\.pull_request\.head\.ref\s*==\s*'INFINITY-0\.11-VIRTUAL-DESKTOPS'\s*&&\s*github\.event\.pull_request\.head\.repo\.full_name\s*==\s*github\.repository\s*&&\s*github\.event\.pull_request\.base\.ref\s*==\s*'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE'\s*\}\}\s*$",
             content,
         ),
-        re.search(r"(?m)^permissions:\\s*\\n\\s+contents:\\s*read\\s*$", content),
-        re.search(r"(?m)^\\s+ref:\\s*\\$\\{\\{\\s*github\\.event\\.pull_request\\.head\\.sha\\s*\\}\\}\\s*$", content),
+        re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", content),
+        re.search(r"(?m)^\s+ref:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}\s*$", content),
         re.search(r"GITHUB_HEAD_REF", content),
         re.search(r"GITHUB_BASE_REF", content),
         re.search(r"EXPECTED_HEAD_REPOSITORY", content),
         re.search(r"EXPECTED_SOURCE_SHA", content),
-        re.search(r"keytool\\s+-genkeypair", content),
-        re.search(r"openssl\\s+rand", content),
+        re.search(r"keytool\s+-genkeypair", content),
+        re.search(r"openssl\s+rand", content),
         re.search(r"CN=INFINITY VALIDATION ONLY", content),
         re.search(r"INFINITY_KEYSTORE_FILE", content),
         re.search(r"INFINITY_KEYSTORE_PASSWORD", content),
@@ -206,18 +206,18 @@ def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> boo
         re.search(r"assembleRelease", content),
         re.search(r"testReleaseUnitTest", content),
         re.search(r"lintRelease", content),
-        re.search(r"app/build/outputs/apk/release/app-release\\.apk", content),
-        re.search(r"APKSIGNER.*verify\\s+--verbose\\s+--print-certs", content),
+        re.search(r"app/build/outputs/apk/release/app-release\.apk", content),
+        re.search(r"APKSIGNER.*verify\s+--verbose\s+--print-certs", content),
         re.search(r"sha256sum", content),
         re.search(r"actions/upload-artifact@", content),
-        re.search(r"PROJECT-INFINITY-0\\.11-TEMPORARY-RELEASE-APK", content),
-        re.search(r"retention-days:\\s*7", content),
+        re.search(r"PROJECT-INFINITY-0\.11-TEMPORARY-RELEASE-APK", content),
+        re.search(r"retention-days:\s*7", content),
     )
     if not all(required):
         return False
     forbidden = (
-        r"(?i)secrets\\.|softprops/action-gh-release|gh\\s+release|actions/upload-release-asset|"
-        r"contents:\\s*write|packages:\\s*write|INFINITY_KEYSTORE_BASE64|push:|workflow_dispatch:|schedule:"
+        r"(?i)secrets\.|softprops/action-gh-release|gh\s+release|actions/upload-release-asset|"
+        r"contents:\s*write|packages:\s*write|INFINITY_KEYSTORE_BASE64|push:|workflow_dispatch:|schedule:"
     )
     if re.search(forbidden, content):
         return False
@@ -227,7 +227,7 @@ def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> boo
     artifact_block = artifact_blocks[0]
     return bool(
         "app/build/outputs/apk/release/app-release.apk" in artifact_block
-        and re.search(r"(?m)^\\s+name:\\s*PROJECT-INFINITY-0\\.11-TEMPORARY-RELEASE-APK\\s*$", artifact_block)
+        and re.search(r"(?m)^\s+name:\s*PROJECT-INFINITY-0\.11-TEMPORARY-RELEASE-APK\s*$", artifact_block)
         and "if-no-files-found: error" in artifact_block
     )
 
