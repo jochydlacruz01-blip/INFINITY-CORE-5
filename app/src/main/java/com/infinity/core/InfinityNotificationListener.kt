@@ -4,7 +4,10 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.app.ActivityOptions
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.os.Handler
@@ -21,7 +24,8 @@ data class InfinityNotification(
     val timestamp: Long,
     val ongoing: Boolean,
     val clearable: Boolean,
-    val contentIntent: PendingIntent?
+    val contentIntent: PendingIntent?,
+    val isRead: Boolean = false
 )
 
 private const val MAX_NOTIFICATIONS = 100
@@ -31,8 +35,71 @@ object InfinityNotificationStore {
     val notifications = mutableStateListOf<InfinityNotification>()
     val accessEnabled = mutableStateOf(false)
     val accessGranted = mutableStateOf(false)
+    private const val HISTORY_PREFS = "infinity_notification_history"
+    private const val HISTORY_KEY = "feed_v1"
+    @Volatile private var historyPreferences: SharedPreferences? = null
+    @Volatile private var initialized = false
+
+    /** Restore bounded notification metadata once per process; PendingIntents are never serialized. */
+    @Synchronized
+    internal fun initialize(context: Context) {
+        if (initialized) return
+        val appContext = context.applicationContext
+        historyPreferences = appContext.getSharedPreferences(HISTORY_PREFS, Context.MODE_PRIVATE)
+        hideContent = appContext.getSharedPreferences("infinity_privacy", Context.MODE_PRIVATE)
+            .getBoolean("hide_notification_content", true)
+        val restored = runCatching {
+            val array = JSONArray(historyPreferences?.getString(HISTORY_KEY, "[]") ?: "[]")
+            buildList {
+                for (index in 0 until minOf(array.length(), MAX_NOTIFICATIONS)) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val key = item.optString("key").takeIf { it.isNotBlank() } ?: continue
+                    val title = if (hideContent) "" else infinityNotificationTitle(item.optString("title"))
+                    val message = if (hideContent) "" else infinityNotificationMessage(item.optString("message"))
+                    add(
+                        InfinityNotification(
+                            key = key,
+                            packageName = item.optString("packageName"),
+                            appName = infinityNotificationAppNameOrFallback(item.optString("appName"), item.optString("packageName")),
+                            title = title,
+                            message = message,
+                            timestamp = item.optLong("timestamp").coerceAtLeast(0L),
+                            ongoing = item.optBoolean("ongoing"),
+                            clearable = item.optBoolean("clearable", true),
+                            contentIntent = null,
+                            isRead = item.optBoolean("isRead")
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+        notifications.clear()
+        notifications.addAll(restored)
+        initialized = true
+    }
+
+    private fun persistHistory() {
+        val prefs = historyPreferences ?: return
+        val array = JSONArray()
+        notifications.take(MAX_NOTIFICATIONS).forEach { item ->
+            array.put(
+                JSONObject()
+                    .put("key", item.key)
+                    .put("packageName", item.packageName)
+                    .put("appName", item.appName)
+                    .put("title", if (hideContent) "" else item.title)
+                    .put("message", if (hideContent) "" else item.message)
+                    .put("timestamp", item.timestamp)
+                    .put("ongoing", item.ongoing)
+                    .put("clearable", item.clearable)
+                    .put("isRead", item.isRead)
+            )
+        }
+        prefs.edit().putString(HISTORY_KEY, array.toString()).apply()
+    }
 
     internal fun refreshAccess(context: Context) {
+        initialize(context)
         val wasGranted = accessGranted.value
         val enabledListeners = android.provider.Settings.Secure.getString(
             context.contentResolver,
@@ -79,6 +146,7 @@ object InfinityNotificationStore {
                         notifications[index] = current.copy(title = "", message = "")
                     }
                 }
+                persistHistory()
             }
             if (Looper.myLooper() == Looper.getMainLooper()) {
                 redactExisting.run()
@@ -99,16 +167,38 @@ object InfinityNotificationStore {
             val bounded = infinityNotificationFeedUpdate(notifications.toList(), safeNotification, MAX_NOTIFICATIONS)
             notifications.clear()
             notifications.addAll(bounded)
+            persistHistory()
         }
     }
 
     internal fun remove(key: String) {
         mainHandler.post {
             notifications.removeAll { it.key == key }
+            persistHistory()
+        }
+    }
+
+    internal fun markRead(key: String) {
+        if (key.isBlank()) return
+        mainHandler.post {
+            notifications.indices.forEach { index ->
+                if (notifications[index].key == key && !notifications[index].isRead) {
+                    notifications[index] = notifications[index].copy(isRead = true)
+                }
+            }
+            persistHistory()
+        }
+    }
+
+    internal fun removeAllExcept(keysToKeep: Set<String>) {
+        mainHandler.post {
+            notifications.removeAll { it.key !in keysToKeep }
+            persistHistory()
         }
     }
 
     internal fun connected(listener: InfinityNotificationListener) {
+        initialize(listener)
         service = listener
         accessEnabled.value = true
     }
@@ -117,9 +207,7 @@ object InfinityNotificationStore {
         service = null
         accessEnabled.value = false
 
-        mainHandler.post {
-            notifications.clear()
-        }
+        // A temporary listener disconnect is not a history deletion.
     }
 
     fun dismiss(key: String) {
@@ -138,24 +226,44 @@ object InfinityNotificationStore {
     }
 
     fun clearAll() {
-        // Limpiar únicamente la lista local de INFINITY.
-        // Si se invoca desde Compose (hilo principal), aplicar el cambio de inmediato;
-        // desde callbacks del servicio, despachar de forma segura al hilo principal.
-        if (Looper.myLooper() == Looper.getMainLooper()) {
+        val clear = Runnable {
             notifications.clear()
-        } else {
-            mainHandler.post {
-                notifications.clear()
-            }
+            persistHistory()
         }
+        if (Looper.myLooper() == Looper.getMainLooper()) clear.run() else mainHandler.post(clear)
+    }
+
+    fun dismissAll() {
+        val activeService = service
+        if (activeService != null) activeService.dismissAllClearableNotifications() else clearAll()
     }
 
     fun open(notification: InfinityNotification) {
+        markRead(notification.key)
         service?.openNotification(notification)
     }
 }
 
 class InfinityNotificationListener : NotificationListenerService() {
+
+    internal fun dismissAllClearableNotifications() {
+        val keep = mutableSetOf<String>()
+        runCatching { activeNotifications.orEmpty().forEach { sbn ->
+            if (!sbn.isClearable) {
+                keep += sbn.key
+            } else {
+                try {
+                    cancelNotification(sbn.key)
+                } catch (_: Exception) {
+                    keep += sbn.key
+                }
+            }
+        } }.onFailure {
+            // If Android cannot enumerate active notifications, preserve local history.
+            keep += InfinityNotificationStore.notifications.map { it.key }
+        }
+        InfinityNotificationStore.removeAllExcept(keep)
+    }
 
     internal fun dismissNotification(key: String) {
         try {
