@@ -57,7 +57,7 @@ try {
     try {
         $chain.ChainPolicy.TrustMode = [Security.Cryptography.X509Certificates.X509ChainTrustMode]::CustomRootTrust
         $chain.ChainPolicy.CustomTrustStore.Add($root)
-        $chain.ChainPolicy.RevocationMode = [Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+        $chain.ChainPolicy.RevocationMode = [Security.Cryptography.X509Certificates.X509RevocationMode]::Online
         if (-not $chain.Build($leaf)) {
             $status = ($chain.ChainStatus | ForEach-Object { $_.StatusInformation.Trim() }) -join "; "
             throw "Issued certificate chain is not valid under the configured root CA: $status"
