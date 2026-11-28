@@ -15,3 +15,9 @@ internal fun infinityWorkspaceAccessibilityLabel(workspace: Int): String {
 
 /** Stable preference key for remembering the active ORBIT space. */
 internal fun infinityActiveWorkspacePreferenceKey(): String = "active_workspace"
+
+/** Stable visible selector label with the numeric identity and workspace purpose. */
+internal fun infinityWorkspaceSelectorTitle(workspace: Int): String {
+    val normalized = infinityNormalizeWorkspace(workspace)
+    return "0$normalized • ${infinityWorkspaceDisplayName(normalized).uppercase(java.util.Locale.ROOT)}"
+}
