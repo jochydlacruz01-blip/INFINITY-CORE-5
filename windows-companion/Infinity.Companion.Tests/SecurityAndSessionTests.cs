@@ -5,7 +5,7 @@ using Xunit;
 public sealed class DeviceRegistryTests
 {
     [Fact]
-    public void ConfiguredDeviceIsPinnedToFirstCertificate()
+    public void AdministratorApprovedDeviceIsPinnedToExactCertificate()
     {
         const string deviceId = "tablet-001";
         using var approvedCertificate = CreateClientCertificate(deviceId);
@@ -32,7 +32,7 @@ public sealed class DeviceRegistryTests
     }
 
     [Fact]
-    public void RevocationSurvivesRestartAndOverridesBootstrapAllowlist()
+    public void RevocationSurvivesRestart()
     {
         const string deviceId = "tablet-002";
         using var certificate = CreateClientCertificate(deviceId);
@@ -44,7 +44,7 @@ public sealed class DeviceRegistryTests
             Assert.True(firstProcessRegistry.TryAuthorize(deviceId, certificate, out _));
             Assert.True(firstProcessRegistry.Revoke(deviceId));
 
-            // Re-seeding from appsettings must not silently re-authorize a revoked device.
+            // A service restart must not silently re-authorize a revoked device.
             var restartedRegistry = new DeviceRegistry(path);
             Assert.True(restartedRegistry.IsRevoked(deviceId));
             Assert.False(restartedRegistry.TryAuthorize(deviceId, certificate, out _));
