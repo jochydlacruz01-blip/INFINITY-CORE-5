@@ -170,3 +170,74 @@ public sealed class WindowsRdpHostDiagnosticsTests
         Assert.Contains(status.Blockers, blocker => blocker.Contains("NLA"));
     }
 }
+
+[CollectionDefinition("LocalCaEnvironment", DisableParallelization = true)]
+public sealed class LocalCaEnvironmentCollection;
+
+[Collection("LocalCaEnvironment")]
+public sealed class CertificateAuthorityCommandTests
+{
+    [Fact]
+    public void LocalCaIssuesBoundClientAndPrivateIpServerCertificates()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "infinity-ca-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var caPfx = Path.Combine(directory, "root.pfx");
+        var caCer = Path.Combine(directory, "root.cer");
+        var csrPath = Path.Combine(directory, "android.csr");
+        var clientOutput = Path.Combine(directory, "client");
+        var serverPfx = Path.Combine(directory, "server.pfx");
+        var serverCer = Path.Combine(directory, "server.cer");
+        var previousCaPassword = Environment.GetEnvironmentVariable("INFINITY_COMPANION_CA_PASSWORD");
+        var previousServerPassword = Environment.GetEnvironmentVariable("INFINITY_COMPANION_CERT_PASSWORD");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("INFINITY_COMPANION_CA_PASSWORD", "test-ca-password-0123456789");
+            Environment.SetEnvironmentVariable("INFINITY_COMPANION_CERT_PASSWORD", "test-server-password-0123456789");
+            CertificateAuthorityCommands.CreateLocalCa(new[] { caPfx, caCer });
+
+            const string deviceId = "tablet-ca-test";
+            using var clientKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var csr = new CertificateRequest($"CN={deviceId}", clientKey, HashAlgorithmName.SHA256)
+                .CreateSigningRequest();
+            File.WriteAllBytes(csrPath, csr);
+
+            CertificateAuthorityCommands.IssueClient(new[] { caPfx, csrPath, deviceId, clientOutput });
+            var issuedClientPath = Path.Combine(clientOutput, "android-client.cer");
+            var issuedChainPath = Path.Combine(clientOutput, "android-client-chain.der");
+            Assert.True(File.Exists(issuedClientPath));
+            Assert.True(File.Exists(issuedChainPath));
+
+            using var root = new X509Certificate2(caCer);
+            using var client = new X509Certificate2(issuedClientPath);
+            using var chain = new X509Chain();
+            chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+            chain.ChainPolicy.CustomTrustStore.Add(root);
+            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            Assert.True(chain.Build(client));
+            Assert.Equal(deviceId, client.GetNameInfo(X509NameType.SimpleName, false));
+            Assert.Contains("1.3.6.1.5.5.7.3.2", client.Extensions
+                .OfType<X509EnhancedKeyUsageExtension>()
+                .SelectMany(extension => extension.EnhancedKeyUsages.Cast<Oid>())
+                .Select(oid => oid.Value));
+
+            CertificateAuthorityCommands.IssueServer(new[] { caPfx, "192.168.10.25", serverPfx, serverCer });
+            using var server = new X509Certificate2(
+                serverPfx,
+                "test-server-password-0123456789",
+                X509KeyStorageFlags.EphemeralKeySet);
+            Assert.True(server.HasPrivateKey);
+            Assert.Contains("1.3.6.1.5.5.7.3.1", server.Extensions
+                .OfType<X509EnhancedKeyUsageExtension>()
+                .SelectMany(extension => extension.EnhancedKeyUsages.Cast<Oid>())
+                .Select(oid => oid.Value));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("INFINITY_COMPANION_CA_PASSWORD", previousCaPassword);
+            Environment.SetEnvironmentVariable("INFINITY_COMPANION_CERT_PASSWORD", previousServerPassword);
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+}
