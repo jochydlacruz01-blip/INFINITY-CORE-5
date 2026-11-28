@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/TestResults/
+*.pfx
+*.p12
+*.key
+*.pem
+*.cer
+*.crt
+.env
