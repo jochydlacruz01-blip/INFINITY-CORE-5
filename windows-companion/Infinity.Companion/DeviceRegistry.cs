@@ -41,6 +41,8 @@ internal sealed class DeviceRegistry
         {
             if (_revoked.Contains(deviceId))
                 throw new InvalidOperationException("Revoked devices require a separate explicit re-enrollment process.");
+            if (!_approved.ContainsKey(deviceId) && _approved.Count >= 1024)
+                throw new InvalidOperationException("The device registry has reached its 1024-device limit.");
             _approved[deviceId] = new DeviceRecord(
                 deviceId, fingerprint, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
             Persist();
@@ -99,6 +101,8 @@ internal sealed class DeviceRegistry
         lock (_sync)
         {
             var existed = _approved.Remove(deviceId);
+            if (!_revoked.Contains(deviceId) && _revoked.Count >= 4096)
+                throw new InvalidOperationException("The device revocation registry has reached its 4096-entry limit.");
             _revoked.Add(deviceId);
             Persist();
             return existed;
@@ -113,6 +117,8 @@ internal sealed class DeviceRegistry
     private void Load()
     {
         if (!File.Exists(_path)) return;
+        if (new FileInfo(_path).Length > 1024 * 1024)
+            throw new InvalidDataException("The INFINITY device registry exceeds the 1 MiB limit.");
         var json = File.ReadAllText(_path);
         var document = JsonSerializer.Deserialize<RegistryDocument>(json)
             ?? throw new InvalidDataException("The INFINITY device registry is invalid.");
