@@ -115,6 +115,22 @@ switch ($Action) {
             if (-not $hasClientAuth) {
                 throw "Certificate must contain the TLS Client Authentication EKU."
             }
+            $publicKey = $certificate.GetECDsaPublicKey()
+            try {
+                if ($null -eq $publicKey -or $publicKey.KeySize -ne 256) {
+                    throw "Client certificate must use an EC P-256 public key."
+                }
+            } finally {
+                if ($null -ne $publicKey) { $publicKey.Dispose() }
+            }
+            $digitalSignature = $false
+            foreach ($extension in $certificate.Extensions) {
+                if ($extension -is [Security.Cryptography.X509Certificates.X509KeyUsageExtension] -and
+                    $extension.KeyUsages.HasFlag([Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature)) {
+                    $digitalSignature = $true
+                }
+            }
+            if (-not $digitalSignature) { throw "Client certificate must permit digital signatures." }
             if ([string]::IsNullOrWhiteSpace($ClientCaCertificatePath) -or
                 -not (Test-Path -LiteralPath $ClientCaCertificatePath -PathType Leaf)) {
                 throw "ClientCaCertificatePath must point to the trusted client CA root certificate."
