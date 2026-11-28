@@ -80,9 +80,9 @@ class InfinityVirtualDesktopRulesTest {
     }
 
     @Test fun movingWindowRekeysItAndPreservesCompleteWindowState() {
-        val original = InfinityAuroraWindow(
-            id = "notes_1", workspace = 1, x = 42f, y = 80f, width = 500f, height = 400f,
-            minimized = true, maximized = true, zIndex = 9L
+        val original = DeskWindow(
+            id = "notes_1", title = "Notes", kind = "notes", x = 42f, y = 80f,
+            width = 500f, height = 400f, minimized = true, workspace = 1, maximized = true
         )
         val moved = infinityMoveAuroraWindow(original, "notes", 3)
         assertEquals("notes_3", moved.id)
@@ -93,13 +93,11 @@ class InfinityVirtualDesktopRulesTest {
         assertEquals(400f, moved.height)
         assertEquals(true, moved.minimized)
         assertEquals(true, moved.maximized)
-        assertEquals(9L, moved.zIndex)
+        assertEquals("Notes", moved.title)
     }
 
     @Test fun movingWindowNormalizesTargetWorkspaceAndCanonicalKind() {
-        val original = InfinityAuroraWindow(
-            id = "notes_1", workspace = 1, x = 12f, y = 24f, width = 300f, height = 240f
-        )
+        val original = DeskWindow("notes_1", "Notes", "notes", 12f, 24f, 300f, 240f, workspace = 1)
         val moved = infinityMoveAuroraWindow(original, " NOTES ", 99)
         assertEquals("notes_3", moved.id)
         assertEquals(3, moved.workspace)
@@ -107,15 +105,13 @@ class InfinityVirtualDesktopRulesTest {
     }
 
     @Test fun movingWindowRejectsBlankKind() {
-        val original = InfinityAuroraWindow(
-            id = "notes_1", workspace = 1, x = 12f, y = 24f, width = 300f, height = 240f
-        )
+        val original = DeskWindow("notes_1", "Notes", "notes", 12f, 24f, 300f, 240f, workspace = 1)
         assertTrue(runCatching { infinityMoveAuroraWindow(original, "   ", 2) }.isFailure)
     }
 
     @Test fun windowMoveRejectsMissingSourceSameWorkspaceAndDestinationCollision() {
-        val first = InfinityAuroraWindow("notes_1", 1, 0f, 0f, 300f, 200f)
-        val second = InfinityAuroraWindow("notes_2", 2, 0f, 0f, 300f, 200f)
+        val first = DeskWindow("notes_1", "Notes", "notes", 0f, 0f, 300f, 200f, workspace = 1)
+        val second = DeskWindow("notes_2", "Notes", "notes", 0f, 0f, 300f, 200f, workspace = 2)
         assertFalse(infinityCanMoveAuroraWindow(listOf(first), "missing", "notes", 2))
         assertFalse(infinityCanMoveAuroraWindow(listOf(first), "notes_1", "notes", 1))
         assertFalse(infinityCanMoveAuroraWindow(listOf(first, second), "notes_1", "notes", 2))

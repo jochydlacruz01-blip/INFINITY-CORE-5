@@ -2,21 +2,6 @@ name: PROJECT INFINITY 0.10 - RELEASE VALIDATION APK (EPHEMERAL SIGNING)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
-    paths:
-      - '.github/workflows/android-validation-release.yml'
-      - 'app/**'
-      - 'freerdp-core/**'
-      - 'freerdpCore/**'
-      - 'external/FreeRDP/**'
-      - 'settings.gradle.kts'
-      - 'build.gradle.kts'
-      - 'gradle.properties'
-      - 'gradle/**'
-      - 'gradlew'
-      - 'gradlew.bat'
 
 permissions:
   contents: read
@@ -27,7 +12,7 @@ concurrency:
 
 jobs:
   build-release-validation:
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref == 'refs/heads/INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+    if: false # DISABLED: validation APK generation is prohibited during source-only recovery.
     name: Build and verify ephemeral-signed Release validation APK
     runs-on: ubuntu-latest
     timeout-minutes: 90

@@ -244,6 +244,38 @@ jobs:
 """
         self.assertEqual(audit_named_workflow("publish-release.yml", content), [])
 
+    def test_all_manual_apk_workflows_are_accepted_only_when_disabled(self):
+        disabled = """name: blocked APK workflow
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    if: false # source-only recovery
+    steps:
+      - run: gradle assembleRelease
+      - uses: actions/upload-artifact@v7
+        with:
+          name: validation.apk
+          path: app/build/outputs/apk/release/app-release.apk
+"""
+        for workflow_name in ("android.yml", "android-validation-release.yml", "publish-release.yml"):
+            with self.subTest(workflow=workflow_name):
+                self.assertEqual(audit_named_workflow(workflow_name, disabled), [])
+
+    def test_manual_apk_workflow_with_enabled_job_is_rejected(self):
+        enabled = """name: blocked APK workflow
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    if: true
+    steps:
+      - run: gradle assembleRelease
+"""
+        for workflow_name in ("android.yml", "android-validation-release.yml"):
+            with self.subTest(workflow=workflow_name):
+                self.assertTrue(audit_named_workflow(workflow_name, enabled))
+
     def test_manual_apk_workflow_without_job_gate_is_rejected(self):
         content = """name: legacy release
 on:
@@ -342,13 +374,23 @@ jobs:
             [],
         )
 
-    def test_release_validation_push_trigger_is_pinned_to_authorized_branch(self):
+    def test_release_validation_push_trigger_is_rejected(self):
         content = self._authorized_release_validation_workflow_fixture().replace(
-            "      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE",
-            "      - main",
+            "  workflow_dispatch:\n",
+            "  workflow_dispatch:\n  push:\n    branches:\n      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\n",
             1,
         )
         self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
+
+    def test_instrumented_android_ui_reports_are_allowed(self):
+        content = """steps:
+  - name: Upload instrumented Android reports
+    uses: actions/upload-artifact@v7
+    with:
+      name: UI-REPORTS
+      path: app/build/reports/androidTests/connected/**
+"""
+        self.assertEqual(audit_text(content), [])
 
     def test_release_validation_workflow_with_commercial_secret_is_rejected(self):
         content = self._authorized_release_validation_workflow_fixture().replace(
@@ -360,25 +402,11 @@ jobs:
         return r"""name: PROJECT INFINITY 0.10 - RELEASE VALIDATION APK (EPHEMERAL SIGNING)
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
-    paths:
-      - '.github/workflows/android-validation-release.yml'
-      - 'app/**'
-      - 'freerdp-core/**'
-      - 'external/FreeRDP/**'
-      - 'settings.gradle.kts'
-      - 'build.gradle.kts'
-      - 'gradle.properties'
-      - 'gradle/**'
-      - 'gradlew'
-      - 'gradlew.bat'
 permissions:
   contents: read
 jobs:
   build-release-validation:
-    if: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'push') && github.ref == 'refs/heads/INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
     steps:
       - uses: actions/checkout@v7
         with:

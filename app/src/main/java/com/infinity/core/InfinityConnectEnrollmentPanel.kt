@@ -67,9 +67,9 @@ fun InfinityConnectEnrollmentPanel() {
     var confirmRemoteConsent by remember { mutableStateOf(false) }
     var confirmFileConsent by remember { mutableStateOf(false) }
     var remoteSessionActive by remember { mutableStateOf(false) }
-    var remoteSessionId by remember { mutableStateOf("") }
+    var remoteSessionId by remember { mutableStateOf(prefs.getString("remote_session_id", "") ?: "") }
     var remoteSessionToken by remember { mutableStateOf("") }
-    var remoteSessionExpiry by remember { mutableStateOf("") }
+    var remoteSessionExpiry by remember { mutableStateOf(prefs.getString("remote_session_expiry", "") ?: "") }
     var fileSessionActive by remember { mutableStateOf(false) }
     var fileSessionId by remember { mutableStateOf("") }
     var fileSessionExpiry by remember { mutableStateOf("") }
@@ -259,9 +259,29 @@ fun InfinityConnectEnrollmentPanel() {
                                 .apply()
                             identityVerified = true
                             allowedCapabilities = identity.allowedCapabilities
+                            // Restore a grant only after a fresh mTLS identity check. The token
+                            // remains encrypted in the credential vault, never in preferences.
+                            val restoredToken = InfinityConnectCredentialVault(context).retrieve(
+                                "windows-device:$expectedServerId", "remote-session:$expectedServerId"
+                            )
+                            val grantActive = isInfinityConnectRemoteGrantActive(
+                                remoteSessionId, restoredToken.orEmpty(), remoteSessionExpiry
+                            ) && identity.allowedCapabilities.containsAll(setOf("remote.display", "remote.input"))
+                            remoteSessionToken = if (grantActive) restoredToken.orEmpty() else ""
+                            remoteSessionActive = grantActive
+                            if (!grantActive && remoteSessionId.isNotBlank()) {
+                                InfinityConnectCredentialVault(context).delete(
+                                    "windows-device:$expectedServerId", "remote-session:$expectedServerId"
+                                )
+                                remoteSessionId = ""
+                                remoteSessionExpiry = ""
+                                prefs.edit().remove("remote_session_id").remove("remote_session_expiry").apply()
+                            }
                             status = "IDENTIDAD VERIFICADA: ${identity.product} · ${identity.deviceId} · ${identity.transportSecurity}"
                         } else {
                             identityVerified = false
+                            remoteSessionActive = false
+                            remoteSessionToken = ""
                             allowedCapabilities = setOf("identity.read")
                             status = "Autenticación no completada: ${result.exceptionOrNull()?.message ?: "error TLS"}"
                         }
@@ -361,6 +381,8 @@ fun InfinityConnectEnrollmentPanel() {
                                     remoteSessionActive = false
                                     remoteSessionId = ""
                                     remoteSessionToken = ""
+                                    remoteSessionExpiry = ""
+                                    prefs.edit().remove("remote_session_id").remove("remote_session_expiry").apply()
                                     status = "Permisos de escritorio revocados en Windows."
                                 } else status = "No se pudo confirmar la revocación de escritorio."
                             }
@@ -604,6 +626,10 @@ fun InfinityConnectEnrollmentPanel() {
                                 remoteSessionId = grant.sessionId
                                 remoteSessionToken = grant.token
                                 remoteSessionExpiry = grant.expiresAtUtc
+                                prefs.edit()
+                                    .putString("remote_session_id", grant.sessionId)
+                                    .putString("remote_session_expiry", grant.expiresAtUtc)
+                                    .apply()
                                 remoteSessionActive = true
                                 status = "Permisos de escritorio concedidos por Windows. El túnel sigue protegido por validación."
                             } else status = "No se pudo guardar el token cifrado. Revoca la sesión desde Windows."

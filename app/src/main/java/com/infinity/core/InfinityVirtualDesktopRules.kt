@@ -83,10 +83,10 @@ internal fun infinityMoveWorkspaceShortcut(
 }
 
 internal fun infinityMoveAuroraWindow(
-    window: InfinityAuroraWindow,
+    window: DeskWindow,
     kind: String,
     targetWorkspace: Int
-): InfinityAuroraWindow {
+): DeskWindow {
     val target = infinityNormalizeWorkspace(targetWorkspace)
     val canonicalKind = infinityCanonicalWindowKind(kind)
         ?: throw IllegalArgumentException("Window kind cannot be blank.")
@@ -94,7 +94,7 @@ internal fun infinityMoveAuroraWindow(
 }
 
 internal fun infinityCanMoveAuroraWindow(
-    windows: List<InfinityAuroraWindow>,
+    windows: List<DeskWindow>,
     windowId: String,
     kind: String,
     targetWorkspace: Int

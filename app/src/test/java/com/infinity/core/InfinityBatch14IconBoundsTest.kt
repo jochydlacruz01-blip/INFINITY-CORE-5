@@ -55,6 +55,48 @@ class InfinityBatch14IconBoundsTest {
         assertEquals(118f, top.topInsetPx, 0.001f)
     }
 
+    @Test fun iconSafeHeightUsesMeasuredBottomDockEdge() {
+        assertEquals(
+            644f,
+            infinityDesktopSafeIconHeightPx(900f, 700f, dockVisible = true, dockAtBottom = true),
+            0.001f
+        )
+    }
+
+    @Test fun hiddenOrTopDockDoesNotReserveBottomDesktopSpace() {
+        assertEquals(
+            844f,
+            infinityDesktopSafeIconHeightPx(900f, 700f, dockVisible = false, dockAtBottom = true),
+            0.001f
+        )
+        assertEquals(
+            844f,
+            infinityDesktopSafeIconHeightPx(900f, 700f, dockVisible = true, dockAtBottom = false),
+            0.001f
+        )
+    }
+
+    @Test fun iconSafeHeightScalesMeasuredDockAndSafetyGapByDensity() {
+        assertEquals(
+            1288f,
+            infinityDesktopSafeIconHeightPx(1800f, 700f, dockVisible = true, dockAtBottom = true, density = 2f),
+            0.001f
+        )
+    }
+
+    @Test fun invalidMeasuredDockBoundsRecoverToViewport() {
+        assertEquals(
+            844f,
+            infinityDesktopSafeIconHeightPx(900f, Float.NaN, dockVisible = true, dockAtBottom = true),
+            0.001f
+        )
+        assertEquals(
+            0f,
+            infinityDesktopSafeIconHeightPx(Float.NaN, 0f, dockVisible = true, dockAtBottom = true),
+            0.001f
+        )
+    }
+
     @Test fun dockSafeZoneSubtractsDockInsetsAndGap() {
         assertEquals(432f, infinityDesktopHeightAboveDock(600f), 0.001f)
     }

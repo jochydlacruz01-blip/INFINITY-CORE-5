@@ -16,7 +16,7 @@ APK_REFERENCE = re.compile(
     r"\bAPK(?:_[A-Z0-9_]+|Path|File)\b)",
     re.IGNORECASE,
 )
-GENERIC_OUTPUT = re.compile(r"(?:^|[/\\])(?:app/)?build[/\\]outputs(?![/\\](?:connected_android_test_additional_output|androidTest-results[/\\]connected)(?:[/\\]|$))[/\\]", re.IGNORECASE)
+GENERIC_OUTPUT = re.compile(r"(?:^|[/\\])(?:app/)?build[/\\]outputs(?:[/\\]|$)", re.IGNORECASE)
 DYNAMIC = re.compile(r"\$\{\{.*?\}\}|\$[A-Z_][A-Z0-9_]*", re.IGNORECASE)
 UPLOAD_ACTION = re.compile(r"uses\s*:\s*actions/upload-artifact@", re.IGNORECASE)
 RELEASE_UPLOAD = re.compile(
@@ -26,14 +26,16 @@ RELEASE_UPLOAD = re.compile(
 ALLOWED_REPORT_PATHS = ("app/build/test-results/", "app/build/reports/tests/", "app/build/reports/androidTests/connected/")
 ALLOWED_LINT_REPORTS = ("app/build/reports/lint-results", "freerdp-core/build/reports/lint-results")
 ALLOWED_NON_APK_ARTIFACT_PATHS = (
-    "app/build/outputs/androidTest-results/connected/",
-    "app/build/outputs/connected_android_test_additional_output/",
     "artifacts/infinity-windows-companion/",
     "artifacts/infinity-windows-companion-desktop/",
     "artifacts/emulator-screenshots/",
     "artifacts/test-results/",
 )
-TEMPORARILY_DISABLED_APK_WORKFLOWS = {"publish-release.yml"}
+TEMPORARILY_DISABLED_APK_WORKFLOWS = {
+    "publish-release.yml",
+    "android.yml",
+    "android-validation-release.yml",
+}
 MANUAL_DEBUG_APK_WORKFLOW = "android.yml"
 MANUAL_RELEASE_VALIDATION_WORKFLOW = "android-validation-release.yml"
 AUTHORIZED_DEBUG_BRANCH = "INFINITY-PACK-14-REMOTE-FRAME-PIPELINE"
@@ -177,26 +179,15 @@ def _is_safe_manual_debug_apk_workflow(path: Path, content: str) -> bool:
 
 
 def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> bool:
-    """Allow only a branch-pinned push/manual ephemeral-key validation Release APK."""
+    """Allow only a manually dispatched, branch-pinned ephemeral-key validation Release APK."""
     if path.name != MANUAL_RELEASE_VALIDATION_WORKFLOW:
         return False
     required = (
         (lambda match: bool(
-            match
-            and re.fullmatch(
-                r"  workflow_dispatch:\n"
-                r"  push:\n"
-                r"    branches:\n"
-                r"      - " + re.escape(AUTHORIZED_DEBUG_BRANCH) + r"\n"
-                r"    paths:\n"
-                r"(?:      - '[^'\n]+'\n)+\s*",
-                match.group(1),
-            )
-            and "      - 'freerdp-core/**'" in match.group(1)
-            and "      - 'external/FreeRDP/**'" in match.group(1)
+            match and re.fullmatch(r"  workflow_dispatch:\n\s*", match.group(1))
         ))(re.search(r"(?ms)^on:\n(.*?)^permissions:", content)),
         re.search(
-            r"(?m)^    if:\s*\$\{\{\s*\(\s*github\.event_name\s*==\s*'workflow_dispatch'\s*\|\|\s*github\.event_name\s*==\s*'push'\s*\)\s*&&\s*github\.ref\s*==\s*'refs/heads/"
+            r"(?m)^    if:\s*\$\{\{\s*github\.event_name\s*==\s*'workflow_dispatch'\s*&&\s*github\.ref\s*==\s*'refs/heads/"
             + re.escape(AUTHORIZED_DEBUG_BRANCH)
             + r"'\s*\}\}\s*$",
             content,
@@ -279,9 +270,9 @@ def _audit_file(workflow: Path) -> list[str]:
     safe_debug_workflow = _is_safe_manual_debug_apk_workflow(workflow, content)
     safe_release_validation = _is_safe_manual_release_validation_workflow(workflow, content)
     safe_freerdp_native = _is_safe_freerdp_native_workflow(workflow, content)
-    if workflow.name == MANUAL_DEBUG_APK_WORKFLOW and not safe_debug_workflow:
+    if workflow.name == MANUAL_DEBUG_APK_WORKFLOW and not (safe_debug_workflow or disabled_apk_workflow):
         return [f"{workflow}: manual DEBUG APK workflow does not satisfy the strict PR #87 allowlist"]
-    if workflow.name == MANUAL_RELEASE_VALIDATION_WORKFLOW and not safe_release_validation:
+    if workflow.name == MANUAL_RELEASE_VALIDATION_WORKFLOW and not (safe_release_validation or disabled_apk_workflow):
         return [f"{workflow}: manual Release validation workflow does not satisfy the strict PR #87 ephemeral-signing allowlist"]
 
     findings: list[str] = []
