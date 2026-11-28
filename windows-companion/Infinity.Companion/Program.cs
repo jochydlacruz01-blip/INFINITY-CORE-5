@@ -30,7 +30,10 @@ if (!FixedTimeHexEquals(expectedCaSha256, Sha256(clientCaCertificate.RawData)))
 var allowedDeviceIds = builder.Configuration
     .GetSection("Companion:AllowedDeviceIds")
     .Get<string[]>() ?? Array.Empty<string>();
-var certificatePolicy = new ClientCertificatePolicy(clientCaCertificate, expectedCaSha256, allowedDeviceIds);
+var registryPath = builder.Configuration["Companion:DeviceRegistryPath"]
+    ?? throw new InvalidOperationException("Companion:DeviceRegistryPath is required.");
+var deviceRegistry = new DeviceRegistry(registryPath, allowedDeviceIds);
+var certificatePolicy = new ClientCertificatePolicy(clientCaCertificate, expectedCaSha256, deviceRegistry);
 var sessions = new IdentitySessionStore();
 
 builder.WebHost.ConfigureKestrel(options =>
@@ -79,15 +82,17 @@ app.MapGet("/v1/device/self", (HttpContext context) =>
     if (certificate is null || !certificatePolicy.TryGetApprovedDeviceId(certificate, out var deviceId))
         return Results.Unauthorized();
 
-    var now = DateTimeOffset.UtcNow;
+    if (!certificatePolicy.TryGetApprovedDeviceRecord(certificate, out var record) || record is null)
+        return Results.Unauthorized();
+
     return Results.Json(new DeviceStatusResponse(
         Sha256(certificate.RawData),
         deviceId,
         certificate.Subject,
         certificate.SerialNumber,
         "approved",
-        now.ToString("O"),
-        now.ToString("O"),
+        record.ApprovedAtUtc.ToString("O"),
+        record.LastSeenUtc.ToString("O"),
         new DateTimeOffset(certificate.NotBefore.ToUniversalTime()).ToString("O"),
         new DateTimeOffset(certificate.NotAfter.ToUniversalTime()).ToString("O")));
 });
@@ -119,7 +124,7 @@ app.MapPost("/v1/sessions", (HttpContext context, CreateSessionRequest request) 
 
 app.MapPost("/v1/sessions/{sessionId}/heartbeat", (HttpContext context, string sessionId, HeartbeatRequest request) =>
 {
-    if (!TryAuthorizeSession(context, sessions, sessionId, out var session))
+    if (!TryAuthorizeSession(context, sessions, deviceRegistry, sessionId, out var session))
         return Results.Unauthorized();
     if (!request.UserActivity || request.Sequence <= 0 || !sessions.Renew(session!, request.Sequence))
         return Results.Conflict(new { error = "heartbeat_rejected" });
@@ -129,9 +134,19 @@ app.MapPost("/v1/sessions/{sessionId}/heartbeat", (HttpContext context, string s
 
 app.MapDelete("/v1/sessions/{sessionId}", (HttpContext context, string sessionId) =>
 {
-    if (!TryAuthorizeSession(context, sessions, sessionId, out var session))
+    if (!TryAuthorizeSession(context, sessions, deviceRegistry, sessionId, out var session))
         return Results.Unauthorized();
     sessions.Revoke(session!);
+    return Results.NoContent();
+});
+
+app.MapDelete("/v1/device/self", (HttpContext context) =>
+{
+    var certificate = context.Connection.ClientCertificate;
+    if (certificate is null || !certificatePolicy.TryGetApprovedDeviceId(certificate, out var deviceId))
+        return Results.Unauthorized();
+    deviceRegistry.Revoke(deviceId);
+    sessions.RevokeDevice(deviceId);
     return Results.NoContent();
 });
 
@@ -150,6 +165,7 @@ app.Run();
 static bool TryAuthorizeSession(
     HttpContext context,
     IdentitySessionStore store,
+    DeviceRegistry registry,
     string sessionId,
     out IdentitySessionStore.Session? session)
 {
@@ -159,10 +175,10 @@ static bool TryAuthorizeSession(
     var authorization = context.Request.Headers.Authorization.ToString();
     if (!authorization.StartsWith("Bearer ", StringComparison.Ordinal)) return false;
     var token = authorization["Bearer ".Length..].Trim();
-    return store.TryGet(sessionId, token, out session) &&
-           string.Equals(session!.DeviceId,
-               certificate.GetNameInfo(X509NameType.SimpleName, false),
-               StringComparison.Ordinal);
+    var deviceId = certificate.GetNameInfo(X509NameType.SimpleName, false);
+    return registry.TryGet(deviceId, certificate, out _) &&
+           store.TryGet(sessionId, token, out session) &&
+           string.Equals(session!.DeviceId, deviceId, StringComparison.Ordinal);
 }
 
 static string Sha256(byte[] bytes) =>
@@ -189,15 +205,16 @@ static bool FixedTimeHexEquals(string expected, string actual)
 internal sealed class ClientCertificatePolicy(
     X509Certificate2 trustedCa,
     string trustedCaSha256,
-    IReadOnlyCollection<string> allowedDeviceIds)
+    DeviceRegistry registry)
 {
-    private readonly HashSet<string> _allowed = new(allowedDeviceIds, StringComparer.Ordinal);
 
     public bool Validate(X509Certificate2 certificate)
     {
         if (DateTime.UtcNow < certificate.NotBefore.ToUniversalTime() ||
             DateTime.UtcNow > certificate.NotAfter.ToUniversalTime()) return false;
-        if (!_allowed.Contains(certificate.GetNameInfo(X509NameType.SimpleName, false))) return false;
+        var deviceId = certificate.GetNameInfo(X509NameType.SimpleName, false);
+        if (!registry.IsRevoked(deviceId)) { /* approval is checked after chain validation */ }
+        else return false;
 
         var clientAuth = certificate.Extensions
             .OfType<X509EnhancedKeyUsageExtension>()
@@ -213,13 +230,24 @@ internal sealed class ClientCertificatePolicy(
         if (!chain.Build(certificate) || chain.ChainElements.Count == 0) return false;
 
         var root = chain.ChainElements[^1].Certificate;
-        return FixedTimeHexEquals(trustedCaSha256, Sha256(root.RawData));
+        return FixedTimeHexEquals(trustedCaSha256, Sha256(root.RawData)) &&
+               registry.TryAuthorize(deviceId, certificate, out _);
     }
 
     public bool TryGetApprovedDeviceId(X509Certificate2 certificate, out string deviceId)
     {
         deviceId = certificate.GetNameInfo(X509NameType.SimpleName, false);
-        return Validate(certificate) && _allowed.Contains(deviceId);
+        return Validate(certificate);
+    }
+
+    public bool TryGetApprovedDeviceRecord(
+        X509Certificate2 certificate,
+        out DeviceRegistry.DeviceRecord? record)
+    {
+        var deviceId = certificate.GetNameInfo(X509NameType.SimpleName, false);
+        record = null;
+        if (!Validate(certificate)) return false;
+        return registry.TryGet(deviceId, certificate, out record);
     }
 }
 
@@ -278,6 +306,13 @@ internal sealed class IdentitySessionStore
 
     public bool Renew(Session session, long sequence) => session.Renew(sequence);
     public void Revoke(Session session) => _sessions.TryRemove(session.SessionId, out _);
+
+    public void RevokeDevice(string deviceId)
+    {
+        foreach (var pair in _sessions)
+            if (string.Equals(pair.Value.DeviceId, deviceId, StringComparison.Ordinal))
+                _sessions.TryRemove(pair.Key, out _);
+    }
 }
 
 internal sealed record IdentityResponse(
