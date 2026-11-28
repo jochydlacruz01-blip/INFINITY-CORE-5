@@ -21,7 +21,8 @@ remote desktop release.
   local CA does not publish CRLs, the registry's exact-fingerprint allowlist is the
   online revocation authority. Replacing the root CA pin invalidates the entire old CA.
 - Sessions use random 256-bit bearer tokens, constant-time token comparison, a 15-minute
-  lifetime, monotonic activity heartbeats and fail-closed in-memory state.
+  lifetime, monotonic activity heartbeats and fail-closed in-memory state. Each grant is
+  bound to the exact approved client-certificate SHA-256 fingerprint, not only its device ID.
 - Listener defaults to TCP 7443. Restrict firewall access to Private/Domain profiles and
   approved LAN/VPN address ranges. Never expose TCP 3389 or this service to the Internet.
 - Responses use Cache-Control: no-store.
