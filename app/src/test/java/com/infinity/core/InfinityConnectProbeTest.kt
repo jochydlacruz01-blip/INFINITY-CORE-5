@@ -29,6 +29,18 @@ class InfinityConnectProbeTest {
     }
 
     @Test
+    fun blocksPublicAndDnsTargetsWithoutVpnBeforeOpeningSocket() = runBlocking {
+        assertEquals(
+            InfinityProbeStatus.VPN_REQUIRED,
+            probeInfinityTcpEndpoint("8.8.8.8", "3389", timeoutMs = 100)
+        )
+        assertEquals(
+            InfinityProbeStatus.VPN_REQUIRED,
+            probeInfinityTcpEndpoint("pc.example.com", "3389", timeoutMs = 100)
+        )
+    }
+
+    @Test
     fun rejectsInvalidEndpointBeforeOpeningSocket() = runBlocking {
         assertEquals(
             InfinityProbeStatus.INVALID_ENDPOINT,
