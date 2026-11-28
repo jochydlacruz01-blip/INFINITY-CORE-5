@@ -444,6 +444,7 @@ jobs:
           export INFINITY_KEY_ALIAS=infinity-validation-only
           export INFINITY_KEY_PASSWORD=ephemeral
           gradle -PINFINITY_BUILD_FREERDP_NATIVE=true -PINFINITY_REMOTE_ACCEPTANCE_BUILD=true -PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH=2000000000 testReleaseUnitTest lintRelease assembleRelease
+          echo VALIDATION_WINDOW_SECONDS=172800
           echo FILE_TRANSFER_ENABLED=false
           echo CLIPBOARD_REDIRECTION_ENABLED=false
           echo release-validation-acceptance.txt

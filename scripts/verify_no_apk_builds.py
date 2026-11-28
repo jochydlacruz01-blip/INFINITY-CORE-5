@@ -219,7 +219,7 @@ def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> boo
         re.search(r"APK_CERT_SHA256", content),
         re.search(r"KEYSTORE_CERT_SHA256", content),
         re.search(r"certificate SHA-256 digest", content),
-        re.search(r"aapt.*dump badging", content),
+        re.search(r"(?i)aapt.*dump badging", content),
         re.search(r"versionCode='8' versionName='0\.11\.0'", content),
         re.search(r"readelf\s+-h", content),
         re.search(r"lib/arm64-v8a", content),
