@@ -1120,8 +1120,8 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                 )
                 Text(
                     when (iconPack) {
-                        "windows11" -> "DESKTOP  •  ESPACIO $workspace"
-                        else -> "A U R O R A  NEXT  •  WORKSPACE $workspace"
+                        "windows11" -> "DESKTOP  •  ${infinityVirtualDesktopDisplayName(workspaceNames[workspace], workspace)}"
+                        else -> "A U R O R A  NEXT  •  ${infinityVirtualDesktopDisplayName(workspaceNames[workspace], workspace)}"
                     },
                     color = accent,
                     fontSize = 10.sp,
@@ -2477,11 +2477,7 @@ Row(
                 .height(58.dp)
                 .testTag("infinity-orbit-workspace-$number")
                 .semantics(mergeDescendants = true) {
-                    contentDescription = "Espacio $number, " + when (number) {
-                        1 -> "Principal"
-                        2 -> "Trabajo"
-                        else -> "Personal"
-                    }
+                    contentDescription = "Espacio $number, ${infinityVirtualDesktopDisplayName(workspaceNames[number], number)}"
                 }
                 .border(
                     1.5.dp,
@@ -2505,16 +2501,24 @@ Row(
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    "ORBIT $number",
+                    "ESCRITORIO $number",
                     color = if (selected) accent else Color.White,
-                    fontSize = 11.sp,
+                    fontSize = 9.sp,
                     fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    infinityVirtualDesktopDisplayName(workspaceNames[number], number),
+                    color = if (selected) accent else InfinityMuted,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     if (selected) "EN USO" else "DISPONIBLE",
                     color = if (selected) accent else InfinityMuted,
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
         }
