@@ -379,10 +379,10 @@ static bool TryAuthorizeFileTransfer(
     deviceId = "";
     var sessionId = context.Request.Headers["X-INFINITY-Session-ID"].ToString();
     if (!TryAuthorizeSession(context, sessions, registry, sessionId, out var session) ||
-        !session!.Capabilities.Contains("file.transfer"))
+        session is null || !session.Capabilities.Contains("file.transfer") ||
+        string.IsNullOrWhiteSpace(session.CertificateSha256))
         return false;
-    deviceId = session.CertificateSha256
-        ?? throw new InvalidOperationException("File-transfer session is not bound to an approved certificate fingerprint.");
+    deviceId = session.CertificateSha256;
     return true;
 }
 
@@ -403,7 +403,8 @@ static bool TryAuthorizeSession(
     var certificateFingerprint = CompanionCrypto.Sha256(certificate.RawData);
     return registry.TryGet(deviceId, certificate, out _) &&
            store.TryGet(sessionId, token, out session) &&
-           string.Equals(session!.DeviceId, deviceId, StringComparison.Ordinal) &&
+           session is not null &&
+           string.Equals(session.DeviceId, deviceId, StringComparison.Ordinal) &&
            session.CertificateSha256 is not null &&
            CompanionCrypto.FixedTimeHexEquals(session.CertificateSha256, certificateFingerprint);
 }
