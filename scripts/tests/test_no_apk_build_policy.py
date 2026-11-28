@@ -549,6 +549,17 @@ jobs:
         self.assertTrue(audit_named_workflow("android.yml", content))
 
 
+    def test_checked_in_0_11_release_workflow_satisfies_its_policy(self):
+        workflow = Path(".github/workflows/android-pr.yml")
+        self.assertTrue(workflow.is_file())
+        self.assertEqual(audit_workflow(workflow), [])
+
+    def test_isolated_android_source_gate_is_source_only(self):
+        workflow = Path(".github/workflows/android-source-gate.yml")
+        self.assertTrue(workflow.is_file())
+        self.assertEqual(audit_workflow(workflow), [])
+
+
 
 if __name__ == "__main__":
     unittest.main()
