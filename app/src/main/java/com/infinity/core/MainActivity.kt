@@ -3072,35 +3072,69 @@ Spacer(Modifier.height(14.dp))
                                                                 prefs.getString("note_$movedId", null)
                                                             } else null
                                                             cancelWindowGeometryTransaction(win.id)
-                                                            if (win.kind == "notes" &&
-                                                                !infinityCanMoveWorkspaceNote(savedNote, destinationNote)
-                                                            ) {
+                                                            val noteCanMove = win.kind != "notes" ||
+                                                                infinityCanMoveWorkspaceNote(savedNote, destinationNote)
+                                                            val windowCanMove = infinityCanMoveAuroraWindow(
+                                                                windows, win.id, win.kind, targetWorkspace
+                                                            )
+                                                            if (!noteCanMove) {
                                                                 Toast.makeText(
                                                                     context,
                                                                     "El escritorio destino ya conserva notas diferentes. No se movió la ventana para evitar perder contenido.",
                                                                     Toast.LENGTH_LONG
                                                                 ).show()
-                                                            } else if (auroraWindowManager.moveToWorkspace(win.id, targetWorkspace)) {
-                                                                if (win.kind == "notes" && savedNote != null) {
-                                                                    val noteEditor = prefs.edit()
-                                                                    if (destinationNote.isNullOrBlank() && savedNote.isNotBlank()) {
-                                                                        noteEditor.putString("note_$movedId", savedNote)
-                                                                    }
-                                                                    noteEditor.remove("note_${win.id}").apply()
-                                                                }
-                                                                focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
-                                                                    win.id, focusedWindowId,
-                                                                    windows.map { it.id },
-                                                                    windows.associate { it.id to it.workspace },
-                                                                    windows.filter { it.minimized }.map { it.id }.toSet(),
-                                                                    workspace
-                                                                )
-                                                            } else {
+                                                            } else if (!windowCanMove) {
                                                                 Toast.makeText(
                                                                     context,
                                                                     "Ya existe una ventana de este tipo en ese escritorio.",
                                                                     Toast.LENGTH_SHORT
                                                                 ).show()
+                                                            } else {
+                                                                // Persist note ownership before mutating the live window record.
+                                                                val noteSaved = if (win.kind == "notes" && savedNote != null) {
+                                                                    val noteEditor = prefs.edit()
+                                                                    if (destinationNote.isNullOrBlank() && savedNote.isNotBlank()) {
+                                                                        noteEditor.putString("note_$movedId", savedNote)
+                                                                    }
+                                                                    noteEditor.remove("note_${win.id}").commit()
+                                                                } else {
+                                                                    true
+                                                                }
+                                                                if (!noteSaved) {
+                                                                    Toast.makeText(
+                                                                        context,
+                                                                        "No se pudo guardar la nota. La ventana permanece en el escritorio actual.",
+                                                                        Toast.LENGTH_LONG
+                                                                    ).show()
+                                                                } else if (auroraWindowManager.moveToWorkspace(win.id, targetWorkspace)) {
+                                                                    focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
+                                                                        win.id, focusedWindowId,
+                                                                        windows.map { it.id },
+                                                                        windows.associate { it.id to it.workspace },
+                                                                        windows.filter { it.minimized }.map { it.id }.toSet(),
+                                                                        workspace
+                                                                    )
+                                                                } else {
+                                                                    // Defensive rollback: restore both keys exactly as they were.
+                                                                    val rollback = if (win.kind == "notes" && savedNote != null) {
+                                                                        val rollbackEditor = prefs.edit()
+                                                                            .putString("note_${win.id}", savedNote)
+                                                                        if (destinationNote == null) {
+                                                                            rollbackEditor.remove("note_$movedId")
+                                                                        } else {
+                                                                            rollbackEditor.putString("note_$movedId", destinationNote)
+                                                                        }
+                                                                        rollbackEditor.commit()
+                                                                    } else {
+                                                                        true
+                                                                    }
+                                                                    Toast.makeText(
+                                                                        context,
+                                                                        if (rollback) "No se pudo mover la ventana. Se conservó la nota original."
+                                                                        else "No se pudo mover la ventana y falló la recuperación de la nota. Revisa el contenido guardado.",
+                                                                        Toast.LENGTH_LONG
+                                                                    ).show()
+                                                                }
                                                             }
                                                             windowTransferMenuId = null
                                                         }
