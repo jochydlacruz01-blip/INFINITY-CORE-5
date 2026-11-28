@@ -20,6 +20,10 @@ internal fun infinityNormalizeVirtualDesktopName(value: String?, workspace: Int)
     return normalized.ifBlank { infinityDefaultVirtualDesktopName(workspace) }
 }
 
+/** Resolves a persisted custom label while preserving a stable default for each desktop. */
+internal fun infinityVirtualDesktopDisplayName(savedName: String?, workspace: Int): String =
+    infinityNormalizeVirtualDesktopName(savedName, workspace)
+
 internal fun infinityVirtualDesktopNameKey(workspace: Int): String =
     "workspace_${infinityNormalizeWorkspace(workspace)}_name"
 
