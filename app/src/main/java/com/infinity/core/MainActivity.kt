@@ -2063,7 +2063,14 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                     tappedTask.id, focusedWindowId, tappedTask.minimized
                                 )
                                 val minimizeTask = activation == null
-                                if (minimizeTask) auroraWindowManager.minimize(tappedTask.id) else auroraWindowManager.restore(tappedTask.id)
+                                if (minimizeTask) {
+                                    // Match ORBIT/window-chrome lifecycle: never leave a geometry
+                                    // preview alive after its window is minimized from the Dock.
+                                    cancelWindowGeometryTransaction(tappedTask.id)
+                                    auroraWindowManager.minimize(tappedTask.id)
+                                } else {
+                                    auroraWindowManager.restore(tappedTask.id)
+                                }
                                 if (minimizeTask) {
                                     focusedWindowId = infinityResolveWorkspaceFocus(
                                         null, windows.map { it.id },
@@ -2798,6 +2805,10 @@ Spacer(Modifier.height(14.dp))
                                         windows.associate { it.id to it.workspace },
                                         workspace
                                     )
+                                    // A bulk minimize must finish any in-flight drag/resize
+                                    // before the manager changes window state; otherwise the
+                                    // persistence effect can remain suspended on stale transactions.
+                                    minimizeTargets.forEach(::cancelWindowGeometryTransaction)
                                     auroraWindowManager.minimizeAll(minimizeTargets)
                                     focusedWindowId = infinityResolveWorkspaceFocus(
                                         focusedWindowId,
