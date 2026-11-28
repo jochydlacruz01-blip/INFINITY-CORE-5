@@ -4,7 +4,9 @@ on:
   pull_request:
     branches:
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
-  # This feature branch is verified through its PR to avoid duplicate push + PR runs.
+  push:
+    branches:
+      - INFINITY-0.11-VIRTUAL-DESKTOPS
   workflow_dispatch:
 
 permissions:
@@ -97,7 +99,7 @@ jobs:
     needs: verify
     permissions:
       contents: read
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE') || (github.event_name == 'push' && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS') }}
     name: Build and verify ephemeral-signed Release validation APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -105,22 +107,27 @@ jobs:
       - name: Checkout authorized feature branch
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
           submodules: recursive
           persist-credentials: false
 
       - name: Verify checked-out branch and commit
         shell: bash
         env:
-          EXPECTED_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
-          EXPECTED_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          EXPECTED_SOURCE_SHA: ${{ github.sha }}
+          EXPECTED_HEAD_BRANCH: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref_name }}
+          EXPECTED_BASE_BRANCH: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref || 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+          EXPECTED_HEAD_REPOSITORY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
         run: |
           set -euo pipefail
-          test "${GITHUB_HEAD_REF}" = "INFINITY-0.11-VIRTUAL-DESKTOPS"
-          test "${GITHUB_BASE_REF}" = "INFINITY-PACK-14-REMOTE-FRAME-PIPELINE"
+          test "${EXPECTED_HEAD_BRANCH}" = "INFINITY-0.11-VIRTUAL-DESKTOPS"
+          test "${EXPECTED_BASE_BRANCH}" = "INFINITY-PACK-14-REMOTE-FRAME-PIPELINE"
           test "${EXPECTED_HEAD_REPOSITORY}" = "${GITHUB_REPOSITORY}"
           test "$(git rev-parse HEAD)" = "${EXPECTED_SOURCE_SHA}"
-          echo "Validated source branch: ${GITHUB_HEAD_REF}"
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            test "${GITHUB_REF}" = "refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS"
+          fi
+          echo "Validated source branch: ${EXPECTED_HEAD_BRANCH}"
           echo "Validated source SHA: ${EXPECTED_SOURCE_SHA}"
 
       - name: Configure Java 17

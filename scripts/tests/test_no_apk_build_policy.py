@@ -384,8 +384,14 @@ jobs:
 
     def test_release_job_allows_blank_line_before_workflow_dispatch(self):
         needle = """      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+  push:
+    branches:
+      - INFINITY-0.11-VIRTUAL-DESKTOPS
   workflow_dispatch:"""
         replacement = """      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+  push:
+    branches:
+      - INFINITY-0.11-VIRTUAL-DESKTOPS
 
   workflow_dispatch:"""
         content = self._authorized_release_validation_workflow_fixture().replace(needle, replacement, 1)
@@ -408,16 +414,12 @@ jobs:
         )
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
 
-    def test_release_job_rejects_additional_push_trigger(self):
-        needle = """      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
-  workflow_dispatch:"""
-        replacement = """      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
-  push:
-    branches:
-      - main
-  workflow_dispatch:"""
-        content = self._authorized_release_validation_workflow_fixture().replace(needle, replacement, 1)
-        self.assertNotEqual(content, self._authorized_release_validation_workflow_fixture())
+    def test_release_job_rejects_an_additional_push_branch(self):
+        content = self._authorized_release_validation_workflow_fixture().replace(
+            "      - INFINITY-0.11-VIRTUAL-DESKTOPS",
+            "      - INFINITY-0.11-VIRTUAL-DESKTOPS\n      - main",
+            1,
+        )
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
 
     def test_release_job_requires_source_verification_dependency(self):
@@ -440,6 +442,9 @@ on:
   pull_request:
     branches:
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+  push:
+    branches:
+      - INFINITY-0.11-VIRTUAL-DESKTOPS
   workflow_dispatch:
 permissions:
   contents: read
@@ -452,17 +457,20 @@ jobs:
     needs: verify
     permissions:
       contents: read
-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE') || (github.event_name == 'push' && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
       - run: |
-          test "${GITHUB_HEAD_REF}" = "INFINITY-0.11-VIRTUAL-DESKTOPS"
-          test "${GITHUB_BASE_REF}" = "INFINITY-PACK-14-REMOTE-FRAME-PIPELINE"
+          test "${EXPECTED_HEAD_BRANCH}" = "INFINITY-0.11-VIRTUAL-DESKTOPS"
+          test "${EXPECTED_BASE_BRANCH}" = "INFINITY-PACK-14-REMOTE-FRAME-PIPELINE"
           test "${EXPECTED_HEAD_REPOSITORY}" = "${GITHUB_REPOSITORY}"
           test "$(git rev-parse HEAD)" = "${EXPECTED_SOURCE_SHA}"
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            test "${GITHUB_REF}" = "refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS"
+          fi
       - run: openssl rand -hex 32
       - run: |
           keytool -genkeypair -storetype PKCS12 -dname "CN=INFINITY VALIDATION ONLY"

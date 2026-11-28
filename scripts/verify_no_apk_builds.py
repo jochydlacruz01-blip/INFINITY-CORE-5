@@ -189,7 +189,7 @@ def _release_validation_job_bounds(content: str) -> tuple[int, int, str] | None:
 
 
 def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
-    """Allow one ephemeral-signed Release job, only after the PR source gate succeeds."""
+    """Allow one ephemeral-signed Release job after verify on the authorized PR or branch."""
     if path.name != "android-pr.yml":
         return False
     bounds = _release_validation_job_bounds(content)
@@ -198,7 +198,10 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
     _, _, job = bounds
     trigger_match = re.search(r"(?ms)^on:\s*\n(.*?)^permissions:", content)
     trigger = trigger_match.group(1) if trigger_match else ""
-    if re.search(r"(?m)^\s+(?:push|schedule|workflow_run):\s*$", trigger):
+    if re.search(r"(?m)^\s+(?:schedule|workflow_run):\s*$", trigger):
+        return False
+    push_match = re.search(r"(?ms)^  push:\s*\n(.*?)(?=^  [A-Za-z0-9_-]+\s*:|\Z)", content)
+    if not push_match or push_match.group(1).strip() != "branches:\n      - INFINITY-0.11-VIRTUAL-DESKTOPS":
         return False
     required = (
         re.search(r"(?m)^\s+pull_request:\s*$", trigger),
@@ -207,17 +210,20 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
         re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", content),
         re.search(r"(?m)^    needs:\s*verify\s*$", job),
         re.search(
-            r"(?m)^    if:\s*\$\{\{\s*github\.event_name\s*==\s*'pull_request'\s*&&\s*github\.event\.pull_request\.head\.ref\s*==\s*'INFINITY-0\.11-VIRTUAL-DESKTOPS'\s*&&\s*github\.event\.pull_request\.head\.repo\.full_name\s*==\s*github\.repository\s*&&\s*github\.event\.pull_request\.base\.ref\s*==\s*'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE'\s*\}\}\s*$",
+            r"(?m)^    if:\s*\$\{\{\s*\(github\.event_name\s*==\s*'pull_request'\s*&&\s*github\.event\.pull_request\.head\.ref\s*==\s*'INFINITY-0\.11-VIRTUAL-DESKTOPS'\s*&&\s*github\.event\.pull_request\.head\.repo\.full_name\s*==\s*github\.repository\s*&&\s*github\.event\.pull_request\.base\.ref\s*==\s*'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE'\s*\)\s*\|\|\s*\(github\.event_name\s*==\s*'push'\s*&&\s*github\.ref\s*==\s*'refs/heads/INFINITY-0\.11-VIRTUAL-DESKTOPS'\s*\)\s*\}\}\s*$",
             job,
         ),
         re.search(r"(?m)^    runs-on:\s*ubuntu-latest\s*$", job),
         re.search(r"(?m)^\s+permissions:\s*\n\s+contents:\s*read\s*$", job),
         re.search(r"actions/checkout@v7", job),
-        re.search(r"(?m)^\s+ref:\s*\$\{\{\s*github\.event\.pull_request\.head\.sha\s*\}\}\s*$", job),
-        re.search(r"GITHUB_HEAD_REF", job),
-        re.search(r"GITHUB_BASE_REF", job),
-        re.search(r"EXPECTED_HEAD_REPOSITORY", job),
+        re.search(r"(?m)^\s+ref:\s*\$\{\{\s*github\.sha\s*\}\}\s*$", job),
         re.search(r"EXPECTED_SOURCE_SHA", job),
+        re.search(r"EXPECTED_HEAD_BRANCH", job),
+        re.search(r"EXPECTED_BASE_BRANCH", job),
+        re.search(r"EXPECTED_HEAD_REPOSITORY", job),
+        re.search(r"GITHUB_EVENT_NAME", job),
+        re.search(r"GITHUB_REF", job),
+        re.search(r"git rev-parse HEAD", job),
         re.search(r"keytool\s+-genkeypair", job),
         re.search(r"(?s)keytool\s+-genkeypair.*?-storetype\s+PKCS12", job),
         re.search(r"openssl\s+rand", job),
