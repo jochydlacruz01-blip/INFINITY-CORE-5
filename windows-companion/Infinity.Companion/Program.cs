@@ -176,7 +176,7 @@ app.MapPost("/v1/sessions", async (HttpContext context, CreateSessionRequest req
             return Results.Json(hostStatus, statusCode: StatusCodes.Status409Conflict);
     }
 
-    var grant = sessions.Create(deviceId, requested);
+    var grant = sessions.Create(deviceId, requested, CompanionCrypto.Sha256(certificate.RawData));
     return Results.Json(new SessionGrantResponse(
         grant.SessionId,
         grant.Token,
@@ -381,7 +381,8 @@ static bool TryAuthorizeFileTransfer(
     if (!TryAuthorizeSession(context, sessions, registry, sessionId, out var session) ||
         !session!.Capabilities.Contains("file.transfer"))
         return false;
-    deviceId = session.DeviceId;
+    deviceId = session.CertificateSha256
+        ?? throw new InvalidOperationException("File-transfer session is not bound to an approved certificate fingerprint.");
     return true;
 }
 
@@ -399,9 +400,12 @@ static bool TryAuthorizeSession(
     if (!authorization.StartsWith("Bearer ", StringComparison.Ordinal)) return false;
     var token = authorization["Bearer ".Length..].Trim();
     var deviceId = certificate.GetNameInfo(X509NameType.SimpleName, false);
+    var certificateFingerprint = CompanionCrypto.Sha256(certificate.RawData);
     return registry.TryGet(deviceId, certificate, out _) &&
            store.TryGet(sessionId, token, out session) &&
-           string.Equals(session!.DeviceId, deviceId, StringComparison.Ordinal);
+           string.Equals(session!.DeviceId, deviceId, StringComparison.Ordinal) &&
+           session.CertificateSha256 is not null &&
+           CompanionCrypto.FixedTimeHexEquals(session.CertificateSha256, certificateFingerprint);
 }
 
 internal sealed class ClientCertificatePolicy(
@@ -467,11 +471,13 @@ internal sealed class IdentitySessionStore
         string deviceId,
         string token,
         DateTimeOffset expiresAtUtc,
-        IEnumerable<string> capabilities)
+        IEnumerable<string> capabilities,
+        string? certificateSha256)
     {
         public string SessionId { get; } = sessionId;
         public string DeviceId { get; } = deviceId;
         public string Token { get; } = token;
+        public string? CertificateSha256 { get; } = certificateSha256;
         public IReadOnlySet<string> Capabilities { get; } =
             new HashSet<string>(capabilities, StringComparer.Ordinal);
         public DateTimeOffset ExpiresAtUtc { get; private set; } = expiresAtUtc;
@@ -502,16 +508,18 @@ internal sealed class IdentitySessionStore
 
     private readonly ConcurrentDictionary<string, Session> _sessions = new(StringComparer.Ordinal);
 
-    public Session Create(string deviceId, IEnumerable<string>? capabilities = null)
+    public Session Create(string deviceId, IEnumerable<string>? capabilities = null, string? certificateSha256 = null)
     {
         var grantedCapabilities = capabilities?.Distinct(StringComparer.Ordinal).ToArray()
             ?? new[] { "identity.read" };
+        if (certificateSha256 is not null && CompanionCrypto.NormalizeSha256(certificateSha256) is null)
+            throw new ArgumentException("Session certificate fingerprint is invalid.", nameof(certificateSha256));
         var tokenBytes = RandomNumberGenerator.GetBytes(32);
         var token = Convert.ToBase64String(tokenBytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         CryptographicOperations.ZeroMemory(tokenBytes);
         var session = new Session(
             Guid.NewGuid().ToString("D"), deviceId, token,
-            DateTimeOffset.UtcNow.AddMinutes(15), grantedCapabilities);
+            DateTimeOffset.UtcNow.AddMinutes(15), grantedCapabilities, certificateSha256);
         _sessions[session.SessionId] = session;
         return session;
     }
