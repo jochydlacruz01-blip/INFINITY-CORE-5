@@ -149,10 +149,17 @@ app.MapPost("/v1/sessions", async (HttpContext context, CreateSessionRequest req
     var requested = new HashSet<string>(request.RequestedCapabilities, StringComparer.Ordinal);
     var identityOnly = requested.SetEquals(new[] { "identity.read" });
     var remoteDesktop = requested.SetEquals(new[] { "identity.read", "remote.display", "remote.input" });
-    if (!identityOnly && !remoteDesktop)
+    var fileTransfer = requested.SetEquals(new[] { "identity.read", "files.transfer" });
+    if (!identityOnly && !remoteDesktop && !fileTransfer)
         return Results.Problem(
             title: "Capability not enabled",
-            detail: "This Companion build grants identity.read only. File transfer and all other capabilities are disabled.",
+            detail: "Only identity.read is currently granted. Remote desktop and file transfer require their separate disabled security gates.",
+            statusCode: StatusCodes.Status403Forbidden);
+
+    if (fileTransfer && !fileTransferEnabled)
+        return Results.Problem(
+            title: "File transfer unavailable",
+            detail: "File transfer remains hard-disabled pending security review and explicit acceptance.",
             statusCode: StatusCodes.Status403Forbidden);
 
     if (remoteDesktop)
@@ -270,8 +277,7 @@ app.MapGet("/v1/files", async (HttpContext context) =>
         title: "File transfer unavailable",
         detail: "File transfer remains hard-disabled pending security review and explicit acceptance.",
         statusCode: StatusCodes.Status503ServiceUnavailable);
-    var certificate = context.Connection.ClientCertificate;
-    if (certificate is null || !certificatePolicy.TryGetApprovedDeviceId(certificate, out var deviceId))
+    if (!TryAuthorizeFileTransfer(context, sessions, deviceRegistry, out var deviceId))
         return Results.Unauthorized();
     try { return Results.Json(await fileSandbox.ListAsync(deviceId, context.RequestAborted)); }
     catch (InvalidDataException) { return Results.Problem("Sandbox integrity validation failed.", statusCode: 500); }
@@ -283,8 +289,7 @@ app.MapPost("/v1/files", async (HttpContext context) =>
         title: "File transfer unavailable",
         detail: "File transfer remains hard-disabled pending security review and explicit acceptance.",
         statusCode: StatusCodes.Status503ServiceUnavailable);
-    var certificate = context.Connection.ClientCertificate;
-    if (certificate is null || !certificatePolicy.TryGetApprovedDeviceId(certificate, out var deviceId))
+    if (!TryAuthorizeFileTransfer(context, sessions, deviceRegistry, out var deviceId))
         return Results.Unauthorized();
     if (context.Request.ContentLength is > FileTransferSandbox.MaxFileBytes)
         return Results.Problem("Maximum upload size is 50 MiB.", statusCode: 413);
@@ -305,8 +310,7 @@ app.MapGet("/v1/files/{fileId}", async (HttpContext context, string fileId) =>
         title: "File transfer unavailable",
         detail: "File transfer remains hard-disabled pending security review and explicit acceptance.",
         statusCode: StatusCodes.Status503ServiceUnavailable);
-    var certificate = context.Connection.ClientCertificate;
-    if (certificate is null || !certificatePolicy.TryGetApprovedDeviceId(certificate, out var deviceId))
+    if (!TryAuthorizeFileTransfer(context, sessions, deviceRegistry, out var deviceId))
         return Results.Unauthorized();
     try
     {
@@ -325,8 +329,7 @@ app.MapDelete("/v1/files/{fileId}", async (HttpContext context, string fileId) =
         title: "File transfer unavailable",
         detail: "File transfer remains hard-disabled pending security review and explicit acceptance.",
         statusCode: StatusCodes.Status503ServiceUnavailable);
-    var certificate = context.Connection.ClientCertificate;
-    if (certificate is null || !certificatePolicy.TryGetApprovedDeviceId(certificate, out var deviceId))
+    if (!TryAuthorizeFileTransfer(context, sessions, deviceRegistry, out var deviceId))
         return Results.Unauthorized();
     try
     {
@@ -337,6 +340,21 @@ app.MapDelete("/v1/files/{fileId}", async (HttpContext context, string fileId) =
     catch (InvalidDataException) { return Results.Problem("Sandbox integrity validation failed.", statusCode: 500); }
 });
 app.Run();
+
+static bool TryAuthorizeFileTransfer(
+    HttpContext context,
+    IdentitySessionStore sessions,
+    DeviceRegistry registry,
+    out string deviceId)
+{
+    deviceId = "";
+    var sessionId = context.Request.Headers["X-INFINITY-Session"].ToString();
+    if (!TryAuthorizeSession(context, sessions, registry, sessionId, out var session) ||
+        !session!.Capabilities.Contains("files.transfer"))
+        return false;
+    deviceId = session.DeviceId;
+    return true;
+}
 
 static bool TryAuthorizeSession(
     HttpContext context,
