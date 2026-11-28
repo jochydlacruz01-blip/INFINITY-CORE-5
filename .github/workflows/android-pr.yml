@@ -57,7 +57,7 @@ jobs:
           KEYSTORE="${RUNNER_TEMP}/infinity-0.11-temporary.jks"
           STORE_PASSWORD="$(openssl rand -hex 24)"
           KEY_ALIAS="infinity-temporary-0-11"
-          keytool -genkeypair -v \
+          keytool -genkeypair -v -noprompt \
             -keystore "${KEYSTORE}" \
             -storetype JKS \
             -storepass "${STORE_PASSWORD}" \
