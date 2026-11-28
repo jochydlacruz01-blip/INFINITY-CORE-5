@@ -141,6 +141,18 @@ private fun saveInfinityProfiles(
     context: Context,
     profiles: List<InfinityConnectionProfile>
 ): Boolean {
+    if (profiles.size > INFINITY_CONNECT_MAX_PROFILES) return false
+    val seenIds = mutableSetOf<String>()
+    val seenEndpoints = mutableListOf<Pair<String, String>>()
+    for (profile in profiles) {
+        if (!isValidInfinityProfileId(profile.profileId) ||
+            !isValidInfinityProfileRecord(profile.name, profile.host, profile.port, profile.username) ||
+            !seenIds.add(profile.profileId) ||
+            hasDuplicateInfinityEndpoint(profile.host, profile.port, seenEndpoints)
+        ) return false
+        seenEndpoints.add(profile.host to profile.port)
+    }
+
     val json = JSONArray()
 
     profiles.take(INFINITY_CONNECT_MAX_PROFILES).forEach { profile ->
@@ -636,6 +648,13 @@ fun InfinityConnectPanel() {
                             notifyUser("Ya existe un perfil con ese equipo y puerto")
                         } else {
                             val previousProfile = profiles.getOrNull(editingIndex.intValue)
+                            if (previousProfile != null &&
+                                previousProfile.address != formatInfinityEndpointAddress(host, portNumber.toString()) &&
+                                !credentialVault.deleteLegacyEndpoint(previousProfile.address)
+                            ) {
+                                notifyUser("No se pudo limpiar de forma segura la credencial heredada del equipo anterior. No se aplicaron los cambios.")
+                                return@TextButton
+                            }
                             val profile = InfinityConnectionProfile(
                                 profileId = previousProfile?.profileId ?: UUID.randomUUID().toString(),
                                 name = editingName.value.trim(),
@@ -675,9 +694,6 @@ fun InfinityConnectPanel() {
                                 return@TextButton
                             }
 
-                            if (previousProfile != null && previousProfile.address != profile.address) {
-                                credentialVault.deleteLegacyEndpoint(previousProfile.address)
-                            }
                             profiles.clear()
                             profiles.addAll(updatedProfiles)
 
