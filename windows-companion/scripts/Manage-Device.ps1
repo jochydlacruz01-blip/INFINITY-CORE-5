@@ -160,6 +160,12 @@ switch ($Action) {
             throw "Device is revoked. Use the explicit ReEnroll action with a newly issued certificate."
         }
 
+        if (-not ($approved | Where-Object { $_.DeviceId -ceq $DeviceId }) -and $approved.Count -ge 1024) {
+            throw "The device registry has reached its 1024-device limit."
+        }
+        if ($requestedAction -eq "Approve" -and $revoked.Count -ge 4096 -and $revoked -cnotcontains $DeviceId) {
+            throw "The device revocation registry has reached its 4096-entry limit."
+        }
         $approved = @($approved | Where-Object { $_.DeviceId -cne $DeviceId })
         $approved += [pscustomobject]@{
             DeviceId = $DeviceId
@@ -180,6 +186,9 @@ switch ($Action) {
 
     "Revoke" {
         Assert-DeviceId $DeviceId
+        if ($revoked -cnotcontains $DeviceId -and $revoked.Count -ge 4096) {
+            throw "The device revocation registry has reached its 4096-entry limit."
+        }
         $approved = @($approved | Where-Object { $_.DeviceId -cne $DeviceId })
         if ($revoked -cnotcontains $DeviceId) { $revoked += $DeviceId }
         $document = [pscustomobject]@{
