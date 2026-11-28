@@ -172,7 +172,7 @@ public sealed class WindowsRdpHostDiagnosticsTests
 }
 
 [CollectionDefinition("LocalCaEnvironment", DisableParallelization = true)]
-public sealed class LocalCaEnvironmentCollection;
+public sealed class LocalCaEnvironmentCollection { }
 
 [Collection("LocalCaEnvironment")]
 public sealed class CertificateAuthorityCommandTests
