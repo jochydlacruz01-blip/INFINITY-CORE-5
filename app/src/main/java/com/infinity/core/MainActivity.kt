@@ -1758,6 +1758,21 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     advancedOpen = false
                 }
 
+                DockAction("◉", "CONNECT", Color(0xFF37D8FF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = windows.any { it.id == "connect" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id }) {
+                    // INFINITY CONNECT is a first-class desktop workspace module, not
+                    // an external-app shortcut. Reuse the existing AURORA window identity
+                    // so the Dock task entry, focus order and persisted geometry stay unified.
+                    focusedWindowId = openInfinityWindow(
+                        "connect", windows, auroraWindowManager, workspace,
+                        maxW.value, maxH.value, dockSafeBottom, dockSafeTop
+                    )
+                    dashboardOpen = false
+                    startOpen = false
+                    orbitOpen = false
+                    controlOpen = false
+                    advancedOpen = false
+                }
+
                 DockAction(if (futuristicDesktop && maxW >= 600.dp) "⬡" else "☷", "CONTROL", Color(0xFFFFC27A), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = controlOpen) {
                     controlOpen = !controlOpen
                     if (controlOpen) controlMode = "personalization"
