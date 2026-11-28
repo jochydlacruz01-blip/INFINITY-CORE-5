@@ -41,7 +41,7 @@ internal fun inspectInfinityConnectDeviceNetwork(context: Context): InfinityConn
         }
         InfinityConnectDeviceNetwork(
             hasActiveNetwork = active != null,
-            hasInternetCapability = capabilities?.hasCapability(NetworkCapabilities.NET_CAP_CAPABILITY_INTERNET) == true,
+            hasInternetCapability = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true,
             validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true,
             vpnActive = vpn,
             transport = transport
