@@ -48,6 +48,18 @@ try {
     if ($null -ne $passwordBstr) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordBstr) }
     $plainPassword = $null
 }
+
+# Protect the service-specific environment value from standard local users.
+$serviceRegistryAcl = Get-Acl -LiteralPath $serviceRegistryPath
+$serviceRegistryAcl.SetAccessRuleProtection($true, $false)
+foreach ($existingRule in @($serviceRegistryAcl.Access)) {
+    $serviceRegistryAcl.RemoveAccessRuleSpecific($existingRule)
+}
+$systemRegistryRule = [Security.AccessControl.RegistryAccessRule]::new("SYSTEM",[Security.AccessControl.RegistryRights]::FullControl,[Security.AccessControl.InheritanceFlags]::ContainerInherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+$adminRegistryRule = [Security.AccessControl.RegistryAccessRule]::new("BUILTIN\\Administrators",[Security.AccessControl.RegistryRights]::FullControl,[Security.AccessControl.InheritanceFlags]::ContainerInherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+$serviceRegistryAcl.AddAccessRule($systemRegistryRule)
+$serviceRegistryAcl.AddAccessRule($adminRegistryRule)
+Set-Acl -LiteralPath $serviceRegistryPath -AclObject $serviceRegistryAcl
 & sc.exe description $serviceName "INFINITY secure Windows Companion control plane"
 & sc.exe sidtype $serviceName unrestricted | Out-Null
 & sc.exe failure $serviceName reset= 86400 actions= restart/5000/restart/15000/none/0 | Out-Null
