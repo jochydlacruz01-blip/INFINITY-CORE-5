@@ -9,6 +9,39 @@ internal static class CertificateAuthorityCommands
     private const string ServerAuthOid = "1.3.6.1.5.5.7.3.1";
     private const string EcPublicKeyOid = "1.2.840.10045.2.1";
 
+    public static void CreateLocalCa(string[] args)
+    {
+        if (args.Length != 2)
+            throw new ArgumentException("Usage: --create-local-ca <ca.pfx> <ca.cer>");
+        var pfxPath = args[0];
+        var cerPath = args[1];
+        var password = Environment.GetEnvironmentVariable("INFINITY_COMPANION_CA_PASSWORD");
+        if (string.IsNullOrEmpty(password))
+            throw new InvalidOperationException("INFINITY_COMPANION_CA_PASSWORD must be set in the administrator process.");
+
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest(
+            new X500DistinguishedName("CN=INFINITY-LOCAL-ROOT-CA"),
+            key,
+            HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(
+            X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+
+        var notBefore = DateTimeOffset.UtcNow.AddMinutes(-2);
+        var notAfter = DateTimeOffset.UtcNow.AddYears(10);
+        using var ca = request.CreateSelfSigned(notBefore, notAfter);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(pfxPath))!);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(cerPath))!);
+        File.WriteAllBytes(pfxPath, ca.Export(X509ContentType.Pfx, password));
+        File.WriteAllBytes(cerPath, ca.Export(X509ContentType.Cert));
+        Console.WriteLine($"Created local CA: {ca.Subject}");
+        Console.WriteLine($"CA SHA-256: {CompanionCrypto.Sha256(ca.RawData)}");
+        Console.WriteLine($"CA PFX (keep offline): {pfxPath}");
+        Console.WriteLine($"CA public certificate: {cerPath}");
+    }
+
     public static void IssueClient(string[] args)
     {
         if (args.Length != 4)
