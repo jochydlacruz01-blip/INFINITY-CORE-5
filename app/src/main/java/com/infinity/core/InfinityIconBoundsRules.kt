@@ -25,6 +25,27 @@ internal fun infinityBoundIconOffset(
     return Offset(x.coerceIn(0f, maxX), y.coerceIn(minY, maxY))
 }
 
+/** Uses the measured Dock edge so icon placement tracks visibility, style and actual Dock size. */
+internal fun infinityDesktopSafeIconHeightPx(
+    viewportHeightPx: Float,
+    dockSafeBottomDp: Float,
+    dockVisible: Boolean,
+    dockAtBottom: Boolean,
+    density: Float = 1f,
+    safetyGapDp: Float = 56f
+): Float {
+    val safeDensity = density.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val viewport = viewportHeightPx.takeIf { it.isFinite() && it > 0f } ?: 0f
+    val safetyGap = (safetyGapDp.takeIf { it.isFinite() && it >= 0f } ?: 56f) * safeDensity
+    val measuredBottom = dockSafeBottomDp.takeIf { it.isFinite() }?.coerceIn(0f, viewport / safeDensity)
+    val bottomEdge = if (dockVisible && dockAtBottom && measuredBottom != null) {
+        measuredBottom * safeDensity
+    } else {
+        viewport
+    }
+    return (bottomEdge - safetyGap).coerceAtLeast(0f)
+}
+
 /** Stable grid defaults for icons when saved coordinates are missing or invalid. */
 internal fun infinityDesktopIconGridOffset(
     index: Int,
