@@ -1,0 +1,191 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.RegularExpressions;
+
+internal static class CertificateAuthorityCommands
+{
+    private const string ClientAuthOid = "1.3.6.1.5.5.7.3.2";
+    private const string ServerAuthOid = "1.3.6.1.5.5.7.3.1";
+    private const string EcPublicKeyOid = "1.2.840.10045.2.1";
+
+    public static void IssueClient(string[] args)
+    {
+        if (args.Length != 4)
+            throw new ArgumentException("Usage: --issue-client-csr <ca.pfx> <csr.der> <device-id> <output-directory>");
+        var caPath = args[0];
+        var csrPath = args[1];
+        var deviceId = args[2];
+        var outputDirectory = args[3];
+        ValidateDeviceId(deviceId);
+        if (!File.Exists(caPath) || !File.Exists(csrPath))
+            throw new FileNotFoundException("The CA PFX or Android CSR file was not found.");
+
+        var csrBytes = File.ReadAllBytes(csrPath);
+        if (csrBytes.Length is 0 or > 16 * 1024)
+            throw new InvalidDataException("The Android CSR exceeds the 16 KiB limit.");
+
+        var csr = CertificateRequest.LoadSigningRequest(csrBytes, HashAlgorithmName.SHA256);
+        if (!string.Equals(
+                csr.SubjectName.Name,
+                new X500DistinguishedName($"CN={deviceId}").Name,
+                StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("CSR subject CN does not exactly match the requested Android device ID.");
+        if (csr.PublicKey.Oid.Value != EcPublicKeyOid)
+            throw new InvalidDataException("Only an EC public key is accepted for Android enrollment.");
+
+        using (var publicKey = ECDsa.Create())
+        {
+            publicKey.ImportSubjectPublicKeyInfo(csr.PublicKey.ExportSubjectPublicKeyInfo(), out var consumed);
+            if (consumed != csr.PublicKey.ExportSubjectPublicKeyInfo().Length || publicKey.KeySize != 256)
+                throw new InvalidDataException("Android CSR must contain a valid P-256 public key.");
+        }
+
+        using var ca = LoadCa(caPath);
+        using var caKey = ca.GetECDsaPrivateKey()
+            ?? throw new InvalidOperationException("The local CA must use an ECDSA private key.");
+        var request = new CertificateRequest(csr.SubjectName, csr.PublicKey, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
+            new OidCollection { new Oid(ClientAuthOid) }, true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+
+        var notBefore = DateTimeOffset.UtcNow.AddMinutes(-2);
+        var notAfter = Min(DateTimeOffset.UtcNow.AddDays(365), new DateTimeOffset(ca.NotAfter.ToUniversalTime()));
+        if (notAfter <= notBefore.AddDays(30))
+            throw new InvalidOperationException("The local CA expires too soon to issue a client certificate.");
+
+        using var leaf = request.Create(
+            ca.SubjectName,
+            X509SignatureGenerator.CreateForECDsa(caKey),
+            notBefore,
+            notAfter,
+            CreateSerialNumber());
+
+        Directory.CreateDirectory(outputDirectory);
+        var leafPath = Path.Combine(outputDirectory, "android-client.cer");
+        var chainPath = Path.Combine(outputDirectory, "android-client-chain.der");
+        File.WriteAllBytes(leafPath, leaf.Export(X509ContentType.Cert));
+        File.WriteAllBytes(chainPath, leaf.RawData.Concat(ca.RawData).ToArray());
+
+        Console.WriteLine($"Issued device: {deviceId}");
+        Console.WriteLine($"Leaf SHA-256: {CompanionCrypto.Sha256(leaf.RawData)}");
+        Console.WriteLine($"CA SHA-256: {CompanionCrypto.Sha256(ca.RawData)}");
+        Console.WriteLine($"Android certificate chain: {chainPath}");
+        Console.WriteLine($"Administrator approval certificate: {leafPath}");
+        CryptographicOperations.ZeroMemory(csrBytes);
+    }
+
+    public static void IssueServer(string[] args)
+    {
+        if (args.Length != 4)
+            throw new ArgumentException("Usage: --issue-server-certificate <ca.pfx> <private-ip> <server.pfx> <server.cer>");
+        var caPath = args[0];
+        var hostValue = args[1];
+        var pfxPath = args[2];
+        var cerPath = args[3];
+        if (!File.Exists(caPath))
+            throw new FileNotFoundException("The local CA PFX was not found.");
+        if (!IPAddress.TryParse(hostValue, out var address) || !IsPrivateEndpoint(address))
+            throw new ArgumentException("Server certificate SAN must be a numeric private LAN/VPN IP address.");
+
+        var password = Environment.GetEnvironmentVariable("INFINITY_COMPANION_CERT_PASSWORD");
+        if (string.IsNullOrEmpty(password))
+            throw new InvalidOperationException("INFINITY_COMPANION_CERT_PASSWORD must be set for server PFX export.");
+
+        using var ca = LoadCa(caPath);
+        using var caKey = ca.GetECDsaPrivateKey()
+            ?? throw new InvalidOperationException("The local CA must use an ECDSA private key.");
+        using var serverKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest(
+            new X500DistinguishedName("CN=INFINITY Windows Companion"),
+            serverKey,
+            HashAlgorithmName.SHA256);
+        var san = new SubjectAlternativeNameBuilder();
+        san.AddIpAddress(address);
+        request.CertificateExtensions.Add(san.Build(critical: true));
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+        request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
+            new OidCollection { new Oid(ServerAuthOid) }, true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+
+        var notBefore = DateTimeOffset.UtcNow.AddMinutes(-2);
+        var notAfter = Min(DateTimeOffset.UtcNow.AddDays(180), new DateTimeOffset(ca.NotAfter.ToUniversalTime()));
+        if (notAfter <= notBefore.AddDays(30))
+            throw new InvalidOperationException("The local CA expires too soon to issue a server certificate.");
+
+        using var publicCertificate = request.Create(
+            ca.SubjectName,
+            X509SignatureGenerator.CreateForECDsa(caKey),
+            notBefore,
+            notAfter,
+            CreateSerialNumber());
+        using var serverCertificate = publicCertificate.CopyWithPrivateKey(serverKey);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(pfxPath))!);
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(cerPath))!);
+        File.WriteAllBytes(pfxPath, serverCertificate.Export(X509ContentType.Pfx, password));
+        File.WriteAllBytes(cerPath, serverCertificate.Export(X509ContentType.Cert));
+        Console.WriteLine($"Server certificate SHA-256: {CompanionCrypto.Sha256(serverCertificate.RawData)}");
+        Console.WriteLine($"Server SAN IP: {address}");
+        Console.WriteLine($"Server PFX: {pfxPath}");
+    }
+
+    private static X509Certificate2 LoadCa(string path)
+    {
+        var password = Environment.GetEnvironmentVariable("INFINITY_COMPANION_CA_PASSWORD");
+        if (string.IsNullOrEmpty(password))
+            throw new InvalidOperationException("INFINITY_COMPANION_CA_PASSWORD must be set in the administrator process.");
+        var ca = new X509Certificate2(
+            path, password,
+            X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.EphemeralKeySet);
+        var basicConstraints = ca.Extensions.OfType<X509BasicConstraintsExtension>().FirstOrDefault();
+        var keyUsage = ca.Extensions.OfType<X509KeyUsageExtension>().FirstOrDefault();
+        if (!ca.HasPrivateKey || basicConstraints?.CertificateAuthority != true ||
+            keyUsage is null || !keyUsage.KeyUsages.HasFlag(X509KeyUsageFlags.KeyCertSign))
+        {
+            ca.Dispose();
+            throw new InvalidDataException("The signing certificate is not a valid CA with a private key and keyCertSign usage.");
+        }
+        using var key = ca.GetECDsaPrivateKey();
+        if (key is null || key.KeySize != 256)
+        {
+            ca.Dispose();
+            throw new InvalidDataException("The local CA must use an ECDSA P-256 private key.");
+        }
+        return ca;
+    }
+
+    private static void ValidateDeviceId(string deviceId)
+    {
+        if (!Regex.IsMatch(deviceId, "^[A-Za-z0-9._-]{1,64}$", RegexOptions.CultureInvariant))
+            throw new ArgumentException("Device ID must contain 1-64 ASCII letters, digits, dot, underscore or hyphen.");
+    }
+
+    private static bool IsPrivateEndpoint(IPAddress address)
+    {
+        var bytes = address.GetAddressBytes();
+        if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            var a = bytes[0];
+            var b = bytes[1];
+            return a == 10 || (a == 172 && b is >= 16 and <= 31) ||
+                (a == 192 && b == 168) || (a == 100 && b is >= 64 and <= 127);
+        }
+        return address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 &&
+            (bytes[0] & 0xFE) == 0xFC;
+    }
+
+    private static byte[] CreateSerialNumber()
+    {
+        var serial = RandomNumberGenerator.GetBytes(16);
+        serial[0] &= 0x7F;
+        if (serial.All(value => value == 0)) serial[^1] = 1;
+        return serial;
+    }
+
+    private static DateTimeOffset Min(DateTimeOffset left, DateTimeOffset right) =>
+        left <= right ? left : right;
+}
