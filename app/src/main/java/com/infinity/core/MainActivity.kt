@@ -346,7 +346,7 @@ private fun Infinity08App(resumeSignal: Int) {
         )
     }
 
-    var workspace by remember { mutableIntStateOf(infinityNormalizeWorkspace(prefs.getInt("active_workspace", 1))) }
+    var workspace by remember { mutableIntStateOf(infinityNormalizeWorkspace(prefs.getInt(infinityActiveWorkspacePreferenceKey(), 1))) }
     var desktopShortcutPackages by remember(workspace) {
         mutableStateOf(
             infinityParseDesktopShortcutPackages(
@@ -732,7 +732,7 @@ private fun Infinity08App(resumeSignal: Int) {
         geometryTransactionRegistry.activeWindowIds().forEach(::cancelWindowGeometryTransaction)
         val normalizedTarget = infinityNormalizeWorkspace(target)
         workspace = normalizedTarget
-        prefs.edit().putInt("active_workspace", normalizedTarget).apply()
+        prefs.edit().putInt(infinityActiveWorkspacePreferenceKey(), normalizedTarget).apply()
         focusedWindowId = infinityResolveWorkspaceSwitchFocus(
             focusedWindowId, windows.map { it.id },
             windows.associate { it.id to it.workspace },
@@ -1030,8 +1030,8 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                 )
                 Text(
                     when (iconPack) {
-                        "windows11" -> "DESKTOP  •  ESPACIO $workspace"
-                        else -> "A U R O R A  NEXT  •  WORKSPACE $workspace"
+                        "windows11" -> "DESKTOP  •  ${infinityWorkspaceDisplayName(workspace).uppercase(Locale.ROOT)}"
+                        else -> "A U R O R A  NEXT  •  ${infinityWorkspaceDisplayName(workspace).uppercase(Locale.ROOT)}"
                     },
                     color = accent,
                     fontSize = 10.sp,
@@ -2289,7 +2289,7 @@ Row(
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    "ORBIT $number",
+                    infinityWorkspaceSelectorTitle(number),
                     color = if (selected) accent else Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold
