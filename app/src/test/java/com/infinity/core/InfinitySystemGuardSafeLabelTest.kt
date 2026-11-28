@@ -20,7 +20,7 @@ class InfinitySystemGuardSafeLabelTest {
         val report = infinityGuardReport("Abrir ruta /private/path", RuntimeException("token=secret host=example"))
         assertEquals("GENERAL", report.category)
         assertEquals(InfinityGuardSeverity.ERROR, report.severity)
-        assertTrue(report.userMessage.startsWith("Abrir ruta private path no pudo completarse."))
+        assertEquals("Operación no pudo completarse. GENERAL", report.userMessage)
         assertTrue(!report.userMessage.contains("secret"))
         assertTrue(!report.userMessage.contains("example"))
     }

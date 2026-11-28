@@ -2223,8 +2223,8 @@ private fun FileExplorer08(
                 }
             }
             entries = result.getOrDefault(emptyList())
-            error = result.exceptionOrNull()?.let {
-                it.message?.takeIf(String::isNotBlank) ?: "No se pudo leer esta carpeta."
+            error = result.exceptionOrNull()?.let { failure ->
+                infinityGuardReport("Leer carpeta", failure as? Exception ?: Exception()).userMessage
             }
             loading = false
         } else {
@@ -2252,7 +2252,9 @@ private fun FileExplorer08(
                 operationMessage = "Carpeta creada correctamente."
                 refreshVersion++
             } else {
-                operationMessage = result.exceptionOrNull()?.message ?: "No se pudo crear la carpeta."
+                operationMessage = result.exceptionOrNull()?.let { failure ->
+                    infinityGuardReport("Crear carpeta", failure as? Exception ?: Exception()).userMessage
+                } ?: "No se pudo crear la carpeta."
             }
         }
     }
@@ -2270,7 +2272,9 @@ private fun FileExplorer08(
             }
             renameRequest = null
             operationMessage = if (result.isSuccess) "Elemento renombrado correctamente."
-                else result.exceptionOrNull()?.message ?: "No se pudo renombrar el elemento."
+                else result.exceptionOrNull()?.let { failure ->
+                    infinityGuardReport("Renombrar elemento", failure as? Exception ?: Exception()).userMessage
+                } ?: "No se pudo renombrar el elemento."
             if (result.isSuccess) refreshVersion++
         }
     }
@@ -2289,7 +2293,9 @@ private fun FileExplorer08(
             }
             deleteRequest = null
             operationMessage = if (result.isSuccess) "Elemento eliminado correctamente."
-                else result.exceptionOrNull()?.message ?: "No se pudo eliminar el elemento."
+                else result.exceptionOrNull()?.let { failure ->
+                    infinityGuardReport("Eliminar elemento", failure as? Exception ?: Exception()).userMessage
+                } ?: "No se pudo eliminar el elemento."
             if (result.isSuccess) refreshVersion++
         }
     }

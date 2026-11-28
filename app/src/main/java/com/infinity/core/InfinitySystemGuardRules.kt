@@ -10,7 +10,13 @@ internal data class InfinityGuardReport(
 
 /** Convert failures into bounded, privacy-safe diagnostic messages. */
 internal fun infinityGuardReport(operation: String, error: Exception): InfinityGuardReport {
-    val op = infinityGuardSafeLabel(operation, maxLength = 48, fallback = "Operación")
+    // Operation labels are normally fixed app-owned strings. Reject path/URI/token-like
+    // input entirely rather than displaying sanitized fragments of private identifiers.
+    val containsSensitiveShape = operation.any {
+        it == '/' || it.code == 92 || it == ':' || it == '@' || it == '='
+    }
+    val op = if (containsSensitiveShape) "Operación"
+        else infinityGuardSafeLabel(operation, maxLength = 48, fallback = "Operación")
     val severity = when (error) {
         is java.io.IOException -> InfinityGuardSeverity.WARNING
         is SecurityException -> InfinityGuardSeverity.WARNING

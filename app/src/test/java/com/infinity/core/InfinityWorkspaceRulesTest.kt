@@ -5,6 +5,18 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class InfinityWorkspaceRulesTest {
+    @Test fun phoneTabletAndLandscapeBreakpointsKeepWindowControlsConsistent() {
+        assertEquals(false, infinityWindowGeometryControlsVisible(599f))
+        assertEquals(true, infinityWindowGeometryControlsVisible(600f))
+        assertEquals(false, infinityWindowCanManipulateGeometry(false, 599f))
+        assertEquals(true, infinityWindowCanManipulateGeometry(false, 900f))
+        assertEquals(false, infinityWindowCanManipulateGeometry(true, 900f))
+        assertEquals(1, infinityDockVisibleTaskLimit(599f))
+        assertEquals(2, infinityDockVisibleTaskLimit(600f))
+        assertEquals(5, infinityDockVisibleTaskLimit(1200f))
+    }
+
+
     @Test fun canonicalizationTrimsAndLowercases() {
         assertEquals("file_manager", infinityCanonicalWindowKind(" File_Manager "))
         assertEquals("orbit", infinityCanonicalWindowKind("ORBIT"))
