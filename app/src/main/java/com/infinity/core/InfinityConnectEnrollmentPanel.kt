@@ -318,7 +318,7 @@ fun InfinityConnectEnrollmentPanel() {
                                     append(preflight.productName)
                                     append(" · ")
                                     append(preflight.editionId)
-                                    append("\\n")
+                                    append("\n")
                                     append(if (preflight.readyForFutureRelay) {
                                         "El PC cumple los requisitos locales de RDP/NLA. El túnel INFINITY continúa bloqueado."
                                     } else {
