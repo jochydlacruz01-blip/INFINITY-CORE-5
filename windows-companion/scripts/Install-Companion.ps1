@@ -15,6 +15,10 @@ $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = [Security.Principal.WindowsPrincipal]::new($identity)
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "Run installation from an elevated PowerShell session." }
 if ($Port -lt 1024 -or $Port -gt 65535) { throw "Port must be between 1024 and 65535." }
+$firewallProfiles = Get-NetFirewallProfile -Profile Domain,Private,Public
+if ($firewallProfiles | Where-Object { -not $_.Enabled -or $_.DefaultInboundAction -ne "Block" }) {
+    throw "Windows Firewall must be enabled with DefaultInboundAction=Block on Domain, Private and Public profiles."
+}
 if (-not (Test-Path -LiteralPath $ExecutablePath -PathType Leaf)) { throw "ExecutablePath must point to the reviewed published Windows Companion executable." }
 if (-not (Test-Path -LiteralPath $CertificateDirectory -PathType Container)) { throw "CertificateDirectory must exist and contain the Companion PFX and trusted CA certificate." }
 if (-not (Test-Path -LiteralPath (Join-Path $CertificateDirectory "companion-server.pfx") -PathType Leaf)) { throw "companion-server.pfx is missing from CertificateDirectory." }
