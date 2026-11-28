@@ -5,6 +5,7 @@ param(
     [string]$InstallDirectory = "$env:ProgramFiles\INFINITY\Companion",
     [string]$CertificateDirectory = "$env:ProgramData\INFINITY\certs",
     [string]$RegistryDirectory = "$env:ProgramData\INFINITY\data",
+    [string]$StorageDirectory = "$env:ProgramData\INFINITY\files",
     [string[]]$AllowedRemoteAddress = @("LocalSubnet"),
     [int]$Port = 7443
 )
@@ -28,6 +29,11 @@ if (-not (Test-Path -LiteralPath (Join-Path $CertificateDirectory "companion-ser
 if (-not (Test-Path -LiteralPath (Join-Path $CertificateDirectory "infinity-local-root-ca.cer") -PathType Leaf)) { throw "infinity-local-root-ca.cer is missing from CertificateDirectory." }
 New-Item -ItemType Directory -Force -Path $InstallDirectory | Out-Null
 New-Item -ItemType Directory -Force -Path $RegistryDirectory | Out-Null
+New-Item -ItemType Directory -Force -Path $StorageDirectory | Out-Null
+$storageAttributes = [IO.File]::GetAttributes((Resolve-Path -LiteralPath $StorageDirectory).Path)
+if (($storageAttributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+    throw "StorageDirectory cannot be a symbolic link or reparse point."
+}
 $sourceDirectory = Split-Path -Parent (Resolve-Path -LiteralPath $ExecutablePath)
 Copy-Item -Path (Join-Path $sourceDirectory "*") -Destination $InstallDirectory -Recurse -Force
 $serviceAccount = "NT AUTHORITY\LOCAL SERVICE"
@@ -45,6 +51,21 @@ $registryAcl = Get-Acl -LiteralPath $RegistryDirectory
 $registryWriteRule = [Security.AccessControl.FileSystemAccessRule]::new($serviceAccount,[Security.AccessControl.FileSystemRights]::Modify,[Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
 $registryAcl.SetAccessRule($registryWriteRule)
 Set-Acl -LiteralPath $RegistryDirectory -AclObject $registryAcl
+
+# File payloads are private to the service, SYSTEM and local administrators.
+$storageAcl = Get-Acl -LiteralPath $StorageDirectory
+$storageAcl.SetAccessRuleProtection($true, $false)
+foreach ($existingRule in @($storageAcl.Access)) {
+    $storageAcl.RemoveAccessRuleSpecific($existingRule)
+}
+$storageInheritance = [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
+$storageSystemRule = [Security.AccessControl.FileSystemAccessRule]::new("SYSTEM",[Security.AccessControl.FileSystemRights]::FullControl,$storageInheritance,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+$storageAdminRule = [Security.AccessControl.FileSystemAccessRule]::new("BUILTIN\Administrators",[Security.AccessControl.FileSystemRights]::FullControl,$storageInheritance,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+$storageServiceRule = [Security.AccessControl.FileSystemAccessRule]::new($serviceAccount,[Security.AccessControl.FileSystemRights]::Modify,$storageInheritance,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
+$storageAcl.AddAccessRule($storageSystemRule)
+$storageAcl.AddAccessRule($storageAdminRule)
+$storageAcl.AddAccessRule($storageServiceRule)
+Set-Acl -LiteralPath $StorageDirectory -AclObject $storageAcl
 
 $installedExecutable = Join-Path $InstallDirectory (Split-Path -Leaf $ExecutablePath)
 $existing = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
@@ -99,6 +120,7 @@ Write-Output "Service installed: $serviceName"
 Write-Output "Executable: $installedExecutable"
 Write-Output "Certificate read ACL: $CertificateDirectory"
 Write-Output "Registry write ACL: $RegistryDirectory"
+Write-Output "Private file storage ACL: $StorageDirectory (LocalService Modify; SYSTEM/Administrators FullControl)"
 Write-Output "Inbound firewall: TCP/$Port restricted to approved LAN/VPN ranges; inbound allow rules for TCP/UDP 3389 disabled."
 Write-Warning "The Companion currently grants identity.read only. Do not open this port on Public profiles or forward it from the Internet."
 Write-Warning "Verify certificate and registry ACLs before starting the service. No service start or network connection was performed by this script."
