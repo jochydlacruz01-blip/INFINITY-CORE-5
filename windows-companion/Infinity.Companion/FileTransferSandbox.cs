@@ -232,7 +232,8 @@ internal sealed class FileTransferSandbox
         if (input.Length is <= 0 or > 4096) throw new InvalidDataException("Sandbox metadata size is invalid.");
         var metadata = await JsonSerializer.DeserializeAsync<FileMetadata>(input, JsonOptions, cancellationToken)
             ?? throw new InvalidDataException("Sandbox metadata is invalid.");
-        ValidateFileId(metadata.FileId);
+        try { ValidateFileId(metadata.FileId); }
+        catch (ArgumentException ex) { throw new InvalidDataException("Sandbox metadata contains an invalid file identifier.", ex); }
         try { ValidateFileName(metadata.FileName); }
         catch (InvalidDataException ex) { throw new InvalidDataException("Sandbox metadata contains an unsafe file name.", ex); }
         if (!string.Equals(Path.GetFileNameWithoutExtension(path), metadata.FileId, StringComparison.Ordinal) ||
