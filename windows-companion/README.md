@@ -59,7 +59,7 @@ Sandbox design:
   maximum per file. The upload limit is also enforced while streaming, including requests
   without Content-Length.
 - SHA-256 is computed while streaming into a unique temporary file and compared in
-  constant time with the required `X-INFINITY-SHA256` header.
+  constant time with the required `X-INFINITY-File-SHA256` header.
 - File bytes and metadata are flushed before same-directory atomic rename. If metadata
   publication fails, the published blob is removed. Temporary files are cleaned on normal
   failure; orphaned blobs after process/power loss remain quota-accounted.
