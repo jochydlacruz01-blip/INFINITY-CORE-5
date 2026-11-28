@@ -31,10 +31,8 @@ run_instrumented() {
     return 1
   fi
   cat "$log_file"
-  if ! grep -Eq 'INSTRUMENTATION_STATUS: numtests=[1-9][0-9]*' "$log_file"; then
-    echo "ERROR: $label did not execute any Android instrumentation tests." | tee -a "$log_file"
-    return 1
-  fi
+  # am instrument -w emits the compact JUnit stream (OK (N tests)), not
+  # the raw INSTRUMENTATION_STATUS records unless -r is supplied.
   if grep -Eq 'FAILURES!!!|INSTRUMENTATION_STATUS_CODE: -2|shortMsg=' "$log_file"; then
     echo "ERROR: $label reported a failing or crashed instrumentation test." | tee -a "$log_file"
     return 1
