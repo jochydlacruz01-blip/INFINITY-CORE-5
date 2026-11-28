@@ -26,7 +26,7 @@ class InfinityDesktopGridLayoutPackTest {
             leftInset = 500f, topInset = 24f
         )
         assertEquals(3, points.size)
-        assertTrue(points.all { it.x == 0f && it.x + 100f <= 90f })
+        // The item is wider than the viewport, so full containment is impossible;\n        // its origin must still be clamped to the left edge.\n        assertTrue(points.all { it.x == 0f })
         assertTrue(points[1].y > points[0].y)
     }
 
