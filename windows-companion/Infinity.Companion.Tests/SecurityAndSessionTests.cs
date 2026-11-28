@@ -98,6 +98,63 @@ public sealed class DeviceRegistryTests
     }
 }
 
+public sealed class DeviceRegistryLoadValidationTests
+{
+    [Fact]
+    public void DuplicateApprovedDeviceEntriesAreRejected()
+    {
+        var path = NewRegistryPath();
+        try
+        {
+            var entry = """
+                {"DeviceId":"tablet-duplicate","CertificateSha256":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","ApprovedAtUtc":"2026-01-01T00:00:00+00:00","LastSeenUtc":"2026-01-01T00:00:00+00:00"}
+                """;
+            File.WriteAllText(path,
+                "{\"SchemaVersion\":1,\"Approved\":[" + entry + "," + entry + "],\"Revoked\":[]}");
+            Assert.Throws<InvalidDataException>(() => new DeviceRegistry(path));
+        }
+        finally { DeleteRegistryDirectory(path); }
+    }
+
+    [Fact]
+    public void DeviceCannotBeBothApprovedAndRevokedInPersistedRegistry()
+    {
+        var path = NewRegistryPath();
+        try
+        {
+            const string entry = """
+                {"DeviceId":"tablet-conflict","CertificateSha256":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","ApprovedAtUtc":"2026-01-01T00:00:00+00:00","LastSeenUtc":"2026-01-01T00:00:00+00:00"}
+                """;
+            File.WriteAllText(path,
+                "{\"SchemaVersion\":1,\"Approved\":[" + entry + "],\"Revoked\":[\"tablet-conflict\"]}");
+            Assert.Throws<InvalidDataException>(() => new DeviceRegistry(path));
+        }
+        finally { DeleteRegistryDirectory(path); }
+    }
+
+    [Fact]
+    public void NullApprovedEntryIsRejectedInsteadOfCrashingDuringRegistryLoad()
+    {
+        var path = NewRegistryPath();
+        try
+        {
+            File.WriteAllText(path, "{\"SchemaVersion\":1,\"Approved\":[null],\"Revoked\":[]}");
+            Assert.Throws<InvalidDataException>(() => new DeviceRegistry(path));
+        }
+        finally { DeleteRegistryDirectory(path); }
+    }
+
+    private static string NewRegistryPath() =>
+        Path.Combine(Path.GetTempPath(), "infinity-registry-load-tests", Guid.NewGuid().ToString("N"), "devices.json");
+
+    private static void DeleteRegistryDirectory(string path)
+    {
+        var directory = Path.GetDirectoryName(path);
+        if (directory is not null && Directory.Exists(directory))
+            Directory.Delete(directory, recursive: true);
+    }
+}
+
 public sealed class IdentitySessionStoreTests
 {
     [Fact]
