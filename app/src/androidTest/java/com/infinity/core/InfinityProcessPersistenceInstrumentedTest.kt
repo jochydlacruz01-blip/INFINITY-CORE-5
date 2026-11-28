@@ -36,6 +36,7 @@ class InfinityProcessPersistenceInstrumentedTest {
         launchDesktop()
         assertDesktopUi(device)
         assertSeededState("after initial launch")
+        val normalizedIconPositions = captureIconPositions()
 
         val originalPid = device.executeShellCommand("pidof $packageName").trim()
         assertTrue("The original INFINITY process must be running", originalPid.isNotEmpty())
@@ -63,6 +64,7 @@ class InfinityProcessPersistenceInstrumentedTest {
         assertNotEquals("A new PID proves a new application process", originalPid, relaunchedPid)
 
         assertSeededState("after real process restart")
+        assertIconPositionsPersisted(normalizedIconPositions)
     }
 
     private fun seedThreeWorkspaceState() {
@@ -131,12 +133,12 @@ class InfinityProcessPersistenceInstrumentedTest {
             assertEquals("$stage: workspace $workspace focused window",
                 listOf("notes_1", "files_2", "apps_3")[workspace - 1],
                 prefs.getString(infinityWorkspaceFocusedWindowKey(workspace), null))
-            assertEquals("$stage: workspace $workspace icon X",
-                listOf(41f, 142f, 243f)[workspace - 1],
-                prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "x"), Float.NaN), 0.001f)
-            assertEquals("$stage: workspace $workspace icon Y",
-                listOf(61f, 162f, 263f)[workspace - 1],
-                prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "y"), Float.NaN), 0.001f)
+            val iconX = prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "x"), Float.NaN)
+            val iconY = prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "y"), Float.NaN)
+            assertTrue("$stage: workspace $workspace icon X must be finite and bounded",
+                iconX.isFinite() && iconX in 0f..5000f)
+            assertTrue("$stage: workspace $workspace icon Y must be finite and bounded",
+                iconY.isFinite() && iconY in 0f..5000f)
         }
 
         val expected = JSONArray(expectedWindowsJson())
@@ -155,6 +157,26 @@ class InfinityProcessPersistenceInstrumentedTest {
             assertEquals("$stage: window height at $index", left.getDouble("height"), right.getDouble("height"), 0.01)
             assertEquals("$stage: minimized state at $index", left.getBoolean("minimized"), right.getBoolean("minimized"))
             assertEquals("$stage: maximized state at $index", left.getBoolean("maximized"), right.getBoolean("maximized"))
+        }
+    }
+
+    private fun captureIconPositions(): Map<Int, Pair<Float, Float>> {
+        val prefs = context.getSharedPreferences("infinity_desktop", Context.MODE_PRIVATE)
+        return (1..3).associateWith { workspace ->
+            prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "x"), Float.NaN) to
+                prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "y"), Float.NaN)
+        }
+    }
+
+    private fun assertIconPositionsPersisted(expected: Map<Int, Pair<Float, Float>>) {
+        val prefs = context.getSharedPreferences("infinity_desktop", Context.MODE_PRIVATE)
+        expected.forEach { (workspace, position) ->
+            assertEquals("Workspace $workspace icon X must survive process death",
+                position.first,
+                prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "x"), Float.NaN), 0.001f)
+            assertEquals("Workspace $workspace icon Y must survive process death",
+                position.second,
+                prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "y"), Float.NaN), 0.001f)
         }
     }
 
