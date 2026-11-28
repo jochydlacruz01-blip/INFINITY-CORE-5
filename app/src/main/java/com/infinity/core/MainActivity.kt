@@ -788,6 +788,7 @@ private fun Infinity08App(resumeSignal: Int) {
     fun closeDesktopWindow(windowId: String) {
         // A close from the window chrome or ORBIT follows the same atomic cleanup path.
         geometryTransactionRegistry.remove(windowId)
+        if (windowTransferMenuId == windowId) windowTransferMenuId = null
         if (!auroraWindowManager.close(windowId)) return
         focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
             windowId,
@@ -842,6 +843,9 @@ private fun Infinity08App(resumeSignal: Int) {
         advancedOpen = false
         dashboardOpen = false
         contextMenuExpanded = false
+        renameWorkspaceDialogOpen = false
+        shortcutTransferMenuPackage = null
+        windowTransferMenuId = null
     }
 
 val iconOffsets = remember { mutableStateMapOf<String, Offset>() }

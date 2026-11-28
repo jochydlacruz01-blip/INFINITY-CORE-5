@@ -4,20 +4,7 @@ on:
   pull_request:
     branches:
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
-  push:
-    branches:
-      - INFINITY-0.11-VIRTUAL-DESKTOPS
-    paths:
-      - "app/**"
-      - "freerdp-core/**"
-      - "external/FreeRDP/**"
-      - "scripts/**"
-      - "gradle/**"
-      - "*.gradle.kts"
-      - "gradle.properties"
-      - "settings.gradle.kts"
-      - ".gitmodules"
-      - ".github/workflows/android-pr.yml"
+  # This feature branch is verified through its PR to avoid duplicate push + PR runs.
   workflow_dispatch:
 
 permissions:
