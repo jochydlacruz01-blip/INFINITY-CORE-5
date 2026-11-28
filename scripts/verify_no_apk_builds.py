@@ -16,7 +16,7 @@ APK_REFERENCE = re.compile(
     r"\bAPK(?:_[A-Z0-9_]+|Path|File)\b)",
     re.IGNORECASE,
 )
-GENERIC_OUTPUT = re.compile(r"(?:^|[/\\])(?:app/)?build[/\\]outputs(?![/\\]connected_android_test_additional_output(?:[/\\]|$))[/\\]", re.IGNORECASE)
+GENERIC_OUTPUT = re.compile(r"(?:^|[/\\])(?:app/)?build[/\\]outputs(?![/\\](?:connected_android_test_additional_output|androidTest-results[/\\]connected)(?:[/\\]|$))[/\\]", re.IGNORECASE)
 DYNAMIC = re.compile(r"\$\{\{.*?\}\}|\$[A-Z_][A-Z0-9_]*", re.IGNORECASE)
 UPLOAD_ACTION = re.compile(r"uses\s*:\s*actions/upload-artifact@", re.IGNORECASE)
 RELEASE_UPLOAD = re.compile(
@@ -26,6 +26,7 @@ RELEASE_UPLOAD = re.compile(
 ALLOWED_REPORT_PATHS = ("app/build/test-results/", "app/build/reports/tests/", "app/build/reports/androidTests/connected/")
 ALLOWED_LINT_REPORTS = ("app/build/reports/lint-results", "freerdp-core/build/reports/lint-results")
 ALLOWED_NON_APK_ARTIFACT_PATHS = (
+    "app/build/outputs/androidTest-results/connected/",
     "app/build/outputs/connected_android_test_additional_output/",
     "artifacts/infinity-windows-companion/",
     "artifacts/infinity-windows-companion-desktop/",
