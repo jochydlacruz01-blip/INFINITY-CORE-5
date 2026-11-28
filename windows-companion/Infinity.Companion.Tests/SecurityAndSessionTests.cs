@@ -241,3 +241,18 @@ public sealed class CertificateAuthorityCommandTests
         }
     }
 }
+
+public sealed class RemoteDesktopSafetyGateTests
+{
+    [Fact]
+    public void RemoteDesktopRemainsHardDisabledInSourceMilestone()
+    {
+        Assert.False(RemoteDesktopPolicy.Enabled);
+        var store = new IdentitySessionStore();
+        var session = store.Create("tablet-remote-gate");
+
+        Assert.Contains("identity.read", session.Capabilities);
+        Assert.DoesNotContain("remote.display", session.Capabilities);
+        Assert.DoesNotContain("remote.input", session.Capabilities);
+    }
+}
