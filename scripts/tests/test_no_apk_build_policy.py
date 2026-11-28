@@ -477,42 +477,6 @@ jobs:
         )
         self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
 
-    def _authorized_release_validation_workflow_fixture(self):
-        return r"""name: PROJECT INFINITY 0.11 - TEMPORARY RELEASE VALIDATION APK (EPHEMERAL SIGNING)
-on:
-  push:
-    branches:
-      - INFINITY-0.11-VIRTUAL-DESKTOPS
-permissions:
-  contents: read
-jobs:
-  build-release-validation:
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS' }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: INFINITY-0.11-VIRTUAL-DESKTOPS
-      - run: openssl rand -hex 32
-      - run: keytool -genkeypair -dname "CN=INFINITY VALIDATION ONLY"
-      - run: |
-          export INFINITY_KEYSTORE_FILE=/tmp/validation.jks
-          export INFINITY_KEYSTORE_PASSWORD=ephemeral
-          export INFINITY_KEY_ALIAS=infinity-validation-only
-          export INFINITY_KEY_PASSWORD=ephemeral
-          gradle testReleaseUnitTest lintRelease assembleRelease
-      - run: |
-          APK="app/build/outputs/apk/release/app-release.apk"
-          "\${APKSIGNER}" verify --verbose --print-certs "\${APK}"
-          sha256sum "\${APK}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: PROJECT-INFINITY-0.11-TEMPORARY-RELEASE-APK
-          path: |
-            app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 7
-"""
-
     def test_manual_debug_workflow_wrong_branch_is_rejected(self):
         content = """on:
   workflow_dispatch:
