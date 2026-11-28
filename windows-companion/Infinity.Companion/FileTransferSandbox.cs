@@ -197,8 +197,10 @@ internal sealed class FileTransferSandbox
             RejectReparsePoint(metadataPath);
             RejectReparsePoint(blobPath);
             _ = await ReadMetadataAsync(metadataPath, cancellationToken);
-            File.Delete(blobPath);
+            // Remove the visible index first. If the process stops between deletes, the
+            // remaining orphan blob is invisible but remains quota-accounted.
             File.Delete(metadataPath);
+            File.Delete(blobPath);
             return true;
         }
         finally { gate.Release(); }
