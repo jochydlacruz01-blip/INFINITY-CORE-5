@@ -127,6 +127,8 @@ public sealed class IdentitySessionStoreTests
 
         store.RevokeDevice("tablet-004");
 
+        Assert.True(first.IsExpired);
+        Assert.True(second.IsExpired);
         Assert.False(store.TryGet(first.SessionId, first.Token, out _));
         Assert.False(store.TryGet(second.SessionId, second.Token, out _));
         Assert.True(store.TryGet(otherDevice.SessionId, otherDevice.Token, out _));
