@@ -114,29 +114,44 @@ app.MapGet("/v1/device/self", (HttpContext context) =>
         new DateTimeOffset(certificate.NotAfter.ToUniversalTime()).ToString("O")));
 });
 
-app.MapPost("/v1/sessions", (HttpContext context, CreateSessionRequest request) =>
+app.MapPost("/v1/sessions", async (HttpContext context, CreateSessionRequest request) =>
 {
     var certificate = context.Connection.ClientCertificate;
     if (certificate is null || !certificatePolicy.TryGetApprovedDeviceId(certificate, out var deviceId))
         return Results.Unauthorized();
     if (!request.Consent || request.RequestedCapabilities is null ||
-        request.RequestedCapabilities.Length != 1 ||
-        !string.Equals(request.RequestedCapabilities[0], "identity.read", StringComparison.Ordinal))
-    {
-        // Remote display/input and file transfer remain deliberately disabled until their
-        // Windows-side authorization, tunnel, and physical security acceptance are complete.
+        request.RequestedCapabilities.Length is < 1 or > 4 ||
+        request.RequestedCapabilities.Distinct(StringComparer.Ordinal).Count() != request.RequestedCapabilities.Length)
+        return Results.BadRequest(new { error = "invalid_session_consent_or_capabilities" });
+
+    var requested = new HashSet<string>(request.RequestedCapabilities, StringComparer.Ordinal);
+    var identityOnly = requested.SetEquals(new[] { "identity.read" });
+    var remoteDesktop = requested.SetEquals(new[] { "identity.read", "remote.display", "remote.input" });
+    if (!identityOnly && !remoteDesktop)
         return Results.Problem(
             title: "Capability not enabled",
-            detail: "This Companion build grants identity.read only. Remote desktop and file transfer are disabled.",
+            detail: "This Companion build grants identity.read only. File transfer and all other capabilities are disabled.",
             statusCode: StatusCodes.Status403Forbidden);
+
+    if (remoteDesktop)
+    {
+        if (!RemoteDesktopPolicy.Enabled)
+            return Results.Problem(
+                title: "Remote desktop unavailable",
+                detail: "Windows remote desktop remains hard-disabled pending security acceptance.",
+                statusCode: StatusCodes.Status403Forbidden);
+
+        var hostStatus = await WindowsRdpHostDiagnostics.InspectAsync(context.RequestAborted);
+        if (!hostStatus.ReadyForFutureRelay)
+            return Results.Conflict(hostStatus);
     }
 
-    var grant = sessions.Create(deviceId);
+    var grant = sessions.Create(deviceId, requested);
     return Results.Json(new SessionGrantResponse(
         grant.SessionId,
         grant.Token,
         grant.ExpiresAtUtc.ToString("O"),
-        new[] { "identity.read" }));
+        grant.Capabilities.OrderBy(value => value, StringComparer.Ordinal).ToArray()));
 });
 
 app.MapPost("/v1/sessions/{sessionId}/heartbeat", (HttpContext context, string sessionId, HeartbeatRequest request) =>
