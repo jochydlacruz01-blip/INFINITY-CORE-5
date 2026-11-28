@@ -1773,6 +1773,30 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     advancedOpen = false
                 }
 
+                DockAction("▣", "FILES", Color(0xFF71C8FF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = windows.any { it.kind == "files" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id }) {
+                    focusedWindowId = openInfinityWindow(
+                        "files", windows, auroraWindowManager, workspace,
+                        maxW.value, maxH.value, dockSafeBottom, dockSafeTop
+                    )
+                    dashboardOpen = false
+                    startOpen = false
+                    orbitOpen = false
+                    controlOpen = false
+                    advancedOpen = false
+                }
+
+                DockAction("◈", "APPS", Color(0xFF9DABFF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = windows.any { it.kind == "apps" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id }) {
+                    focusedWindowId = openInfinityWindow(
+                        "apps", windows, auroraWindowManager, workspace,
+                        maxW.value, maxH.value, dockSafeBottom, dockSafeTop
+                    )
+                    dashboardOpen = false
+                    startOpen = false
+                    orbitOpen = false
+                    controlOpen = false
+                    advancedOpen = false
+                }
+
                 DockAction(if (futuristicDesktop && maxW >= 600.dp) "⬡" else "☷", "CONTROL", Color(0xFFFFC27A), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = controlOpen) {
                     controlOpen = !controlOpen
                     if (controlOpen) controlMode = "personalization"
