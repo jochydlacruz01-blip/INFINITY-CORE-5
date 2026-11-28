@@ -69,6 +69,7 @@ builder.WebHost.ConfigureKestrel(options =>
 });
 
 var app = builder.Build();
+app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
 app.Use(async (context, next) =>
 {
     context.Response.Headers.CacheControl = "no-store";
@@ -186,10 +187,45 @@ app.MapDelete("/v1/device/self", (HttpContext context) =>
     return Results.NoContent();
 });
 
-app.MapGet("/v1/tunnel/rdp", () => Results.Problem(
-    title: "Remote desktop unavailable",
-    detail: "The Windows RDP relay is not enabled in this source-only milestone.",
-    statusCode: StatusCodes.Status503ServiceUnavailable));
+app.MapGet("/v1/tunnel/rdp", async (HttpContext context) =>
+{
+    if (!RemoteDesktopPolicy.Enabled)
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        await context.Response.WriteAsJsonAsync(
+            new { error = "remote_desktop_disabled", detail = "Windows remote desktop remains hard-disabled pending acceptance." },
+            context.RequestAborted);
+        return;
+    }
+
+    var sessionId = context.Request.Query["sessionId"].ToString();
+    if (!TryAuthorizeSession(context, sessions, deviceRegistry, sessionId, out var session))
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
+    }
+    if (!session!.Capabilities.Contains("remote.display") ||
+        !session.Capabilities.Contains("remote.input"))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
+    if (!context.WebSockets.IsWebSocketRequest)
+    {
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        return;
+    }
+
+    var hostStatus = await WindowsRdpHostDiagnostics.InspectAsync(context.RequestAborted);
+    if (!hostStatus.ReadyForFutureRelay)
+    {
+        context.Response.StatusCode = StatusCodes.Status409Conflict;
+        await context.Response.WriteAsJsonAsync(hostStatus, context.RequestAborted);
+        return;
+    }
+
+    await new WindowsRdpTunnelRelay().RunAsync(context);
+});
 
 app.MapMethods("/v1/files", new[] { "GET", "POST", "DELETE" }, () => Results.Problem(
     title: "File transfer unavailable",
@@ -284,11 +320,14 @@ internal sealed class IdentitySessionStore
         string sessionId,
         string deviceId,
         string token,
-        DateTimeOffset expiresAtUtc)
+        DateTimeOffset expiresAtUtc,
+        IEnumerable<string> capabilities)
     {
         public string SessionId { get; } = sessionId;
         public string DeviceId { get; } = deviceId;
         public string Token { get; } = token;
+        public IReadOnlySet<string> Capabilities { get; } =
+            new HashSet<string>(capabilities, StringComparer.Ordinal);
         public DateTimeOffset ExpiresAtUtc { get; private set; } = expiresAtUtc;
         public long LastSequence { get; private set; }
 
@@ -311,12 +350,16 @@ internal sealed class IdentitySessionStore
 
     private readonly ConcurrentDictionary<string, Session> _sessions = new(StringComparer.Ordinal);
 
-    public Session Create(string deviceId)
+    public Session Create(string deviceId, IEnumerable<string>? capabilities = null)
     {
+        var grantedCapabilities = capabilities?.Distinct(StringComparer.Ordinal).ToArray()
+            ?? new[] { "identity.read" };
         var tokenBytes = RandomNumberGenerator.GetBytes(32);
         var token = Convert.ToBase64String(tokenBytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         CryptographicOperations.ZeroMemory(tokenBytes);
-        var session = new Session(Guid.NewGuid().ToString("D"), deviceId, token, DateTimeOffset.UtcNow.AddMinutes(15));
+        var session = new Session(
+            Guid.NewGuid().ToString("D"), deviceId, token,
+            DateTimeOffset.UtcNow.AddMinutes(15), grantedCapabilities);
         _sessions[session.SessionId] = session;
         return session;
     }
