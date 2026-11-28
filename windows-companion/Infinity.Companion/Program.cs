@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Host.UseWindowsService(options => options.ServiceName = "INFINITY Windows Companion");
+builder.Host.UseWindowsService(options => options.ServiceName = "INFINITYWindowsCompanion");
 
 var port = builder.Configuration.GetValue("Companion:Port", 7443);
 if (port is < 1024 or > 65535) throw new InvalidOperationException("Companion:Port must be between 1024 and 65535.");
