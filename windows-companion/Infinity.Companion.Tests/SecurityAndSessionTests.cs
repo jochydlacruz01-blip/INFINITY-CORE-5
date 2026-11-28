@@ -132,3 +132,41 @@ public sealed class IdentitySessionStoreTests
         Assert.True(store.TryGet(otherDevice.SessionId, otherDevice.Token, out _));
     }
 }
+
+public sealed class WindowsRdpHostDiagnosticsTests
+{
+    [Fact]
+    public void WindowsHomeIsNeverAcceptedAsAnRdpHost()
+    {
+        var status = WindowsRdpHostDiagnostics.Evaluate(
+            "Windows Home",
+            new WindowsRdpHostDiagnostics.Inputs("Core", true, true, true));
+
+        Assert.False(status.IsSupportedWindowsEdition);
+        Assert.False(status.ReadyForFutureRelay);
+        Assert.Contains(status.Blockers, blocker => blocker.Contains("Home"));
+    }
+
+    [Fact]
+    public void ProEditionRequiresRdpNlaAndLocalListener()
+    {
+        var status = WindowsRdpHostDiagnostics.Evaluate(
+            "Windows Pro",
+            new WindowsRdpHostDiagnostics.Inputs("Professional", true, true, true));
+
+        Assert.True(status.IsSupportedWindowsEdition);
+        Assert.True(status.ReadyForFutureRelay);
+        Assert.Empty(status.Blockers);
+    }
+
+    [Fact]
+    public void DisabledNlaBlocksFutureRelayEvenWhenRdpListenerIsPresent()
+    {
+        var status = WindowsRdpHostDiagnostics.Evaluate(
+            "Windows Pro",
+            new WindowsRdpHostDiagnostics.Inputs("Professional", true, false, true));
+
+        Assert.False(status.ReadyForFutureRelay);
+        Assert.Contains(status.Blockers, blocker => blocker.Contains("NLA"));
+    }
+}
