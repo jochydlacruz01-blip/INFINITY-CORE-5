@@ -15,7 +15,7 @@ internal sealed class DeviceRegistry
         DateTimeOffset ApprovedAtUtc,
         DateTimeOffset LastSeenUtc);
 
-    internal sealed record RegistryDocument(
+    public sealed record RegistryDocument(
         int SchemaVersion,
         DeviceRecord[] Approved,
         string[] Revoked);
@@ -116,7 +116,8 @@ internal sealed class DeviceRegistry
         var json = File.ReadAllText(_path);
         var document = JsonSerializer.Deserialize<RegistryDocument>(json)
             ?? throw new InvalidDataException("The INFINITY device registry is invalid.");
-        if (document.SchemaVersion != 1 || document.Approved.Length > 1024 || document.Revoked.Length > 4096)
+        if (document.SchemaVersion != 1 || document.Approved is null || document.Revoked is null ||
+            document.Approved.Length > 1024 || document.Revoked.Length > 4096)
             throw new InvalidDataException("The INFINITY device registry schema or size is invalid.");
 
         foreach (var item in document.Approved)
