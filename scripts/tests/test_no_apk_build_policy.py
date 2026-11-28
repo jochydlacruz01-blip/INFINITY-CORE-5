@@ -439,6 +439,10 @@ jobs:
       - run: |
           keytool -genkeypair -storetype PKCS12 -dname "CN=INFINITY VALIDATION ONLY"
       - run: |
+          export INFINITY_KEYSTORE_FILE=/tmp/validation.p12
+          export INFINITY_KEYSTORE_PASSWORD=ephemeral
+          export INFINITY_KEY_ALIAS=infinity-validation-only
+          export INFINITY_KEY_PASSWORD=ephemeral
           gradle -PINFINITY_BUILD_FREERDP_NATIVE=true -PINFINITY_REMOTE_ACCEPTANCE_BUILD=true -PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH=2000000000 testReleaseUnitTest lintRelease assembleRelease
           echo FILE_TRANSFER_ENABLED=false
           echo CLIPBOARD_REDIRECTION_ENABLED=false
@@ -446,11 +450,13 @@ jobs:
       - run: |
           APK="app/build/outputs/apk/release/app-release.apk"
           "${APKSIGNER}" verify --verbose --print-certs "${APK}"
-          APK_CERT_SHA256="$(keytool -exportcert -storetype PKCS12 | sha256sum)"
-          KEYSTORE_CERT_SHA256=abc
+          APK_CERT_SHA256="$(sed -nE 's/.*certificate SHA-256 digest: ([0-9a-fA-F]{64}).*/\1/p' release-validation-signature.txt)"
+          KEYSTORE_CERT_SHA256="$(keytool -exportcert -keystore "${INFINITY_KEYSTORE_FILE}" -storetype PKCS12 -storepass "${INFINITY_KEYSTORE_PASSWORD}" -alias "${INFINITY_KEY_ALIAS}" | sha256sum)"
           echo "certificate SHA-256 digest"
-          echo "versionCode='8' versionName='0.11.0'"
-          readelf -h app-release.apk
+          AAPT="$(find "${ANDROID_HOME}/build-tools" -name aapt | tail -n 1)"
+          "\${AAPT}" dump badging "${APK}" | grep -Fq "versionCode='8' versionName='0.11.0'"
+          echo "lib/arm64-v8a/libfreerdp3.so"
+          readelf -h lib/arm64-v8a/libfreerdp3.so
           sha256sum "${APK}"
       - uses: actions/upload-artifact@v7
         with:
@@ -461,6 +467,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 """
+
 
 
     def test_instrumented_android_ui_reports_are_allowed(self):
