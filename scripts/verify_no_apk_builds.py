@@ -332,7 +332,7 @@ def _audit_file(workflow: Path) -> list[str]:
     if (gradle_build or has_apk_output) and not (disabled_apk_workflow or safe_debug_workflow or safe_freerdp_native):
         findings.append(f"{workflow}: APK build, signing, or publication route is not disabled")
 
-    if not (disabled_apk_workflow or safe_debug_workflow or safe_release_validation or safe_freerdp_native):
+    if not (disabled_apk_workflow or safe_debug_workflow or safe_freerdp_native):
         for block in _artifact_steps(content):
             path_match = re.search(
                 r"(?ims)^[ ]*path[ ]*:[ ]*(.*?)(?=^[ ]*[a-zA-Z_-]+[ ]*:|\Z)",
@@ -380,4 +380,4 @@ if __name__ == "__main__":
     if errors:
         print("\n".join("FAIL: " + error for error in errors))
         raise SystemExit(1)
-    print("Workflow policy passed: APK routes remain restricted; FreeRDP exception is limited to native ARM64 libraries and AAR inspection")
+    print("Workflow policy passed: Release APK is gated behind source verification and ephemeral signing; FreeRDP native exception remains ARM64-only")
