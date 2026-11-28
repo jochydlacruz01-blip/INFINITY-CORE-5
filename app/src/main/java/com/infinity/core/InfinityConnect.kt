@@ -148,7 +148,7 @@ private fun saveInfinityProfiles(
         )
     }
 
-    context.getSharedPreferences(
+    return context.getSharedPreferences(
         INFINITY_CONNECT_PREFS,
         Context.MODE_PRIVATE
     ).edit()
