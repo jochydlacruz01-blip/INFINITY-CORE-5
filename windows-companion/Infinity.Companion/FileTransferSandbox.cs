@@ -56,7 +56,7 @@ internal sealed class FileTransferSandbox
             if (current.FileCount >= _maxFilesPerDevice)
                 throw new InvalidOperationException("The per-device file-count quota has been reached.");
 
-            var fileId = Guid.NewGuid().ToString("N");
+            var fileId = Guid.NewGuid().ToString("D");
             var blobPath = Path.Combine(deviceDirectory, fileId + ".blob");
             var metadataPath = Path.Combine(deviceDirectory, fileId + ".json");
             var temporaryBlob = Path.Combine(deviceDirectory, "." + fileId + "." + Guid.NewGuid().ToString("N") + ".tmp");
@@ -285,8 +285,9 @@ internal sealed class FileTransferSandbox
 
     private static void ValidateFileId(string fileId)
     {
-        if (fileId.Length != 32 || fileId.Any(character => !Uri.IsHexDigit(character)))
-            throw new ArgumentException("File ID must be a 32-character GUID in N format.", nameof(fileId));
+        if (!Guid.TryParseExact(fileId, "D", out var parsed) ||
+            !string.Equals(parsed.ToString("D"), fileId, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("File ID must be a canonical GUID in D format.", nameof(fileId));
     }
 
     private static void TryDelete(string path)
