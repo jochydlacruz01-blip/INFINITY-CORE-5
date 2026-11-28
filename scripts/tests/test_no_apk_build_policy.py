@@ -373,8 +373,8 @@ jobs:
 
     def test_release_job_rejects_missing_aapt_badging_verification(self):
         content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
-            r'"${AAPT}" dump badging "${APK}" | grep -Fq "versionCode=\'8\' versionName=\'0.11.0\'"',
-            "echo skipped package identity verification",
+            '''          "${AAPT}" dump badging "${APK}" | grep -Fq "versionCode='8' versionName='0.11.0'"''',
+            "          echo skipped package identity verification",
         )
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
 
