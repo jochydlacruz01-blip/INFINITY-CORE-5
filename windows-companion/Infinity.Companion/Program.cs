@@ -356,17 +356,23 @@ internal sealed class IdentitySessionStore
             new HashSet<string>(capabilities, StringComparer.Ordinal);
         public DateTimeOffset ExpiresAtUtc { get; private set; } = expiresAtUtc;
         public long LastSequence { get; private set; }
+        private bool _revoked;
 
         public bool IsExpired
         {
-            get { lock (this) return DateTimeOffset.UtcNow >= ExpiresAtUtc; }
+            get { lock (this) return _revoked || DateTimeOffset.UtcNow >= ExpiresAtUtc; }
+        }
+
+        public void Revoke()
+        {
+            lock (this) _revoked = true;
         }
 
         public bool Renew(long sequence)
         {
             lock (this)
             {
-                if (DateTimeOffset.UtcNow >= ExpiresAtUtc || sequence <= LastSequence) return false;
+                if (_revoked || DateTimeOffset.UtcNow >= ExpiresAtUtc || sequence <= LastSequence) return false;
                 LastSequence = sequence;
                 ExpiresAtUtc = DateTimeOffset.UtcNow.AddMinutes(15);
                 return true;
@@ -411,13 +417,20 @@ internal sealed class IdentitySessionStore
     }
 
     public bool Renew(Session session, long sequence) => session.Renew(sequence);
-    public void Revoke(Session session) => _sessions.TryRemove(session.SessionId, out _);
+    public void Revoke(Session session)
+    {
+        session.Revoke();
+        _sessions.TryRemove(session.SessionId, out _);
+    }
 
     public void RevokeDevice(string deviceId)
     {
         foreach (var pair in _sessions)
-            if (string.Equals(pair.Value.DeviceId, deviceId, StringComparison.Ordinal))
-                _sessions.TryRemove(pair.Key, out _);
+        {
+            if (!string.Equals(pair.Value.DeviceId, deviceId, StringComparison.Ordinal)) continue;
+            pair.Value.Revoke();
+            _sessions.TryRemove(pair.Key, out _);
+        }
     }
 }
 
