@@ -148,12 +148,15 @@ internal class InfinityConnectSessionSupervisorService : Service() {
 
     private fun clearPersistedRemoteGrant(config: InfinityConnectSessionConfig) {
         val prefs = getSharedPreferences("infinity_connect_enrollment", Context.MODE_PRIVATE)
-        if (prefs.getString("remote_session_id", null) == config.sessionId) {
-            prefs.edit()
-                .remove("remote_session_id")
-                .remove("remote_session_expiry")
-                .remove("remote_revocation_pending_session_id")
-                .apply()
+        val ownsSavedGrant = prefs.getString("remote_session_id", null) == config.sessionId
+        val ownsPendingMarker = prefs.getString("remote_revocation_pending_session_id", null) == config.sessionId
+        val editor = prefs.edit()
+        if (ownsSavedGrant) {
+            editor.remove("remote_session_id").remove("remote_session_expiry")
+        }
+        if (ownsPendingMarker) editor.remove("remote_revocation_pending_session_id")
+        editor.apply()
+        if (ownsSavedGrant) {
             runCatching {
                 InfinityConnectCredentialVault(applicationContext).delete(
                     "windows-device:${config.expectedDeviceId}",
@@ -288,13 +291,15 @@ internal object InfinityConnectSessionSupervisorRuntime {
         require(config.sessionId.isNotBlank() && config.sessionToken.isNotBlank())
         synchronized(gate) {
             val active = current.get()
-            context.getSharedPreferences("infinity_connect_enrollment", Context.MODE_PRIVATE)
-                .edit()
-                .putString("remote_revocation_pending_session_id", config.sessionId)
-                .commit()
             check(active == null || active == config) {
                 "INFINITY CONNECT already supervises a different authorized session."
             }
+            check(
+                context.getSharedPreferences("infinity_connect_enrollment", Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("remote_revocation_pending_session_id", config.sessionId)
+                    .commit()
+            ) { "No se pudo guardar la solicitud de revocación pendiente." }
             if (active == null) {
                 current.set(config)
                 lastActivityElapsed.set(0L)
