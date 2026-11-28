@@ -1,7 +1,9 @@
 name: PROJECT INFINITY 0.11 - TEMPORARY RELEASE VALIDATION APK
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - INFINITY-0.11-VIRTUAL-DESKTOPS
 
 permissions:
   contents: read
@@ -12,7 +14,7 @@ concurrency:
 
 jobs:
   build-release-validation:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS' }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS' }}
     name: Build and verify ephemeral-signed Release validation APK
     runs-on: ubuntu-latest
     timeout-minutes: 90

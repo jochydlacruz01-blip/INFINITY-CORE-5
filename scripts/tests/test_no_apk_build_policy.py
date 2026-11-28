@@ -368,16 +368,24 @@ jobs:
           retention-days: 14
 """
 
-    def test_authorized_manual_ephemeral_release_validation_workflow_is_allowed(self):
+    def test_authorized_branch_push_ephemeral_release_validation_workflow_is_allowed(self):
         self.assertEqual(
             audit_named_workflow("android-validation-release.yml", self._authorized_release_validation_workflow_fixture()),
             [],
         )
 
-    def test_release_validation_push_trigger_is_rejected(self):
+    def test_release_validation_wrong_push_branch_is_rejected(self):
         content = self._authorized_release_validation_workflow_fixture().replace(
-            "  workflow_dispatch:\n",
-            "  workflow_dispatch:\n  push:\n    branches:\n      - INFINITY-0.11-VIRTUAL-DESKTOPS\n",
+            "      - INFINITY-0.11-VIRTUAL-DESKTOPS",
+            "      - main",
+            1,
+        )
+        self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
+
+    def test_release_validation_additional_trigger_is_rejected(self):
+        content = self._authorized_release_validation_workflow_fixture().replace(
+            "      - INFINITY-0.11-VIRTUAL-DESKTOPS\\npermissions:",
+            "      - INFINITY-0.11-VIRTUAL-DESKTOPS\\n  pull_request:\\npermissions:",
             1,
         )
         self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
@@ -399,14 +407,16 @@ jobs:
         self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
 
     def _authorized_release_validation_workflow_fixture(self):
-        return r"""name: PROJECT INFINITY 0.10 - RELEASE VALIDATION APK (EPHEMERAL SIGNING)
+        return r"""name: PROJECT INFINITY 0.11 - TEMPORARY RELEASE VALIDATION APK (EPHEMERAL SIGNING)
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - INFINITY-0.11-VIRTUAL-DESKTOPS
 permissions:
   contents: read
 jobs:
   build-release-validation:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS' }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -425,7 +435,7 @@ jobs:
           sha256sum "\${APK}"
       - uses: actions/upload-artifact@v7
         with:
-          name: PROJECT-INFINITY-0.10-RELEASE-VALIDATION-APK
+          name: PROJECT-INFINITY-0.11-TEMPORARY-RELEASE-APK
           path: |
             app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

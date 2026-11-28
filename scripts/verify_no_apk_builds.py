@@ -179,19 +179,14 @@ def _is_safe_manual_debug_apk_workflow(path: Path, content: str) -> bool:
 
 
 def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> bool:
-    """Allow only a manually dispatched, branch-pinned ephemeral-key validation Release APK."""
+    """Allow only a push-triggered, branch-pinned Release validation APK with ephemeral signing."""
     if path.name != MANUAL_RELEASE_VALIDATION_WORKFLOW:
         return False
+    trigger_match = re.search(r"(?ms)^on:\n(.*?)^permissions:", content)
+    expected_trigger = "  push:\n    branches:\n      - " + AUTHORIZED_DEBUG_BRANCH + "\n"
     required = (
-        (lambda match: bool(
-            match and re.fullmatch(r"  workflow_dispatch:\n\s*", match.group(1))
-        ))(re.search(r"(?ms)^on:\n(.*?)^permissions:", content)),
-        re.search(
-            r"(?m)^    if:\s*\$\{\{\s*github\.event_name\s*==\s*'workflow_dispatch'\s*&&\s*github\.ref\s*==\s*'refs/heads/"
-            + re.escape(AUTHORIZED_DEBUG_BRANCH)
-            + r"'\s*\}\}\s*$",
-            content,
-        ),
+        bool(trigger_match and trigger_match.group(1) == expected_trigger),
+        re.search(r"(?m)^    if:\s*\$\{\{\s*github\.event_name\s*==\s*'push'\s*&&\s*github\.ref\s*==\s*'refs/heads/" + re.escape(AUTHORIZED_DEBUG_BRANCH) + r"'\s*\}\}\s*$", content),
         re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", content),
         re.search(r"(?m)^\s+ref:\s*" + re.escape(AUTHORIZED_DEBUG_BRANCH) + r"\s*$", content),
         re.search(r"keytool\s+-genkeypair", content),
@@ -208,15 +203,14 @@ def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> boo
         re.search(r"APKSIGNER.*verify\s+--verbose\s+--print-certs", content),
         re.search(r"sha256sum", content),
         re.search(r"actions/upload-artifact@", content),
-        re.search(r"PROJECT-INFINITY-0\.10-RELEASE-VALIDATION-APK", content),
+        re.search(r"PROJECT-INFINITY-0\.11-TEMPORARY-RELEASE-APK", content),
         re.search(r"retention-days:\s*7", content),
     )
     if not all(required):
         return False
     forbidden = (
-        r"(?i)secrets\.|softprops/action-gh-release|gh\s+release|"
-        r"actions/upload-release-asset|contents:\s*write|packages:\s*write|"
-        r"INFINITY_KEYSTORE_BASE64"
+        r"(?i)secrets\.|softprops/action-gh-release|gh\s+release|actions/upload-release-asset|"
+        r"contents:\s*write|packages:\s*write|INFINITY_KEYSTORE_BASE64|pull_request:|workflow_dispatch:|schedule:"
     )
     if re.search(forbidden, content):
         return False
@@ -226,7 +220,7 @@ def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> boo
     artifact_block = artifact_blocks[0]
     return bool(
         "app/build/outputs/apk/release/app-release.apk" in artifact_block
-        and re.search(r"(?m)^\s+name:\s*PROJECT-INFINITY-0\.10-RELEASE-VALIDATION-APK\s*$", artifact_block)
+        and re.search(r"(?m)^\s+name:\s*PROJECT-INFINITY-0\.11-TEMPORARY-RELEASE-APK\s*$", artifact_block)
         and "if-no-files-found: error" in artifact_block
     )
 
