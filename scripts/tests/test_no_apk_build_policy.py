@@ -244,6 +244,38 @@ jobs:
 """
         self.assertEqual(audit_named_workflow("publish-release.yml", content), [])
 
+    def test_all_manual_apk_workflows_are_accepted_only_when_disabled(self):
+        disabled = """name: blocked APK workflow
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    if: false # source-only recovery
+    steps:
+      - run: gradle assembleRelease
+      - uses: actions/upload-artifact@v7
+        with:
+          name: validation.apk
+          path: app/build/outputs/apk/release/app-release.apk
+"""
+        for workflow_name in ("android.yml", "android-validation-release.yml", "publish-release.yml"):
+            with self.subTest(workflow=workflow_name):
+                self.assertEqual(audit_named_workflow(workflow_name, disabled), [])
+
+    def test_manual_apk_workflow_with_enabled_job_is_rejected(self):
+        enabled = """name: blocked APK workflow
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    if: true
+    steps:
+      - run: gradle assembleRelease
+"""
+        for workflow_name in ("android.yml", "android-validation-release.yml"):
+            with self.subTest(workflow=workflow_name):
+                self.assertTrue(audit_named_workflow(workflow_name, enabled))
+
     def test_manual_apk_workflow_without_job_gate_is_rejected(self):
         content = """name: legacy release
 on:
