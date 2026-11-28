@@ -3531,45 +3531,42 @@ private fun openInfinityWindow(
         "settings" to "Preferencias",
         "about" to "Acerca de INFINITY"
     )
-    val existing = windows.indexOfFirst { it.kind == id && it.workspace == workspace }
     val windowId = infinityWindowIdentity(id, workspace)
-    if (existing >= 0) {
-        windowManager.restore(windowId)
-    } else {
-        val availableHeight = (safeBottom - safeTop).coerceAtLeast(1f)
-        val (windowWidth, windowHeight) = infinityInitialWindowSize(
-            viewportWidth,
-            availableHeight
-        )
-        val (windowX, windowY) = infinityInitialWindowPosition(
-            infinityWorkspaceWindowCount(
-                windows.map { it.id },
-                windows.associate { it.id to it.workspace },
-                workspace
-            ),
-            viewportWidth,
-            availableHeight,
-            windowWidth,
-            windowHeight
-        )
-        windows.add(
-            DeskWindow(
-                id = windowId,
-                title = titles[id] ?: "INFINITY",
-                kind = id,
-                x = windowX,
-                y = safeTop + windowY,
-                width = windowWidth,
-                height = windowHeight,
-                workspace = workspace
-            )
-        )
+    val existing = windows.firstOrNull { it.kind == id && it.workspace == workspace }
+    if (existing != null) {
+        windowManager.restore(existing.id)
+        return existing.id
     }
 
-    // Every entry point (desktop shortcut, START, dashboard and context menu) uses this
-    // factory. Restore/open must also raise an existing window in the visual stack;
-    // assigning focusedWindowId alone does not change the draw order of AURORA siblings.
-    windowManager.focus(windowId)
+    val availableHeight = (safeBottom - safeTop).coerceAtLeast(1f)
+    val (windowWidth, windowHeight) = infinityInitialWindowSize(
+        viewportWidth,
+        availableHeight
+    )
+    val (windowX, windowY) = infinityInitialWindowPosition(
+        infinityWorkspaceWindowCount(
+            windows.map { it.id },
+            windows.associate { it.id to it.workspace },
+            workspace
+        ),
+        viewportWidth,
+        availableHeight,
+        windowWidth,
+        windowHeight
+    )
+    val opened = windowManager.openOrRestore(
+        DeskWindow(
+            id = windowId,
+            title = titles[id] ?: "INFINITY",
+            kind = id,
+            x = windowX,
+            y = safeTop + windowY,
+            width = windowWidth,
+            height = windowHeight,
+            workspace = workspace
+        )
+    )
+    if (!opened) return windowId
     return windowId
 }
 
