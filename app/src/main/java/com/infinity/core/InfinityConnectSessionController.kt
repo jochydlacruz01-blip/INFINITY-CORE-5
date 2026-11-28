@@ -1,6 +1,8 @@
 package com.infinity.core
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -10,6 +12,7 @@ import kotlinx.coroutines.sync.withLock
  */
 class InfinityConnectSessionController(private val engine: InfinityConnectEngine) {
     private val mutex = Mutex()
+    private val engineMutex = Mutex()
     val lifecycle = InfinityConnectSessionLifecycle()
 
     suspend fun connect(target: InfinityConnectTarget, sink: (InfinityConnectSessionState, String?) -> Unit = { _, _ -> }) {
@@ -23,21 +26,28 @@ class InfinityConnectSessionController(private val engine: InfinityConnectEngine
             sink(lifecycle.state, null)
         }
         try {
-            engine.connect(target) { event ->
-                when (event) {
-                    InfinityConnectEngineEvent.Connecting -> move(InfinityConnectSessionState.CONNECTING, sink)
-                    InfinityConnectEngineEvent.Authenticating -> move(InfinityConnectSessionState.AUTHENTICATING, sink)
-                    InfinityConnectEngineEvent.Connected -> move(InfinityConnectSessionState.CONNECTED, sink)
-                    is InfinityConnectEngineEvent.Failure -> fail(event.message, sink)
-                    InfinityConnectEngineEvent.Disconnected -> moveToIdle(sink)
+            engineMutex.withLock {
+                engine.connect(target) { event ->
+                    when (event) {
+                        InfinityConnectEngineEvent.Connecting -> move(InfinityConnectSessionState.CONNECTING, sink)
+                        InfinityConnectEngineEvent.Authenticating -> move(InfinityConnectSessionState.AUTHENTICATING, sink)
+                        InfinityConnectEngineEvent.Connected -> move(InfinityConnectSessionState.CONNECTED, sink)
+                        is InfinityConnectEngineEvent.Failure -> fail(event.message, sink)
+                        InfinityConnectEngineEvent.Disconnected -> moveToIdle(sink)
+                    }
                 }
             }
+            if (lifecycle.state == InfinityConnectSessionState.FAILED) {
+                disconnectEngineSafely()
+            }
         } catch (cancelled: CancellationException) {
-            // Leave no stale CONNECTING/AUTHENTICATING state after a caller cancels the attempt.
+            // Tear down a partially-created native transport before exposing an idle state.
+            disconnectEngineSafely()
             moveToIdle(sink)
             throw cancelled
         } catch (_: Exception) {
             // Native engines may include hostnames, account names, or protocol details in errors.
+            disconnectEngineSafely()
             fail("No se pudo completar la conexión.", sink)
         } finally {
             target.password?.fill('\u0000')
@@ -61,7 +71,7 @@ class InfinityConnectSessionController(private val engine: InfinityConnectEngine
             }
         }
         try {
-            engine.disconnect()
+            engineMutex.withLock { engine.disconnect() }
         } catch (cancelled: CancellationException) {
             // Restore a consistent lifecycle while preserving structured cancellation.
             moveToIdle(sink)
@@ -70,6 +80,18 @@ class InfinityConnectSessionController(private val engine: InfinityConnectEngine
             // Native disconnect diagnostics are intentionally not exposed to the UI.
         }
         moveToIdle(sink)
+    }
+
+    private suspend fun disconnectEngineSafely() {
+        withContext(NonCancellable) {
+            engineMutex.withLock {
+                try {
+                    engine.disconnect()
+                } catch (_: Exception) {
+                    // Preserve the original connection/cancellation failure.
+                }
+            }
+        }
     }
 
     private fun move(next: InfinityConnectSessionState, sink: (InfinityConnectSessionState, String?) -> Unit) {

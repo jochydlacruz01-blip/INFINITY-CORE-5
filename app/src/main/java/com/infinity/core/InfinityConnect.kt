@@ -326,10 +326,18 @@ fun InfinityConnectPanel() {
                                 }
                                 OutlinedButton(
                                     onClick = {
-                                        profiles.remove(profile)
-                                        credentialVault.delete(profile.address)
-                                        saveInfinityProfiles(context, profiles)
-                                        notifyUser("Perfil eliminado")
+                                        val updatedProfiles = profiles.filterNot { it.address == profile.address }
+                                        if (!saveInfinityProfiles(context, updatedProfiles)) {
+                                            notifyUser("No se pudo guardar la eliminación del perfil.")
+                                        } else {
+                                            profiles.clear()
+                                            profiles.addAll(updatedProfiles)
+                                            val credentialRemoved = credentialVault.delete(profile.address)
+                                            notifyUser(
+                                                if (credentialRemoved) "Perfil eliminado"
+                                                else "Perfil eliminado; no se pudo confirmar el borrado de su credencial."
+                                            )
+                                        }
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("Eliminar computadora") }

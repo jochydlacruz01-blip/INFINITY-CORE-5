@@ -94,12 +94,13 @@ class InfinityConnectSessionControllerTest {
     }
 
     @Test fun coroutineCancellationIsPropagatedAndPasswordIsCleared() = runBlocking {
+        var cleanupCalled = false
         val engine = object : InfinityConnectEngine {
             override val isConnected = false
             override suspend fun connect(target: InfinityConnectTarget, eventSink: (InfinityConnectEngineEvent) -> Unit) {
                 throw CancellationException("cancelled")
             }
-            override suspend fun disconnect() {}
+            override suspend fun disconnect() { cleanupCalled = true }
         }
         val secret = charArrayOf('s', 'e', 'c', 'r', 'e', 't')
         val controller = InfinityConnectSessionController(engine)
@@ -110,6 +111,7 @@ class InfinityConnectSessionControllerTest {
             propagated = true
         }
         assertTrue(propagated)
+        assertTrue(cleanupCalled)
         assertArrayEquals(CharArray(secret.size) { '\u0000' }, secret)
         assertEquals(InfinityConnectSessionState.IDLE, controller.lifecycle.state)
     }
