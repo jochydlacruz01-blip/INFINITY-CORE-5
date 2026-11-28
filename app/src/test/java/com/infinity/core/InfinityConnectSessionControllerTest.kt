@@ -139,4 +139,19 @@ class InfinityConnectSessionControllerTest {
         assertTrue(propagated)
         assertEquals(InfinityConnectSessionState.IDLE, controller.lifecycle.state)
     }
+
+    @Test fun defaultEngineFactoryFailsClosedWithoutStartingRemoteSession() = runBlocking {
+        val engine = InfinityConnectDisabledEngineFactory.create()
+        val controller = InfinityConnectSessionController(engine)
+        var connectedEventReceived = false
+
+        controller.connect(InfinityConnectTarget("example.invalid", username = "user")) { state, _ ->
+            if (state == InfinityConnectSessionState.CONNECTED) connectedEventReceived = true
+        }
+
+        assertFalse(engine.isConnected)
+        assertFalse(connectedEventReceived)
+        assertEquals(InfinityConnectSessionState.FAILED, controller.lifecycle.state)
+        assertEquals("No se pudo completar la conexión.", controller.lifecycle.failureMessage)
+    }
 }

@@ -4,9 +4,6 @@ on:
   pull_request:
     branches:
       - INFINITY-0.9
-  push:
-    branches:
-      - INFINITY-AURORA-NEXT-INTEGRATED
   workflow_dispatch:
 
 permissions:
@@ -64,10 +61,10 @@ jobs:
           chmod 600 "${RUNNER_TEMP}/infinity-release.jks"
 
       - name: Run Debug and Release unit tests
-        run: gradle testDebugUnitTest testReleaseUnitTest --stacktrace
+        run: gradle testDebugUnitTest testReleaseUnitTest --no-parallel --max-workers=2 --stacktrace
 
       - name: Run Android lint for Debug and Release
-        run: gradle lintDebug lintRelease --stacktrace
+        run: gradle lintDebug lintRelease --no-parallel --max-workers=2 --stacktrace
 
       - name: Build Debug and Release APKs with existing signing identity
         env:
@@ -80,7 +77,7 @@ jobs:
           test -n "${INFINITY_KEYSTORE_PASSWORD}"
           test -n "${INFINITY_KEY_ALIAS}"
           test -n "${INFINITY_KEY_PASSWORD}"
-          gradle assembleDebug assembleRelease --stacktrace
+          gradle assembleDebug assembleRelease --no-parallel --max-workers=2 --stacktrace
 
       - name: Verify signed Release APK
         shell: bash

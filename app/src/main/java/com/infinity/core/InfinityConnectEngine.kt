@@ -30,3 +30,25 @@ interface InfinityConnectEngine {
 fun interface InfinityConnectEngineFactory {
     fun create(): InfinityConnectEngine
 }
+
+
+/**
+ * Fail-closed factory used until the reviewed RDP transport is integrated.
+ * It deliberately cannot create a network socket or establish a remote session.
+ */
+object InfinityConnectDisabledEngineFactory : InfinityConnectEngineFactory {
+    override fun create(): InfinityConnectEngine = DisabledInfinityConnectEngine
+}
+
+private object DisabledInfinityConnectEngine : InfinityConnectEngine {
+    override val isConnected: Boolean = false
+
+    override suspend fun connect(
+        target: InfinityConnectTarget,
+        eventSink: (InfinityConnectEngineEvent) -> Unit
+    ) {
+        eventSink(InfinityConnectEngineEvent.Failure("El motor RDP todavía no está habilitado."))
+    }
+
+    override suspend fun disconnect() = Unit
+}
