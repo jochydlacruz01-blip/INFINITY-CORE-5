@@ -325,7 +325,7 @@ fun InfinityConnectEnrollmentPanel() {
                                         "El PC todavía no cumple los requisitos para alojar RDP."
                                     })
                                     preflight.blockers.forEach { blocker ->
-                                        append("\\n• ")
+                                        append("\n• ")
                                         append(blocker)
                                     }
                                 }
