@@ -44,6 +44,36 @@ remote desktop release.
 Windows Home is reported as unsupported for hosting RDP. Host preflight is diagnostic only;
 it does not enable RDP or accept remote control.
 
+## File sandbox source milestone (still disabled)
+
+The Windows source now includes a per-device storage sandbox and guarded API handlers.
+The compile-time `FileTransferPolicy.Enabled` constant is `false`, and
+`FileTransfer:Enabled` in appsettings is also `false`. Both conditions must be true
+before the handlers can perform storage operations; the current build therefore returns
+HTTP 503 for every file endpoint. No Android file-transfer capability is issued.
+
+Sandbox design:
+- Device directories are derived from SHA-256(device ID); client input is never used as
+  a filesystem path. File identifiers are server-generated GUIDs in N format.
+- A device receives a default 500 MiB storage quota, at most 100 files and a 50 MiB
+  maximum per file. The upload limit is also enforced while streaming, including requests
+  without Content-Length.
+- SHA-256 is computed while streaming into a unique temporary file and compared in
+  constant time with the required `X-INFINITY-SHA256` header.
+- File bytes and metadata are flushed before same-directory atomic rename. If metadata
+  publication fails, the published blob is removed. Temporary files are cleaned on normal
+  failure; orphaned blobs after process/power loss remain quota-accounted.
+- Downloads re-check length and SHA-256 before returning bytes. Metadata, blobs, and
+  device directories reject reparse points; files belonging to another device are never
+  resolved through the requesting device's directory.
+- Per-device in-process locks serialize quota accounting and mutations. Storage root and
+  quota values are administrator configuration, not request parameters.
+
+This is a source implementation, not an enabled transfer feature. Before any activation,
+the API still needs an explicit session capability and consent flow, audit retention policy,
+malware/content scanning decision, crash-recovery review, Windows ACL verification, and
+automated .NET build/test evidence. Do not change either disabled switch as part of review.
+
 ## Network reachability
 
 The Companion does not create a VPN or relay by itself. Android and Windows must already
@@ -145,7 +175,7 @@ It does not start the service or perform a network check.
 
 - RDP WebSocket data plane, remote session capability grants and per-session loopback-only relay.
 - Secure remote display/input pipeline and hard teardown on timeout, revoke or app exit.
-- Sandboxed file transfer, quotas, scanning policy and audit trail.
+- File sandbox automated validation, explicit session capability/consent, scanning policy and audit trail.
 - Automated .NET build/test execution and source-only CI verification.
 - Security review of local CA key custody, service ACLs, certificate pin rotation and firewall deployment.
 
