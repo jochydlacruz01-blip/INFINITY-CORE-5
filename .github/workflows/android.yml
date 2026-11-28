@@ -13,7 +13,7 @@ concurrency:
 jobs:
   build-debug-test-apk:
     # Manual dispatch is allowed only when the selected ref is the authorized PR #87 branch.
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+    if: false # DISABLED: APK generation is prohibited during source-only recovery.
     name: Build and verify DEBUG test APK only
     runs-on: ubuntu-latest
     timeout-minutes: 90
