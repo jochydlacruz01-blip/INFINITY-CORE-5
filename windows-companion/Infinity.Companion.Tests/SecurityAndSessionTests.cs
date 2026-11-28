@@ -13,7 +13,8 @@ public sealed class DeviceRegistryTests
         var path = NewRegistryPath();
         try
         {
-            var registry = new DeviceRegistry(path, new[] { deviceId });
+            var registry = new DeviceRegistry(path);
+            registry.Approve(deviceId, approvedCertificate);
 
             Assert.True(registry.TryAuthorize(deviceId, approvedCertificate, out var record));
             Assert.NotNull(record);
@@ -43,7 +44,7 @@ public sealed class DeviceRegistryTests
             Assert.True(firstProcessRegistry.Revoke(deviceId));
 
             // Re-seeding from appsettings must not silently re-authorize a revoked device.
-            var restartedRegistry = new DeviceRegistry(path, new[] { deviceId });
+            var restartedRegistry = new DeviceRegistry(path);
             Assert.True(restartedRegistry.IsRevoked(deviceId));
             Assert.False(restartedRegistry.TryAuthorize(deviceId, certificate, out _));
         }
@@ -61,7 +62,7 @@ public sealed class DeviceRegistryTests
         var path = NewRegistryPath();
         try
         {
-            var registry = new DeviceRegistry(path, Array.Empty<string>());
+            var registry = new DeviceRegistry(path);
             Assert.False(registry.TryAuthorize(deviceId, certificate, out _));
         }
         finally
