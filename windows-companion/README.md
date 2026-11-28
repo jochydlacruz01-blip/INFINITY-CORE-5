@@ -106,7 +106,7 @@ registry directory. The installer does not start the service or perform a networ
 
 ## Remaining work before remote desktop can be enabled
 
-- CA revocation checking (CRL/OCSP) and automated certificate renewal.
+- Automated certificate renewal. The CA must publish reachable CRLs/OCSP endpoints; the Companion performs online chain revocation checking and fails closed if status cannot be established.
 - RDP WebSocket data plane, session capability grants and per-session loopback-only relay.
 - Secure remote display/input pipeline and hard teardown on timeout, revoke or app exit.
 - Sandboxed file transfer, quotas, scanning policy and audit trail.
