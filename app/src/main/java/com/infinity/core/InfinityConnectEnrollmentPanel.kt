@@ -58,6 +58,7 @@ fun InfinityConnectEnrollmentPanel() {
     var confirmForget by remember { mutableStateOf(false) }
     var confirmDeviceRevocation by remember { mutableStateOf(false) }
     var deviceStatus by remember { mutableStateOf<String?>(null) }
+    var hostReadiness by remember { mutableStateOf<String?>(null) }
     var confirmSessionConsent by remember { mutableStateOf(false) }
     var identityVerified by remember { mutableStateOf(false) }
     var sessionActive by remember { mutableStateOf(false) }
@@ -296,6 +297,47 @@ fun InfinityConnectEnrollmentPanel() {
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Consultar dispositivo autorizado") }
                 deviceStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            val result = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    InfinityConnectMtlsTransport().fetchWindowsRdpHostPreflight(
+                                        companionBaseUrl(companionHost, companionPort),
+                                        CONNECT_CLIENT_KEY_ALIAS,
+                                        serverPin,
+                                        expectedServerId
+                                    )
+                                }
+                            }
+                            busy = false
+                            hostReadiness = result.getOrNull()?.let { preflight ->
+                                buildString {
+                                    append(preflight.productName)
+                                    append(" · ")
+                                    append(preflight.editionId)
+                                    append("\\n")
+                                    append(if (preflight.readyForFutureRelay) {
+                                        "El PC cumple los requisitos locales de RDP/NLA. El túnel INFINITY continúa bloqueado."
+                                    } else {
+                                        "El PC todavía no cumple los requisitos para alojar RDP."
+                                    })
+                                    preflight.blockers.forEach { blocker ->
+                                        append("\\n• ")
+                                        append(blocker)
+                                    }
+                                }
+                            }
+                            if (result.isFailure) {
+                                status = "No se pudo diagnosticar Windows: ${result.exceptionOrNull()?.message ?: "error mTLS"}"
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Diagnosticar compatibilidad RDP del PC") }
+                hostReadiness?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 OutlinedButton(
                     enabled = !busy,
                     onClick = { confirmDeviceRevocation = true },
