@@ -67,7 +67,13 @@ Sandbox design:
   device directories reject reparse points; files belonging to another device are never
   resolved through the requesting device's directory.
 - Per-device in-process locks serialize quota accounting and mutations. Storage root and
-  quota values are administrator configuration, not request parameters.
+  quota values are administrator configuration, not request parameters. The installer
+  applies a storage ACL granting LocalService Modify and SYSTEM/Administrators FullControl;
+  its `-StorageDirectory` must match `FileTransfer:StorageRoot` in appsettings.
+- If the feature is ever considered for activation, every operation requires an active
+  session carrying the separately consented `files.transfer` capability and the
+  `X-INFINITY-Session` header. That capability is rejected while either disabled gate
+  remains false.
 
 This is a source implementation, not an enabled transfer feature. Before any activation,
 the API still needs an explicit session capability and consent flow, audit retention policy,
