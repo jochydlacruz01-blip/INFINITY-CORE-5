@@ -20,6 +20,16 @@ class InfinityDesktopGridLayoutPackTest {
         assertTrue(points.all { it.x.isFinite() && it.y.isFinite() && it.x >= 0f && it.y >= 0f })
     }
 
+    @Test fun excessiveLeftInsetCannotPushIconsOutsideNarrowViewport() {
+        val points = infinityDesktopGridOffsets(
+            3, 90f, 100f, 100f,
+            leftInset = 500f, topInset = 24f
+        )
+        assertEquals(3, points.size)
+        assertTrue(points.all { it.x == 0f && it.x + 100f <= 90f })
+        assertTrue(points[1].y > points[0].y)
+    }
+
     @Test fun nonPositiveCountReturnsEmpty() {
         assertEquals(emptyList<androidx.compose.ui.geometry.Offset>(), infinityDesktopGridOffsets(0, 400f, 100f, 100f))
         assertEquals(emptyList<androidx.compose.ui.geometry.Offset>(), infinityDesktopGridOffsets(-1, 400f, 100f, 100f))
@@ -27,8 +37,8 @@ class InfinityDesktopGridLayoutPackTest {
 
     @Test fun narrowViewportUsesOneColumn() {
         val points = infinityDesktopGridOffsets(3, 80f, 100f, 100f)
-        assertEquals(16f, points[0].x, 0f)
-        assertEquals(16f, points[1].x, 0f)
+        assertEquals(0f, points[0].x, 0f)
+        assertEquals(0f, points[1].x, 0f)
         assertTrue(points[1].y > points[0].y && points[2].y > points[1].y)
     }
 }
