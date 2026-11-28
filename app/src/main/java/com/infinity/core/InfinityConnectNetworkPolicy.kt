@@ -31,14 +31,15 @@ private fun isInfinityPrivateAddress(host: String): Boolean {
         when {
             value.contains(':') -> {
                 val address = InetAddress.getByName(value.substringBefore('%')) as? Inet6Address
-                    ?: return false
-                val bytes = address.address
-                val uniqueLocal = (bytes[0].toInt() and 0xFE) == 0xFC
-                uniqueLocal || address.isLoopbackAddress
+                if (address == null) false else {
+                    val bytes = address.address
+                    val uniqueLocal = (bytes[0].toInt() and 0xFE) == 0xFC
+                    uniqueLocal || address.isLoopbackAddress
+                }
             }
             value.matches(Regex("[0-9.]+")) -> {
-                val address = InetAddress.getByName(value) as? Inet4Address ?: return false
-                address.isSiteLocalAddress || address.isLoopbackAddress
+                val address = InetAddress.getByName(value) as? Inet4Address
+                address != null && (address.isSiteLocalAddress || address.isLoopbackAddress)
             }
             else -> false // DNS names are unknown until resolved; require VPN conservatively.
         }
@@ -47,15 +48,16 @@ private fun isInfinityPrivateAddress(host: String): Boolean {
     }
 }
 
-/** Reads only Android's active-network VPN transport flag; it does not inspect traffic or routes. */
-internal fun isInfinityVpnActive(context: Context): Boolean = try {
-    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        ?: return false
-    val network = manager.activeNetwork ?: return false
-    val capabilities = manager.getNetworkCapabilities(network) ?: return false
-    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-} catch (_: SecurityException) {
-    false
-} catch (_: Exception) {
-    false
+internal fun isInfinityVpnActive(context: Context): Boolean {
+    return try {
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    } catch (_: SecurityException) {
+        false
+    } catch (_: Exception) {
+        false
+    }
 }
