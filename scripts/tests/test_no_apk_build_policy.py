@@ -369,17 +369,17 @@ jobs:
 """
 
     def test_authorized_pr_release_job_is_allowed_only_after_source_verification(self):
-        self.assertEqual(audit_named_workflow("android-pr.yml", self._authorized_release_validation_workflow_fixture()), [])
+        self.assertEqual(audit_named_workflow("android-pr.yml", Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8")), [])
 
     def test_release_job_rejects_missing_aapt_badging_verification(self):
-        content = self._authorized_release_validation_workflow_fixture().replace(
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
             r'"${AAPT}" dump badging "${APK}" | grep -Fq "versionCode=\'8\' versionName=\'0.11.0\'"',
             "echo skipped package identity verification",
         )
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
 
     def test_release_job_rejects_aapt_lookup_for_another_tool(self):
-        content = self._authorized_release_validation_workflow_fixture().replace("-name aapt", "-name zipalign")
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace("-name aapt", "-name zipalign")
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
 
     def test_release_job_allows_blank_line_before_workflow_dispatch(self):
@@ -394,12 +394,12 @@ jobs:
       - INFINITY-0.11-VIRTUAL-DESKTOPS
 
   workflow_dispatch:"""
-        content = self._authorized_release_validation_workflow_fixture().replace(needle, replacement, 1)
-        self.assertNotEqual(content, self._authorized_release_validation_workflow_fixture())
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(needle, replacement, 1)
+        self.assertNotEqual(content, Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8"))
         self.assertEqual(audit_named_workflow("android-pr.yml", content), [])
 
     def test_release_job_rejects_wrong_base_branch(self):
-        content = self._authorized_release_validation_workflow_fixture().replace(
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
             "      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE",
             "      - main",
             1,
@@ -407,7 +407,7 @@ jobs:
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
 
     def test_release_job_rejects_wrong_head_branch(self):
-        content = self._authorized_release_validation_workflow_fixture().replace(
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
             "github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS'",
             "github.event.pull_request.head.ref == 'main'",
             1,
@@ -415,7 +415,7 @@ jobs:
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
 
     def test_release_job_rejects_an_additional_push_branch(self):
-        content = self._authorized_release_validation_workflow_fixture().replace(
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
             "      - INFINITY-0.11-VIRTUAL-DESKTOPS",
             "      - INFINITY-0.11-VIRTUAL-DESKTOPS\n      - main",
             1,
@@ -423,7 +423,7 @@ jobs:
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
 
     def test_release_job_requires_source_verification_dependency(self):
-        content = self._authorized_release_validation_workflow_fixture().replace(
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
             "    needs: verify",
             "    needs: build",
             1,
@@ -431,7 +431,7 @@ jobs:
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
 
     def test_release_job_rejects_commercial_signing_secret(self):
-        content = self._authorized_release_validation_workflow_fixture().replace(
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
             "keytool -genkeypair", "echo secrets.INFINITY_KEYSTORE_PASSWORD\n          keytool -genkeypair"
         )
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
@@ -525,7 +525,7 @@ jobs:
         self.assertEqual(audit_text(content), [])
 
     def test_release_validation_workflow_with_commercial_secret_is_rejected(self):
-        content = self._authorized_release_validation_workflow_fixture().replace(
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
             "keytool -genkeypair", "echo \\${{ secrets.INFINITY_KEYSTORE_PASSWORD }}\n      - run: keytool -genkeypair"
         )
         self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
