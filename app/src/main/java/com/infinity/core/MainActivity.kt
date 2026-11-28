@@ -3101,9 +3101,30 @@ Spacer(Modifier.height(14.dp))
                                                                     true
                                                                 }
                                                                 if (!noteSaved) {
+                                                                    // A failed commit may still have changed the in-memory preference map.
+                                                                    // Restore both identities explicitly before leaving the window at source.
+                                                                    val rollback = if (win.kind == "notes" && savedNote != null) {
+                                                                        val rollbackEditor = prefs.edit()
+                                                                            .putString("note_${win.id}", savedNote)
+                                                                        if (destinationNote == null) {
+                                                                            rollbackEditor.remove("note_$movedId")
+                                                                        } else {
+                                                                            rollbackEditor.putString("note_$movedId", destinationNote)
+                                                                        }
+                                                                        rollbackEditor.commit()
+                                                                    } else {
+                                                                        true
+                                                                    }
+                                                                    if (!rollback) {
+                                                                        Log.e(
+                                                                            "INFINITY_WORKSPACE",
+                                                                            "Could not restore note preference keys after failed transfer commit for ${win.id}."
+                                                                        )
+                                                                    }
                                                                     Toast.makeText(
                                                                         context,
-                                                                        "No se pudo guardar la nota. La ventana permanece en el escritorio actual.",
+                                                                        if (rollback) "No se pudo guardar la nota. Se restauró el contenido original y la ventana permanece en su escritorio."
+                                                                        else "Falló el guardado y también la recuperación de la nota. No muevas ni edites esta nota hasta verificar su contenido.",
                                                                         Toast.LENGTH_LONG
                                                                     ).show()
                                                                 } else if (auroraWindowManager.moveToWorkspace(win.id, targetWorkspace)) {
