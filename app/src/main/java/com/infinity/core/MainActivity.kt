@@ -1388,8 +1388,17 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .widthIn(max = 620.dp)
+                        .fillMaxWidth()
                         .padding(horizontal = 12.dp)
-                        .padding(bottom = dockSafeBottom.dp + 16.dp)
+                        .padding(
+                            bottom = infinityWorkspaceSwitcherBottomPaddingDp(
+                                availableHeightDp = maxH.value,
+                                dockTopDp = dockSafeBottom,
+                                dockVisible = dockVisible,
+                                dockAtBottom = dockPosition == InfinityDockPosition.BOTTOM
+                            ).dp
+                        )
                         .clip(RoundedCornerShape(22.dp))
                         .background(
                             Brush.verticalGradient(

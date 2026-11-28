@@ -3,6 +3,27 @@ package com.infinity.core
 /** Keeps workspace selection within the three supported desktop spaces. */
 internal fun infinityNormalizeWorkspace(target: Int): Int = target.coerceIn(1, 3)
 
+/**
+ * Places the workspace switcher above a bottom Dock without confusing the Dock's
+ * top-edge coordinate with bottom padding. When the Dock is hidden or at the top,
+ * the switcher uses a small safe edge gap.
+ */
+internal fun infinityWorkspaceSwitcherBottomPaddingDp(
+    availableHeightDp: Float,
+    dockTopDp: Float,
+    dockVisible: Boolean,
+    dockAtBottom: Boolean,
+    edgeGapDp: Float = 14f
+): Float {
+    val safeGap = edgeGapDp.takeIf { it.isFinite() && it >= 0f } ?: 14f
+    if (!dockVisible || !dockAtBottom ||
+        !availableHeightDp.isFinite() || availableHeightDp <= 0f ||
+        !dockTopDp.isFinite()
+    ) return safeGap
+    val dockReservedHeight = (availableHeightDp - dockTopDp).coerceIn(0f, availableHeightDp)
+    return dockReservedHeight + safeGap
+}
+
 /** Each virtual desktop remembers its own last focused AURORA window. */
 internal fun infinityWorkspaceFocusedWindowKey(workspace: Int): String =
     "workspace_${infinityNormalizeWorkspace(workspace)}_focused_window_id"

@@ -15,6 +15,32 @@ class InfinityWorkspaceRulesTest {
         assertEquals(infinityWorkspaceFocusedWindowKey(3), infinityWorkspaceFocusedWindowKey(9))
     }
 
+    @Test fun workspaceSwitcherReservesOnlyTheDockEdgeThatActuallyExists() {
+        assertEquals(102f, infinityWorkspaceSwitcherBottomPaddingDp(
+            availableHeightDp = 600f, dockTopDp = 512f,
+            dockVisible = true, dockAtBottom = true
+        ), 0f)
+        assertEquals(14f, infinityWorkspaceSwitcherBottomPaddingDp(
+            availableHeightDp = 600f, dockTopDp = 512f,
+            dockVisible = true, dockAtBottom = false
+        ), 0f)
+        assertEquals(14f, infinityWorkspaceSwitcherBottomPaddingDp(
+            availableHeightDp = 600f, dockTopDp = 600f,
+            dockVisible = false, dockAtBottom = true
+        ), 0f)
+    }
+
+    @Test fun workspaceSwitcherPlacementHandlesCorruptMeasurementsSafely() {
+        assertEquals(14f, infinityWorkspaceSwitcherBottomPaddingDp(
+            availableHeightDp = Float.NaN, dockTopDp = 400f,
+            dockVisible = true, dockAtBottom = true
+        ), 0f)
+        assertEquals(614f, infinityWorkspaceSwitcherBottomPaddingDp(
+            availableHeightDp = 600f, dockTopDp = -40f,
+            dockVisible = true, dockAtBottom = true
+        ), 0f)
+    }
+
     @Test fun canonicalizationTrimsAndLowercases() {
         assertEquals("file_manager", infinityCanonicalWindowKind(" File_Manager "))
         assertEquals("orbit", infinityCanonicalWindowKind("ORBIT"))

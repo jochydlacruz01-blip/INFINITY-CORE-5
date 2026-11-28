@@ -81,6 +81,34 @@ class InfinityDesktopEmulatorTest {
         device.waitForIdle()
     }
 
+    @Test(timeout = 90_000)
+    fun tabletWorkspaceSwitcherIsVisibleAndRemainsAboveDock() {
+        val isTablet = context.resources.configuration.smallestScreenWidthDp >= 600
+        if (!isTablet) return
+
+        val switcher = compose.onNodeWithTag("infinity-workspace-switcher")
+        switcher.assertExists()
+        switcher.assertIsDisplayed()
+        val switcherBottom = switcher.fetchSemanticsNode().boundsInRoot.bottom
+        val dockTop = compose.onNodeWithTag("infinity-dock")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "Workspace controls must not cover the Dock: switcherBottom=$switcherBottom dockTop=$dockTop",
+            switcherBottom <= dockTop
+        )
+
+        listOf(2, 3, 1).forEach { target ->
+            compose.onNodeWithTag("infinity-workspace-select-$target").performClick()
+            settleComposeFrame()
+            val persisted = context.getSharedPreferences("infinity_desktop", 0)
+                .getInt("active_workspace", -1)
+            assertTrue(
+                "Workspace selector should persist target $target but stored $persisted",
+                persisted == target
+            )
+        }
+    }
+
     @Test(timeout = 360_000)
     fun exerciseDesktopCaptureRealScreensAcrossOrientations() {
         val isTablet = context.resources.configuration.smallestScreenWidthDp >= 600
