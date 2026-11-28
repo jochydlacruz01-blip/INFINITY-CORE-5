@@ -124,8 +124,8 @@ internal static class CertificateAuthorityCommands
             throw new ArgumentException("Server certificate SAN must be a numeric private LAN/VPN IP address.");
 
         var password = Environment.GetEnvironmentVariable("INFINITY_COMPANION_CERT_PASSWORD");
-        if (string.IsNullOrEmpty(password))
-            throw new InvalidOperationException("INFINITY_COMPANION_CERT_PASSWORD must be set for server PFX export.");
+        if (string.IsNullOrEmpty(password) || password.Length < 16)
+            throw new InvalidOperationException("INFINITY_COMPANION_CERT_PASSWORD must contain at least 16 characters for server PFX export.");
 
         using var ca = LoadCa(caPath);
         using var caKey = ca.GetECDsaPrivateKey()
@@ -176,8 +176,12 @@ internal static class CertificateAuthorityCommands
             X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.EphemeralKeySet);
         var basicConstraints = ca.Extensions.OfType<X509BasicConstraintsExtension>().FirstOrDefault();
         var keyUsage = ca.Extensions.OfType<X509KeyUsageExtension>().FirstOrDefault();
+        var now = DateTime.UtcNow;
         if (!ca.HasPrivateKey || basicConstraints?.CertificateAuthority != true ||
-            keyUsage is null || !keyUsage.KeyUsages.HasFlag(X509KeyUsageFlags.KeyCertSign))
+            keyUsage is null || !keyUsage.KeyUsages.HasFlag(X509KeyUsageFlags.KeyCertSign) ||
+            ca.SubjectName.RawData.Length == 0 ||
+            !ca.SubjectName.RawData.SequenceEqual(ca.IssuerName.RawData) ||
+            now < ca.NotBefore.ToUniversalTime() || now > ca.NotAfter.ToUniversalTime())
         {
             ca.Dispose();
             throw new InvalidDataException("The signing certificate is not a valid CA with a private key and keyCertSign usage.");
