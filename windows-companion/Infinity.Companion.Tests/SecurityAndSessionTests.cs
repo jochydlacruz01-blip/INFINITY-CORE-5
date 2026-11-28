@@ -175,6 +175,17 @@ public sealed class IdentitySessionStoreTests
     }
 
     [Fact]
+    public void SessionGrantRetainsExactClientCertificateFingerprint()
+    {
+        var store = new IdentitySessionStore();
+        var fingerprint = new string('B', 64);
+        var session = store.Create("tablet-bound", new[] { "identity.read" }, fingerprint);
+
+        Assert.Equal(fingerprint, session.CertificateSha256);
+        Assert.Null(store.Create("tablet-unbound").CertificateSha256);
+    }
+
+    [Fact]
     public void RevokingDeviceInvalidatesAllItsSessions()
     {
         var store = new IdentitySessionStore();
