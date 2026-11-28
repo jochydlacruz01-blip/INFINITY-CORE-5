@@ -143,7 +143,7 @@ app.MapPost("/v1/sessions", async (HttpContext context, CreateSessionRequest req
 
         var hostStatus = await WindowsRdpHostDiagnostics.InspectAsync(context.RequestAborted);
         if (!hostStatus.ReadyForFutureRelay)
-            return Results.Conflict(hostStatus);
+            return Results.Json(hostStatus, statusCode: StatusCodes.Status409Conflict);
     }
 
     var grant = sessions.Create(deviceId, requested);
