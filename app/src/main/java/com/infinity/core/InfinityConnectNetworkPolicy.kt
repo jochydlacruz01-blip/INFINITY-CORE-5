@@ -62,7 +62,7 @@ internal fun infinityActiveVpnSocketBinder(context: Context): ((Socket) -> Unit)
             manager.getNetworkCapabilities(network)
                 ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
         } ?: return null
-        { socket -> vpnNetwork.bindSocket(socket) }
+        return { socket: Socket -> vpnNetwork.bindSocket(socket) }
     } catch (_: SecurityException) {
         null
     } catch (_: Exception) {
