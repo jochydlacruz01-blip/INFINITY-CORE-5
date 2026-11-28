@@ -457,7 +457,7 @@ jobs:
     needs: verify
     permissions:
       contents: read
-        if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE') || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS') }}
+    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE') || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
