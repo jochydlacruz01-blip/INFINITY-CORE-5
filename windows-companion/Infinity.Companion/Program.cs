@@ -271,6 +271,11 @@ internal sealed class IdentitySessionStore
         public DateTimeOffset ExpiresAtUtc { get; private set; } = expiresAtUtc;
         public long LastSequence { get; private set; }
 
+        public bool IsExpired
+        {
+            get { lock (this) return DateTimeOffset.UtcNow >= ExpiresAtUtc; }
+        }
+
         public bool Renew(long sequence)
         {
             lock (this)
@@ -305,7 +310,12 @@ internal sealed class IdentitySessionStore
             CryptographicOperations.FixedTimeEquals(supplied, expected);
         CryptographicOperations.ZeroMemory(supplied);
         CryptographicOperations.ZeroMemory(expected);
-        if (!valid || DateTimeOffset.UtcNow >= candidate.ExpiresAtUtc) return false;
+        if (!valid) return false;
+        if (candidate.IsExpired)
+        {
+            _sessions.TryRemove(sessionId, out _);
+            return false;
+        }
         session = candidate;
         return true;
     }
