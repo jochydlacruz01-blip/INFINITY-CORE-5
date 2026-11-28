@@ -59,6 +59,7 @@ fun InfinityConnectEnrollmentPanel() {
     var confirmDeviceRevocation by remember { mutableStateOf(false) }
     var deviceStatus by remember { mutableStateOf<String?>(null) }
     var hostReadiness by remember { mutableStateOf<String?>(null) }
+    var rdpServerCertificatePin by remember { mutableStateOf<String?>(null) }
     var confirmSessionConsent by remember { mutableStateOf(false) }
     var identityVerified by remember { mutableStateOf(false) }
     var sessionActive by remember { mutableStateOf(false) }
@@ -313,6 +314,7 @@ fun InfinityConnectEnrollmentPanel() {
                                 }
                             }
                             busy = false
+                            rdpServerCertificatePin = result.getOrNull()?.rdpServerCertificateSha256
                             hostReadiness = result.getOrNull()?.let { preflight ->
                                 buildString {
                                     append(preflight.productName)
@@ -324,6 +326,14 @@ fun InfinityConnectEnrollmentPanel() {
                                     } else {
                                         "El PC todavía no cumple los requisitos para alojar RDP."
                                     })
+                                    preflight.rdpServerCertificateSha256?.let { fingerprint ->
+                                        append("\nRDP SHA-256: ")
+                                        append(fingerprint)
+                                    }
+                                    preflight.rdpServerCertificateNotAfterUtc?.let { expiry ->
+                                        append("\nCertificado RDP vence: ")
+                                        append(expiry)
+                                    }
                                     preflight.blockers.forEach { blocker ->
                                         append("\n• ")
                                         append(blocker)
@@ -373,6 +383,7 @@ fun InfinityConnectEnrollmentPanel() {
                             clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS,
                             companionServerPin = serverPin,
                             expectedWindowsDeviceId = expectedServerId,
+                            suggestedRdpCertificatePin = rdpServerCertificatePin,
                             remoteSessionId = remoteSessionId,
                             remoteSessionToken = remoteSessionToken
                         )
