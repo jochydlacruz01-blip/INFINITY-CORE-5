@@ -54,7 +54,7 @@ HTTP 503 for every file endpoint. No Android file-transfer capability is issued.
 
 Sandbox design:
 - Device directories are derived from SHA-256(device ID); client input is never used as
-  a filesystem path. File identifiers are server-generated GUIDs in N format.
+  a filesystem path. File identifiers are server-generated canonical GUIDs in D format, matching Android UUID validation.
 - A device receives a default 500 MiB storage quota, at most 100 files and a 50 MiB
   maximum per file. The upload limit is also enforced while streaming, including requests
   without Content-Length.
