@@ -140,6 +140,29 @@ public sealed class FileTransferSandboxTests
     }
 
     [Fact]
+    public async Task OriginalFilenameIsPreservedButPathAndReservedNamesAreRejected()
+    {
+        var root = NewRoot();
+        try
+        {
+            var sandbox = new FileTransferSandbox(root);
+            var bytes = new byte[] { 8, 9 };
+            var digest = Convert.ToHexString(SHA256.HashData(bytes));
+            var stored = await sandbox.StoreAsync("tablet-filename", "quarterly report.pdf",
+                new MemoryStream(bytes), digest, CancellationToken.None);
+            Assert.Equal("quarterly report.pdf", stored.FileName);
+            Assert.Equal("quarterly report.pdf",
+                Assert.Single(await sandbox.ListAsync("tablet-filename", CancellationToken.None)).FileName);
+
+            await Assert.ThrowsAsync<InvalidDataException>(() => sandbox.StoreAsync(
+                "tablet-filename", "..\\outside.txt", new MemoryStream(bytes), digest, CancellationToken.None));
+            await Assert.ThrowsAsync<InvalidDataException>(() => sandbox.StoreAsync(
+                "tablet-filename", "CON.txt", new MemoryStream(bytes), digest, CancellationToken.None));
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    [Fact]
     public void FileTransferFeatureGateRemainsDisabled()
     {
         Assert.False(FileTransferPolicy.Enabled);
