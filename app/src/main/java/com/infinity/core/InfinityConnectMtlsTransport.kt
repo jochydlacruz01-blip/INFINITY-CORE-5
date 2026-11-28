@@ -396,6 +396,58 @@ internal class InfinityConnectMtlsTransport(
         }
     }
 
+    data class WindowsRdpHostPreflight(
+        val productName: String,
+        val editionId: String,
+        val isSupportedWindowsEdition: Boolean,
+        val remoteDesktopEnabled: Boolean,
+        val networkLevelAuthenticationEnabled: Boolean,
+        val loopbackListenerAvailable: Boolean,
+        val readyForFutureRelay: Boolean,
+        val blockers: List<String>
+    )
+
+    fun fetchWindowsRdpHostPreflight(
+        baseUrl: String,
+        clientKeyAlias: String,
+        trustedServerSha256: String,
+        expectedDeviceId: String
+    ): WindowsRdpHostPreflight {
+        require(fetchWindowsIdentity(
+            baseUrl, clientKeyAlias, trustedServerSha256, expectedDeviceId
+        ).deviceId == expectedDeviceId) {
+            "The authenticated Companion identity changed before Windows RDP diagnostics."
+        }
+        val connection = openMtlsConnection(
+            baseUrl.trimEnd('/') + "/v1/host/rdp-preflight",
+            clientKeyAlias,
+            trustedServerSha256
+        )
+        try {
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("Accept", "application/json")
+            require(connection.responseCode == 200) {
+                "Windows rejected RDP host diagnostics (HTTP ${connection.responseCode})."
+            }
+            val json = JSONObject(readBoundedResponse(connection).toString(Charsets.UTF_8))
+            val blockers = json.optJSONArray("blockers")?.let { values ->
+                (0 until values.length()).map { values.getString(it) }
+            } ?: emptyList()
+            return WindowsRdpHostPreflight(
+                productName = json.getString("productName"),
+                editionId = json.getString("editionId"),
+                isSupportedWindowsEdition = json.getBoolean("isSupportedWindowsEdition"),
+                remoteDesktopEnabled = json.getBoolean("remoteDesktopEnabled"),
+                networkLevelAuthenticationEnabled = json.getBoolean("networkLevelAuthenticationEnabled"),
+                loopbackListenerAvailable = json.getBoolean("loopbackListenerAvailable"),
+                readyForFutureRelay = json.getBoolean("readyForFutureRelay"),
+                blockers = blockers
+            )
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     data class FileTransferReceipt(
         val fileId: String,
         val fileName: String,
