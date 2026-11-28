@@ -140,6 +140,26 @@ app.MapDelete("/v1/sessions/{sessionId}", (HttpContext context, string sessionId
     return Results.NoContent();
 });
 
+app.MapGet("/v1/host/rdp-preflight", async (HttpContext context) =>
+{
+    var certificate = context.Connection.ClientCertificate;
+    if (certificate is null || !certificatePolicy.TryGetApprovedDeviceId(certificate, out _))
+        return Results.Unauthorized();
+
+    try
+    {
+        var status = await WindowsRdpHostDiagnostics.InspectAsync(context.RequestAborted);
+        return Results.Json(status);
+    }
+    catch (PlatformNotSupportedException)
+    {
+        return Results.Problem(
+            title: "Unsupported host operating system",
+            detail: "The Windows RDP host diagnostics are available only on Windows.",
+            statusCode: StatusCodes.Status501NotImplemented);
+    }
+});
+
 app.MapDelete("/v1/device/self", (HttpContext context) =>
 {
     var certificate = context.Connection.ClientCertificate;
