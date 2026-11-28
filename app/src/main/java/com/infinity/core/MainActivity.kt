@@ -1578,11 +1578,11 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                             .pointerInput(item.id, referenceRail, workspace, desktopItems, maxW.value, maxH.value, density.density, dockSafeBottom, dockVisible, dockPosition, desktopIconMetrics) {
                                 if (!referenceRail) {
                                     var transaction: InfinityDesktopIconDragTransaction? = null
-                                    fun persistSnapshot(targetWorkspace: Int, positions: Map<String, Offset>) {
+                                    fun persistSnapshot(targetWorkspace: Int, positions: Map<String, Offset>): Boolean {
                                         val editor = prefs.edit()
                                         infinityWorkspaceIconPositionPreferences(targetWorkspace, positions)
                                             .forEach { (key, value) -> editor.putFloat(key, value) }
-                                        editor.apply()
+                                        return editor.commit()
                                     }
                                     detectDragGestures(
                                         onDragStart = {
@@ -1615,10 +1615,17 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                                                     verticalGap = desktopIconMetrics.verticalGapPx,
                                                     topInset = desktopIconMetrics.topInsetPx
                                                 )
+                                                val persisted = persistSnapshot(active.workspace, committed)
                                                 if (latestWorkspace == active.workspace) {
-                                                    committed.forEach { (id, position) -> iconOffsets[id] = position }
+                                                    val visiblePositions = if (persisted) committed else active.originalPositions
+                                                    visiblePositions.forEach { (id, position) -> iconOffsets[id] = position }
                                                 }
-                                                persistSnapshot(active.workspace, committed)
+                                                if (!persisted) {
+                                                    android.util.Log.e(
+                                                        "INFINITY-Desktop",
+                                                        "Could not persist icon drag for workspace ${active.workspace}; restored original positions."
+                                                    )
+                                                }
                                             }
                                             transaction = null
                                         },
