@@ -911,13 +911,18 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
         prefs.edit().putString("dock_favorites", normalized.joinToString("\n")).apply()
     }
 
-    fun persistDesktopShortcutPackages(next: List<String>) {
+    fun persistDesktopShortcutPackages(next: List<String>): Boolean {
         val normalized = infinityNormalizeDesktopShortcutPackages(next, installedPackageNames)
-        desktopShortcutPackages = normalized
-        prefs.edit().putString(
+        val committed = prefs.edit().putString(
             infinityWorkspaceDesktopShortcutKey(workspace),
             infinitySerializeDesktopShortcutPackages(normalized)
-        ).apply()
+        ).commit()
+        if (!committed) {
+            Log.e("INFINITY_WORKSPACE", "Desktop shortcut persistence failed; live state was retained.")
+            return false
+        }
+        desktopShortcutPackages = normalized
+        return true
     }
 
     fun persistWorkspaceShortcutPackages(targetWorkspace: Int, next: List<String>): Boolean {
@@ -1315,9 +1320,20 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                             modifier = Modifier.testTag("infinity-workspace-name-save"),
                             onClick = {
                             val normalizedName = infinityNormalizeVirtualDesktopName(workspaceNameDraft, workspace)
-                            workspaceNames = workspaceNames + (workspace to normalizedName)
-                            prefs.edit().putString(infinityVirtualDesktopNameKey(workspace), normalizedName).apply()
-                            renameWorkspaceDialogOpen = false
+                            val committed = prefs.edit()
+                                .putString(infinityVirtualDesktopNameKey(workspace), normalizedName)
+                                .commit()
+                            if (committed) {
+                                workspaceNames = workspaceNames + (workspace to normalizedName)
+                                renameWorkspaceDialogOpen = false
+                            } else {
+                                Log.e("INFINITY_WORKSPACE", "Workspace name persistence failed; displayed name was retained.")
+                                Toast.makeText(
+                                    context,
+                                    "No se pudo guardar el nombre del escritorio. No se aplicaron cambios.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
                         }) { Text("Guardar") }
                     },
                     dismissButton = {
@@ -2373,9 +2389,16 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                     val isDesktopShortcut = app.packageName in desktopShortcutPackages
                                     IconButton(
                                         onClick = {
-                                            persistDesktopShortcutPackages(
-                                                infinityToggleDesktopShortcut(desktopShortcutPackages, app.packageName, installedPackageNames)
+                                            val updatedShortcuts = infinityToggleDesktopShortcut(
+                                                desktopShortcutPackages, app.packageName, installedPackageNames
                                             )
+                                            if (!persistDesktopShortcutPackages(updatedShortcuts)) {
+                                                Toast.makeText(
+                                                    context,
+                                                    "No se pudo guardar el cambio del acceso directo. El escritorio no fue modificado.",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
                                         },
                                         modifier = Modifier.size(34.dp).testTag("infinity-desktop-shortcut-toggle-${app.packageName}")
                                     ) {
