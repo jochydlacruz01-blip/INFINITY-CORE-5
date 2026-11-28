@@ -18,6 +18,7 @@ public sealed class FileTransferSandboxTests
 
             Assert.Single(ownerFiles);
             Assert.Equal(stored.FileId, ownerFiles[0].FileId);
+            Assert.Equal("sample.bin", ownerFiles[0].FileName);
             Assert.Empty(otherFiles);
             await Assert.ThrowsAsync<FileNotFoundException>(() =>
                 sandbox.OpenReadAsync("tablet-b", stored.FileId, CancellationToken.None));
@@ -34,7 +35,7 @@ public sealed class FileTransferSandboxTests
             var sandbox = new FileTransferSandbox(root);
             var bytes = new byte[] { 1, 2, 3, 4 };
             await Assert.ThrowsAsync<InvalidDataException>(() => sandbox.StoreAsync(
-                "tablet-hash", new MemoryStream(bytes), new string('0', 64), CancellationToken.None));
+                "tablet-hash", "sample.bin", new MemoryStream(bytes), new string('0', 64), CancellationToken.None));
 
             var files = await sandbox.ListAsync("tablet-hash", CancellationToken.None);
             Assert.Empty(files);
@@ -74,9 +75,9 @@ public sealed class FileTransferSandboxTests
             await sandbox.StoreAsync("tablet-quota-a", "sample.bin", new MemoryStream(bytes), digest, CancellationToken.None);
 
             await Assert.ThrowsAsync<InvalidOperationException>(() => sandbox.StoreAsync(
-                "tablet-quota-a", new MemoryStream(bytes), digest, CancellationToken.None));
+                "tablet-quota-a", "sample.bin", new MemoryStream(bytes), digest, CancellationToken.None));
             var secondDevice = await sandbox.StoreAsync(
-                "tablet-quota-b", new MemoryStream(bytes), digest, CancellationToken.None);
+                "tablet-quota-b", "sample.bin", new MemoryStream(bytes), digest, CancellationToken.None);
 
             Assert.NotNull(secondDevice.FileId);
         }
@@ -131,7 +132,7 @@ public sealed class FileTransferSandboxTests
 
             var extra = new byte[] { 4 };
             await Assert.ThrowsAsync<InvalidOperationException>(() => sandbox.StoreAsync(
-                "tablet-byte-quota", new MemoryStream(extra),
+                "tablet-byte-quota", "sample.bin", new MemoryStream(extra),
                 Convert.ToHexString(SHA256.HashData(extra)), CancellationToken.None));
             Assert.Single(await sandbox.ListAsync("tablet-byte-quota", CancellationToken.None));
         }
