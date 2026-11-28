@@ -67,10 +67,19 @@ Set-Acl -LiteralPath $serviceRegistryPath -AclObject $serviceRegistryAcl
 & sc.exe failure $serviceName reset= 86400 actions= restart/5000/restart/15000/none/0 | Out-Null
 Get-NetFirewallRule -DisplayName $firewallRule -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue
 New-NetFirewallRule -DisplayName $firewallRule -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Port -RemoteAddress $AllowedRemoteAddress -Profile Private,Domain -Program $installedExecutable | Out-Null
+
+# Block direct inbound RDP from every network profile. The Companion relay targets
+# 127.0.0.1:3389; no inbound RDP firewall rule is required for loopback traffic.
+foreach ($displayName in @("INFINITY block direct RDP TCP", "INFINITY block direct RDP UDP")) {
+    Get-NetFirewallRule -DisplayName $displayName -ErrorAction SilentlyContinue |
+        Remove-NetFirewallRule -ErrorAction SilentlyContinue
+}
+New-NetFirewallRule -DisplayName "INFINITY block direct RDP TCP" -Direction Inbound -Action Block -Protocol TCP -LocalPort 3389 -Profile Any | Out-Null
+New-NetFirewallRule -DisplayName "INFINITY block direct RDP UDP" -Direction Inbound -Action Block -Protocol UDP -LocalPort 3389 -Profile Any | Out-Null
 Write-Output "Service installed: $serviceName"
 Write-Output "Executable: $installedExecutable"
 Write-Output "Certificate read ACL: $CertificateDirectory"
 Write-Output "Registry write ACL: $RegistryDirectory"
-Write-Output "Inbound firewall: TCP/$Port limited to $($AllowedRemoteAddress -join ', ') on Private/Domain profiles."
+Write-Output "Inbound firewall: TCP/$Port restricted to approved LAN/VPN ranges; direct TCP/UDP 3389 blocked."
 Write-Warning "The Companion currently grants identity.read only. Do not open this port on Public profiles or forward it from the Internet."
 Write-Warning "Verify certificate and registry ACLs before starting the service. No service start or network connection was performed by this script."
