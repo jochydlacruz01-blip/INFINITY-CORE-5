@@ -479,7 +479,7 @@ jobs:
           export INFINITY_KEYSTORE_PASSWORD=ephemeral
           export INFINITY_KEY_ALIAS=infinity-validation-only
           export INFINITY_KEY_PASSWORD=ephemeral
-          gradle -PINFINITY_BUILD_FREERDP_NATIVE=true -PINFINITY_REMOTE_ACCEPTANCE_BUILD=true -PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH=2000000000 :freerdpCore:externalNativeBuildRelease testReleaseUnitTest lintRelease assembleRelease
+          gradle -PINFINITY_BUILD_FREERDP_NATIVE=true -PINFINITY_REMOTE_ACCEPTANCE_BUILD=true -PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH=2000000000 :freerdpCore:externalNativeBuildRelease compileReleaseKotlin testReleaseUnitTest lintRelease assembleRelease
           echo VALIDATION_WINDOW_SECONDS=172800
           echo FILE_TRANSFER_ENABLED=false
           echo CLIPBOARD_REDIRECTION_ENABLED=false
@@ -489,11 +489,20 @@ jobs:
           "${APKSIGNER}" verify --verbose --print-certs "${APK}"
           APK_CERT_SHA256=abc
           KEYSTORE_CERT_SHA256=abc
+          keytool -exportcert -keystore validation.p12 -alias infinity-validation-only
           echo "certificate SHA-256 digest"
           AAPT="$(find "${ANDROID_HOME}/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           "${AAPT}" dump badging "${APK}" | grep -Fq "versionCode='8' versionName='0.11.0'"
+          zipalign -c -v 4 "${APK}"
+          echo "lib/arm64-v8a/libfreerdp-android.so"
           echo "lib/arm64-v8a/libfreerdp3.so"
+          echo "lib/arm64-v8a/libfreerdp-client3.so"
+          echo "lib/arm64-v8a/libwinpr3.so"
+          echo "lib/arm64-v8a/libssl.so"
+          echo "lib/arm64-v8a/libcrypto.so"
+          echo "lib/arm64-v8a/liburiparser.so"
           readelf -h lib/arm64-v8a/libfreerdp3.so
+          echo "ELF64 AArch64"
           sha256sum "${APK}"
       - uses: actions/upload-artifact@v7
         with:
