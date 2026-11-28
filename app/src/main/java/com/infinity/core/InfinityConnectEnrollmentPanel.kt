@@ -274,12 +274,30 @@ fun InfinityConnectEnrollmentPanel(
                             val restoredToken = InfinityConnectCredentialVault(context).retrieve(
                                 "windows-device:$expectedServerId", "remote-session:$expectedServerId"
                             )
+                            val pendingRevocationSessionId = prefs.getString("remote_revocation_pending_session_id", null)
+                            val revocationPending = pendingRevocationSessionId == remoteSessionId
+                            if (revocationPending && !restoredToken.isNullOrBlank()) {
+                                runCatching {
+                                    InfinityConnectSessionSupervisorRuntime.requestAuthenticatedRevocation(
+                                        context.applicationContext,
+                                        InfinityConnectSessionConfig(
+                                            baseUrl = companionBaseUrl(companionHost, companionPort),
+                                            clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS,
+                                            serverPin = serverPin,
+                                            expectedDeviceId = expectedServerId,
+                                            sessionId = remoteSessionId,
+                                            sessionToken = restoredToken
+                                        )
+                                    )
+                                }
+                            }
                             val grantActive = isInfinityConnectRemoteGrantActive(
-                                remoteSessionId, restoredToken.orEmpty(), remoteSessionExpiry
+                                remoteSessionId, restoredToken.orEmpty(), remoteSessionExpiry,
+                                pendingRevocationSessionId = pendingRevocationSessionId
                             ) && identity.allowedCapabilities.containsAll(setOf("remote.display", "remote.input"))
                             remoteSessionToken = if (grantActive) restoredToken.orEmpty() else ""
                             remoteSessionActive = grantActive
-                            if (!grantActive && remoteSessionId.isNotBlank()) {
+                            if (!grantActive && remoteSessionId.isNotBlank() && !revocationPending) {
                                 InfinityConnectCredentialVault(context).delete(
                                     "windows-device:$expectedServerId", "remote-session:$expectedServerId"
                                 )
@@ -405,7 +423,8 @@ fun InfinityConnectEnrollmentPanel(
                                     remoteSessionId = ""
                                     remoteSessionToken = ""
                                     remoteSessionExpiry = ""
-                                    prefs.edit().remove("remote_session_id").remove("remote_session_expiry").apply()
+                                    prefs.edit().remove("remote_session_id").remove("remote_session_expiry")
+                                        .remove("remote_revocation_pending_session_id").apply()
                                     onRemoteAuthorizationChanged(null)
                                     status = "Permisos de escritorio revocados en Windows."
                                 } else status = "No se pudo confirmar la revocación de escritorio."

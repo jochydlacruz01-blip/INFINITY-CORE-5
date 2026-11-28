@@ -152,6 +152,7 @@ internal class InfinityConnectSessionSupervisorService : Service() {
             prefs.edit()
                 .remove("remote_session_id")
                 .remove("remote_session_expiry")
+                .remove("remote_revocation_pending_session_id")
                 .apply()
             runCatching {
                 InfinityConnectCredentialVault(applicationContext).delete(
@@ -287,6 +288,10 @@ internal object InfinityConnectSessionSupervisorRuntime {
         require(config.sessionId.isNotBlank() && config.sessionToken.isNotBlank())
         synchronized(gate) {
             val active = current.get()
+            context.getSharedPreferences("infinity_connect_enrollment", Context.MODE_PRIVATE)
+                .edit()
+                .putString("remote_revocation_pending_session_id", config.sessionId)
+                .commit()
             check(active == null || active == config) {
                 "INFINITY CONNECT already supervises a different authorized session."
             }

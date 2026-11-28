@@ -360,6 +360,8 @@ internal fun InfinityConnectRemoteDesktopPanel(
                                 created!!.connect()
                             }
                             if (result.isFailure) {
+                                requestRevocation()
+                                onSessionRevoked()
                                 created?.let { failedClient ->
                                     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                                         runCatching { failedClient.closeSession() }
