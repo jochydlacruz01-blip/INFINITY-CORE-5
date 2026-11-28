@@ -433,28 +433,25 @@ private fun Infinity08App() {
 val iconOffsets = remember {
     mutableStateMapOf<String, Offset>().apply {
         desktopItems.forEachIndexed { index, item ->
+            val defaultPosition = infinityDesktopIconGridOffset(
+                index, context.resources.displayMetrics.widthPixels.toFloat(),
+                116f * context.resources.displayMetrics.density, 150f * context.resources.displayMetrics.density,
+                horizontalGap = 12f * context.resources.displayMetrics.density,
+                verticalGap = 14f * context.resources.displayMetrics.density,
+                topInset = 118f * context.resources.displayMetrics.density
+            )
+            val fallbackX = if (workspace == 1) prefs.getFloat("${item.id}_x", defaultPosition.x) else defaultPosition.x
+            val fallbackY = if (workspace == 1) prefs.getFloat("${item.id}_y", defaultPosition.y) else defaultPosition.y
             put(
-                    item.id,
-                    Offset(
-                        prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "x"), infinityDesktopIconGridOffset(
-                            index, context.resources.displayMetrics.widthPixels.toFloat(),
-                            116f * context.resources.displayMetrics.density, 150f * context.resources.displayMetrics.density,
-                            horizontalGap = 12f * context.resources.displayMetrics.density,
-                            verticalGap = 14f * context.resources.displayMetrics.density,
-                            topInset = 118f * context.resources.displayMetrics.density
-                        ).let { if (workspace == 1) prefs.getFloat("${item.id}_x", it.x) else it.x }),
-                        prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "y"), infinityDesktopIconGridOffset(
-                            index, context.resources.displayMetrics.widthPixels.toFloat(),
-                            116f * context.resources.displayMetrics.density, 150f * context.resources.displayMetrics.density,
-                            horizontalGap = 12f * context.resources.displayMetrics.density,
-                            verticalGap = 14f * context.resources.displayMetrics.density,
-                            topInset = 118f * context.resources.displayMetrics.density
-                        ).let { if (workspace == 1) prefs.getFloat("${item.id}_y", it.y) else it.y })
-                    )
+                item.id,
+                Offset(
+                    prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "x"), fallbackX),
+                    prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "y"), fallbackY)
                 )
-            }
+            )
         }
     }
+}
 
 LaunchedEffect(workspace) {
     desktopItems.forEachIndexed { index, item ->
