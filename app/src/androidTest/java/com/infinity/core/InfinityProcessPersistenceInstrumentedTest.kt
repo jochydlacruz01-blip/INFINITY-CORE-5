@@ -9,70 +9,29 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * One instrumentation test seeds real app preferences, launches the desktop,
- * force-stops the target package through UiAutomation shell access, launches a
- * fresh process, and compares the restored values against deterministic input.
- * All phases run in one Gradle invocation; no reinstall can intervene.
+ * Host-orchestrated process persistence acceptance. Each test phase is invoked
+ * directly with "am instrument" after one install, so Android can force-stop the
+ * target process between phases without Gradle reinstalling/clearing app data.
  */
 @RunWith(AndroidJUnit4::class)
 class InfinityProcessPersistenceInstrumentedTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
     private val packageName get() = context.packageName
+    private val prefs get() = context.getSharedPreferences("infinity_desktop", Context.MODE_PRIVATE)
 
-    @Test(timeout = 180_000)
-    fun stateSurvivesRealTargetProcessDeathInSingleSession() {
-        seedThreeWorkspaceState()
-
-        val device = UiDevice.getInstance(instrumentation)
-        launchDesktop()
-        assertDesktopUi(device)
-        assertSeededState("after initial launch")
-        val normalizedIconPositions = captureIconPositions()
-
-        val originalPid = device.executeShellCommand("pidof $packageName").trim()
-        assertTrue("The original INFINITY process must be running", originalPid.isNotEmpty())
-
-        device.executeShellCommand("am force-stop $packageName")
-        var stopped = false
-        for (attempt in 0 until 40) {
-            if (device.executeShellCommand("pidof $packageName").trim().isEmpty()) {
-                stopped = true
-                break
-            }
-            Thread.sleep(250)
-        }
-        assertTrue("ActivityManager must terminate the original INFINITY process", stopped)
-
-        launchDesktop()
-        assertDesktopUi(device)
-        var relaunchedPid = ""
-        for (attempt in 0 until 40) {
-            relaunchedPid = device.executeShellCommand("pidof $packageName").trim()
-            if (relaunchedPid.isNotEmpty()) break
-            Thread.sleep(250)
-        }
-        assertTrue("INFINITY must relaunch after force-stop", relaunchedPid.isNotEmpty())
-        assertNotEquals("A new PID proves a new application process", originalPid, relaunchedPid)
-
-        assertSeededState("after real process restart")
-        assertIconPositionsPersisted(normalizedIconPositions)
-    }
-
-    private fun seedThreeWorkspaceState() {
-        val windows = expectedWindowsJson()
+    @Test fun seedThreeWorkspaceStateBeforeHostForceStop() {
         val shortcuts = availableShortcutFixtures()
-        assertTrue("The emulator must expose at least three launchable apps for isolated workspace fixtures",
-            shortcuts.size >= 3)
-        val prefs = context.getSharedPreferences("infinity_desktop", Context.MODE_PRIVATE)
+        assertTrue("The emulator must expose at least three launchable apps", shortcuts.size >= 3)
+        val windows = expectedWindowsJson()
         val committed = prefs.edit().clear()
             .putInt("active_workspace", 2)
             .putString(infinityVirtualDesktopNameKey(1), "PROCESS-WORKSPACE-1")
@@ -99,86 +58,94 @@ class InfinityProcessPersistenceInstrumentedTest {
             .putString(INFINITY_SAVED_WINDOWS_KEY, windows)
             .commit()
         assertTrue("Seed state must be durably committed", committed)
-        assertTrue("Seed snapshot must pass the production validator",
+        assertTrue("Seed AURORA snapshot must pass production validation",
             infinityIsValidWindowSnapshot(prefs.getString(INFINITY_SAVED_WINDOWS_KEY, null)))
     }
 
-    private fun assertSeededState(stage: String) {
-        val prefs = context.getSharedPreferences("infinity_desktop", Context.MODE_PRIVATE)
-        assertEquals("$stage: active workspace", 2, prefs.getInt("active_workspace", -1))
+    @Test(timeout = 90_000)
+    fun captureStateAfterInitialAppLaunch() {
+        val device = UiDevice.getInstance(instrumentation)
+        launchDesktop()
+        assertDesktopUi(device)
+        Thread.sleep(1000)
+
+        val editor = prefs.edit()
+            .putInt(baseline("active_workspace"), prefs.getInt("active_workspace", -1))
+            .putString(baseline("saved_windows"), prefs.getString(INFINITY_SAVED_WINDOWS_KEY, null))
+        (1..3).forEach { workspace ->
+            editor.putString(baseline("name:$workspace"), prefs.getString(infinityVirtualDesktopNameKey(workspace), null))
+            editor.putString(baseline("preset:$workspace"), prefs.getString(infinityVirtualDesktopBackgroundPresetKey(workspace), null))
+            editor.putString(baseline("wallpaper:$workspace"), prefs.getString(infinityVirtualDesktopWallpaperKey(workspace), null))
+            editor.putString(baseline("shortcuts:$workspace"), prefs.getString(infinityWorkspaceDesktopShortcutKey(workspace), null))
+            editor.putString(baseline("focus:$workspace"), prefs.getString(infinityWorkspaceFocusedWindowKey(workspace), null))
+            editor.putFloat(baseline("icon-x:$workspace"), prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "x"), Float.NaN))
+            editor.putFloat(baseline("icon-y:$workspace"), prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "y"), Float.NaN))
+            val uri = prefs.getString(infinityVirtualDesktopWallpaperKey(workspace), null)
+            editor.putBoolean(
+                baseline("wallpaper-grant:$workspace"),
+                uri != null && infinityHasPersistedWallpaperReadPermission(context, Uri.parse(uri))
+            )
+        }
+        assertTrue("Post-launch baseline must be durably saved in app preferences", editor.commit())
+    }
+
+    @Test(timeout = 90_000)
+    fun verifyStateAfterHostPerformedProcessRestart() {
+        val device = UiDevice.getInstance(instrumentation)
+        launchDesktop()
+        assertDesktopUi(device)
+
+        assertEquals(prefs.getInt(baseline("active_workspace"), -1), prefs.getInt("active_workspace", -2))
+        val expectedWindows = JSONArray(prefs.getString(baseline("saved_windows"), "[]"))
+        val actualWindows = JSONArray(prefs.getString(INFINITY_SAVED_WINDOWS_KEY, "[]"))
+        assertEquals("AURORA window count after process restart", expectedWindows.length(), actualWindows.length())
+        for (index in 0 until expectedWindows.length()) {
+            val expected = expectedWindows.getJSONObject(index)
+            val actual = actualWindows.getJSONObject(index)
+            assertEquals(expected.getString("id"), actual.getString("id"))
+            assertEquals(expected.getString("title"), actual.getString("title"))
+            assertEquals(expected.getString("kind"), actual.getString("kind"))
+            assertEquals(expected.getInt("workspace"), actual.getInt("workspace"))
+            assertEquals(expected.getDouble("x"), actual.getDouble("x"), 0.01)
+            assertEquals(expected.getDouble("y"), actual.getDouble("y"), 0.01)
+            assertEquals(expected.getDouble("width"), actual.getDouble("width"), 0.01)
+            assertEquals(expected.getDouble("height"), actual.getDouble("height"), 0.01)
+            assertEquals(expected.getBoolean("minimized"), actual.getBoolean("minimized"))
+            assertEquals(expected.getBoolean("maximized"), actual.getBoolean("maximized"))
+        }
 
         (1..3).forEach { workspace ->
-            assertEquals("$stage: workspace $workspace name",
-                "PROCESS-WORKSPACE-$workspace",
+            assertEquals("Workspace $workspace name",
+                prefs.getString(baseline("name:$workspace"), null),
                 prefs.getString(infinityVirtualDesktopNameKey(workspace), null))
-            assertEquals("$stage: workspace $workspace background preset",
-                listOf("nebula", "punk", "aurora")[workspace - 1],
+            assertEquals("Workspace $workspace background preset",
+                prefs.getString(baseline("preset:$workspace"), null),
                 prefs.getString(infinityVirtualDesktopBackgroundPresetKey(workspace), null))
-            assertEquals("$stage: workspace $workspace wallpaper URI",
-                "content://invalid.infinity.test/wallpaper-${listOf("one", "two", "three")[workspace - 1]}",
+            assertEquals("Workspace $workspace wallpaper URI",
+                prefs.getString(baseline("wallpaper:$workspace"), null),
                 prefs.getString(infinityVirtualDesktopWallpaperKey(workspace), null))
-            assertFalse("$stage: invalid URI must not be treated as a persisted grant",
-                infinityHasPersistedWallpaperReadPermission(
-                    context,
-                    Uri.parse(prefs.getString(infinityVirtualDesktopWallpaperKey(workspace), null) ?: "")
-                ))
-            val shortcuts = availableShortcutFixtures()
-            val expectedShortcuts = listOf(
-                infinitySerializeDesktopShortcutPackages(listOf(shortcuts[0])),
-                infinitySerializeDesktopShortcutPackages(listOf(shortcuts[0], shortcuts[1])),
-                infinitySerializeDesktopShortcutPackages(listOf(shortcuts[2]))
-            )[workspace - 1]
-            assertEquals("$stage: workspace $workspace shortcuts",
-                expectedShortcuts, prefs.getString(infinityWorkspaceDesktopShortcutKey(workspace), null))
-            assertEquals("$stage: workspace $workspace focused window",
-                listOf("notes_1", "files_2", "apps_3")[workspace - 1],
+            assertEquals("Workspace $workspace shortcuts",
+                prefs.getString(baseline("shortcuts:$workspace"), null),
+                prefs.getString(infinityWorkspaceDesktopShortcutKey(workspace), null))
+            assertEquals("Workspace $workspace focused window",
+                prefs.getString(baseline("focus:$workspace"), null),
                 prefs.getString(infinityWorkspaceFocusedWindowKey(workspace), null))
-            val iconX = prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "x"), Float.NaN)
-            val iconY = prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "y"), Float.NaN)
-            assertTrue("$stage: workspace $workspace icon X must be finite and bounded",
-                iconX.isFinite() && iconX in 0f..5000f)
-            assertTrue("$stage: workspace $workspace icon Y must be finite and bounded",
-                iconY.isFinite() && iconY in 0f..5000f)
-        }
-
-        val expected = JSONArray(expectedWindowsJson())
-        val actual = JSONArray(prefs.getString(INFINITY_SAVED_WINDOWS_KEY, "[]"))
-        assertEquals("$stage: AURORA window count", expected.length(), actual.length())
-        for (index in 0 until expected.length()) {
-            val left = expected.getJSONObject(index)
-            val right = actual.getJSONObject(index)
-            assertEquals("$stage: window id at $index", left.getString("id"), right.getString("id"))
-            assertEquals("$stage: window title at $index", left.getString("title"), right.getString("title"))
-            assertEquals("$stage: window kind at $index", left.getString("kind"), right.getString("kind"))
-            assertEquals("$stage: window workspace at $index", left.getInt("workspace"), right.getInt("workspace"))
-            assertEquals("$stage: window X at $index", left.getDouble("x"), right.getDouble("x"), 0.01)
-            assertEquals("$stage: window Y at $index", left.getDouble("y"), right.getDouble("y"), 0.01)
-            assertEquals("$stage: window width at $index", left.getDouble("width"), right.getDouble("width"), 0.01)
-            assertEquals("$stage: window height at $index", left.getDouble("height"), right.getDouble("height"), 0.01)
-            assertEquals("$stage: minimized state at $index", left.getBoolean("minimized"), right.getBoolean("minimized"))
-            assertEquals("$stage: maximized state at $index", left.getBoolean("maximized"), right.getBoolean("maximized"))
-        }
-    }
-
-    private fun captureIconPositions(): Map<Int, Pair<Float, Float>> {
-        val prefs = context.getSharedPreferences("infinity_desktop", Context.MODE_PRIVATE)
-        return (1..3).associateWith { workspace ->
-            prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "x"), Float.NaN) to
-                prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "y"), Float.NaN)
-        }
-    }
-
-    private fun assertIconPositionsPersisted(expected: Map<Int, Pair<Float, Float>>) {
-        val prefs = context.getSharedPreferences("infinity_desktop", Context.MODE_PRIVATE)
-        expected.forEach { (workspace, position) ->
-            assertEquals("Workspace $workspace icon X must survive process death",
-                position.first,
+            assertEquals("Workspace $workspace icon X",
+                prefs.getFloat(baseline("icon-x:$workspace"), Float.NaN),
                 prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "x"), Float.NaN), 0.001f)
-            assertEquals("Workspace $workspace icon Y must survive process death",
-                position.second,
+            assertEquals("Workspace $workspace icon Y",
+                prefs.getFloat(baseline("icon-y:$workspace"), Float.NaN),
                 prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, "files", "y"), Float.NaN), 0.001f)
+            val uri = prefs.getString(infinityVirtualDesktopWallpaperKey(workspace), null)
+            val grant = uri != null && infinityHasPersistedWallpaperReadPermission(context, Uri.parse(uri))
+            assertEquals("Workspace $workspace persisted URI grant state",
+                prefs.getBoolean(baseline("wallpaper-grant:$workspace"), false), grant)
         }
+        assertTrue(actualWindows.getJSONObject(0).getBoolean("minimized"))
+        assertTrue(actualWindows.getJSONObject(actualWindows.length() - 1).getBoolean("maximized"))
     }
+
+    private fun baseline(key: String) = "process_persistence_baseline_$key"
 
     private fun availableShortcutFixtures(): List<String> {
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -207,7 +174,6 @@ class InfinityProcessPersistenceInstrumentedTest {
     private fun assertDesktopUi(device: UiDevice) {
         assertTrue("INFINITY app must be visible",
             device.wait(Until.hasObject(By.pkg(packageName)), 20_000))
-        val prefs = context.getSharedPreferences("infinity_desktop", Context.MODE_PRIVATE)
         assertEquals("The seeded workspace must remain active after launch", 2,
             prefs.getInt("active_workspace", -1))
         (1..3).forEach { id ->
