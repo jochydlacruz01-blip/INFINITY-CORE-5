@@ -20,6 +20,14 @@ class InfinityVirtualDesktopRulesTest {
         assertEquals(24, infinityNormalizeVirtualDesktopName("x".repeat(40), 1).length)
     }
 
+    @Test fun displayNamesUseCustomProfileAndFallBackToWorkspaceIdentity() {
+        assertEquals("PRINCIPAL", infinityVirtualDesktopDisplayName(null, 1))
+        assertEquals("TRABAJO", infinityVirtualDesktopDisplayName("   ", 2))
+        assertEquals("PERSONAL", infinityVirtualDesktopDisplayName("PERSONAL", 3))
+        assertEquals("MI ESCRITORIO", infinityVirtualDesktopDisplayName("  MI   ESCRITORIO ", 2))
+        assertEquals(24, infinityVirtualDesktopDisplayName("x".repeat(40), 1).length)
+    }
+
     @Test fun preferenceKeysAreIndependentAndStable() {
         assertEquals("workspace_1_name", infinityVirtualDesktopNameKey(1))
         assertEquals("workspace_2_wallpaper_uri", infinityVirtualDesktopWallpaperKey(2))
