@@ -929,22 +929,30 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
         if (targetWorkspace == workspace) desktopShortcutPackages = normalized
     }
 
-    fun moveWorkspaceShortcutAtomically(targetWorkspace: Int, sourceNext: List<String>, targetNext: List<String>) {
+    fun moveWorkspaceShortcutAtomically(targetWorkspace: Int, sourceNext: List<String>, targetNext: List<String>): Boolean {
+        val sourceWorkspace = infinityNormalizeWorkspace(workspace)
+        val destinationWorkspace = infinityNormalizeWorkspace(targetWorkspace)
+        if (sourceWorkspace == destinationWorkspace) return false
         val source = infinityNormalizeDesktopShortcutPackages(sourceNext, installedPackageNames)
         val target = infinityNormalizeDesktopShortcutPackages(targetNext, installedPackageNames)
-        // One editor writes both workspace lists together. A process interruption cannot
-        // persist only the destination copy or only the source removal.
-        prefs.edit()
+        // One synchronous editor commits both lists before the live source state changes.
+        // If disk persistence fails, keep the original in-memory list and report failure.
+        val committed = prefs.edit()
             .putString(
-                infinityWorkspaceDesktopShortcutKey(workspace),
+                infinityWorkspaceDesktopShortcutKey(sourceWorkspace),
                 infinitySerializeDesktopShortcutPackages(source)
             )
             .putString(
-                infinityWorkspaceDesktopShortcutKey(targetWorkspace),
+                infinityWorkspaceDesktopShortcutKey(destinationWorkspace),
                 infinitySerializeDesktopShortcutPackages(target)
             )
-            .apply()
+            .commit()
+        if (!committed) {
+            Log.e("INFINITY_WORKSPACE", "Shortcut transfer persistence failed; source state was retained.")
+            return false
+        }
         desktopShortcutPackages = source
+        return true
     }
 
     fun launchApp(packageName: String) {
@@ -2406,7 +2414,13 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                                         val (sourceNext, targetNext) = infinityMoveWorkspaceShortcut(
                                                             desktopShortcutPackages, targetPackages, app.packageName
                                                         )
-                                                        moveWorkspaceShortcutAtomically(targetWorkspace, sourceNext, targetNext)
+                                                        if (!moveWorkspaceShortcutAtomically(targetWorkspace, sourceNext, targetNext)) {
+                                                            Toast.makeText(
+                                                                context,
+                                                                "No se pudo guardar el traslado del acceso directo. No se modificó el escritorio.",
+                                                                Toast.LENGTH_LONG
+                                                            ).show()
+                                                        }
                                                         shortcutTransferMenuPackage = null
                                                     }
                                                 )
