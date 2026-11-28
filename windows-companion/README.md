@@ -34,7 +34,7 @@ remote desktop release.
 | GET /v1/identity | Authenticated Companion identity; identity.read only |
 | GET /v1/device/self | Authenticated device certificate status |
 | DELETE /v1/device/self | Revokes the current device and terminates its sessions |
-| GET /v1/host/rdp-preflight | Authenticated Windows edition, RDP, NLA and loopback-listener diagnostics |
+| GET /v1/host/rdp-preflight | Authenticated Windows edition, RDP, NLA, listener and RDP certificate SHA-256 diagnostics |
 | POST /v1/sessions | Explicit-consent identity-only session |
 | POST /v1/sessions/{id}/heartbeat | Renews only with fresh sequence and user activity |
 | DELETE /v1/sessions/{id} | Revokes the caller session |
@@ -134,10 +134,12 @@ the Companion HTTPS server pin.
 Copy the public CA certificate and server PFX into the configured certificate directory.
 Publish and review the service binaries, then run scripts/Install-Companion.ps1 from an
 elevated PowerShell 7 session. The installer creates a LocalService Windows service,
-sets the server PFX password in that service's environment (not machine-wide), applies
-least-privilege read access to certificates and write access to the registry, and creates
-a firewall rule restricted to Private/Domain profiles and the supplied remote-address
-list (LocalSubnet by default). It does not start the service or perform a network check.
+sets the server PFX password in its protected service-specific environment (not machine-wide),
+applies least-privilege read access to certificates and write access to the registry,
+disables inbound allow rules for direct RDP port 3389, and creates a Companion firewall
+rule restricted to Private/Domain profiles and the supplied remote-address list
+(LocalSubnet by default). It requires Windows Firewall enabled with inbound default Block.
+It does not start the service or perform a network check.
 
 ## Remaining work before remote desktop can be enabled
 
