@@ -36,7 +36,7 @@ private const val CONNECT_CLIENT_KEY_ALIAS = "infinity-connect-client-v1"
 
 /** User-mediated CSR export, certificate-chain installation and real mTLS identity verification. */
 @Composable
-fun InfinityConnectEnrollmentPanel(
+internal fun InfinityConnectEnrollmentPanel(
     onRemoteAuthorizationChanged: (InfinityConnectRemoteAuthorization?) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -295,13 +295,14 @@ fun InfinityConnectEnrollmentPanel(
                                     )
                                 }
                             }
-                            val grantActive = isInfinityConnectRemoteGrantActive(
-                                remoteSessionId, restoredToken.orEmpty(), remoteSessionExpiry,
-                                pendingRevocationSessionId = pendingRevocationSessionId
-                            ) && identity.allowedCapabilities.containsAll(setOf("remote.display", "remote.input"))
+                            val grantActive = pendingRevocationSessionId == null &&
+                                isInfinityConnectRemoteGrantActive(
+                                    remoteSessionId, restoredToken.orEmpty(), remoteSessionExpiry,
+                                    pendingRevocationSessionId = pendingRevocationSessionId
+                                ) && identity.allowedCapabilities.containsAll(setOf("remote.display", "remote.input"))
                             remoteSessionToken = if (grantActive) restoredToken.orEmpty() else ""
                             remoteSessionActive = grantActive
-                            if (!grantActive && remoteSessionId.isNotBlank() && !revocationPending) {
+                            if (!grantActive && remoteSessionId.isNotBlank() && pendingRevocationSessionId == null) {
                                 InfinityConnectCredentialVault(context).delete(
                                     "windows-device:$expectedServerId", "remote-session:$expectedServerId"
                                 )
