@@ -82,6 +82,10 @@ internal fun infinityMoveWorkspaceShortcut(
     return sourcePackages.filterNot { it == normalized } to (targetPackages + normalized).distinct()
 }
 
+/** A saved note must not overwrite different content already owned by the destination workspace. */
+internal fun infinityCanMoveWorkspaceNote(sourceNote: String?, targetNote: String?): Boolean =
+    sourceNote.isNullOrBlank() || targetNote.isNullOrBlank() || sourceNote == targetNote
+
 internal fun infinityMoveAuroraWindow(
     window: DeskWindow,
     kind: String,
