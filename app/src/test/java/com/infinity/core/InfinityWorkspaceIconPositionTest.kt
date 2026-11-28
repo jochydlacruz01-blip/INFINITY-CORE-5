@@ -14,6 +14,12 @@ class InfinityWorkspaceIconPositionTest {
         )
     }
 
+    @Test fun eachOfTheThreeWorkspacesOwnsSeparateIconCoordinates() {
+        val keys = (1..3).map { infinityWorkspaceIconPositionKey(it, "files", "y") }
+        assertEquals(listOf("workspace_1_files_y", "workspace_2_files_y", "workspace_3_files_y"), keys)
+        assertEquals(3, keys.toSet().size)
+    }
+
     @Test fun workspaceAndItemIdentityAreNormalized() {
         assertEquals("workspace_3_file-manager_y", infinityWorkspaceIconPositionKey(8, " File-Manager ", "y"))
         assertEquals("workspace_1_orbit_x", infinityWorkspaceIconPositionKey(0, "ORBIT", "x"))

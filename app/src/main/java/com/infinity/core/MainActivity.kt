@@ -727,6 +727,20 @@ private fun Infinity08App(resumeSignal: Int) {
         if (auroraWindowManager.focus(windowId)) focusedWindowId = windowId
     }
 
+    fun closeDesktopWindow(windowId: String) {
+        // A close from the window chrome or ORBIT follows the same atomic cleanup path.
+        geometryTransactionRegistry.remove(windowId)
+        if (!auroraWindowManager.close(windowId)) return
+        focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
+            windowId,
+            focusedWindowId,
+            windows.map { it.id },
+            windows.associate { it.id to it.workspace },
+            windows.filter { it.minimized }.map { it.id }.toSet(),
+            workspace
+        )
+    }
+
     fun switchWorkspace(target: Int) {
         // A workspace transition ends every in-flight gesture atomically.
         geometryTransactionRegistry.activeWindowIds().forEach(::cancelWindowGeometryTransaction)
@@ -742,6 +756,8 @@ private fun Infinity08App(resumeSignal: Int) {
         orbitOpen = false
         controlOpen = false
         advancedOpen = false
+        dashboardOpen = false
+        contextMenuExpanded = false
     }
 
 val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
@@ -1523,19 +1539,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                         selectedFolder = selectedFolder,
                         onChooseFolder = launchFolderPicker,
                         onLaunchApp = ::launchApp,
-                        onClose = {
-                            // Discard the gesture transaction before removing its window.
-                            geometryTransactionRegistry.remove(win.id)
-                            auroraWindowManager.close(win.id)
-                            focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
-                                win.id,
-                                focusedWindowId,
-                                windows.map { it.id },
-                                windows.associate { it.id to it.workspace },
-                                windows.filter { it.minimized }.map { it.id }.toSet(),
-                                workspace
-                            )
-                        },
+                        onClose = { closeDesktopWindow(win.id) },
                         onMinimize = {
                             // Roll back any in-flight gesture before minimizing.
                             cancelWindowGeometryTransaction(win.id)
@@ -2691,6 +2695,7 @@ Spacer(Modifier.height(14.dp))
                                                         focusWindowToFront(win.id)
                                                         orbitOpen = false
                                                     } else {
+                                                        cancelWindowGeometryTransaction(win.id)
                                                         auroraWindowManager.minimize(win.id)
                                                         focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
                                                             win.id,
@@ -2711,17 +2716,7 @@ Spacer(Modifier.height(14.dp))
                                         }
 
                                         TextButton(
-                                            onClick = {
-                                                auroraWindowManager.close(win.id)
-                                                focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
-                                                    win.id,
-                                                    focusedWindowId,
-                                                    windows.map { it.id },
-                                                    windows.associate { it.id to it.workspace },
-                                                    windows.filter { it.minimized }.map { it.id }.toSet(),
-                                                    workspace
-                                                )
-                                            }
+                                            onClick = { closeDesktopWindow(win.id) }
                                         ) {
                                             Text(
                                                 "×",
