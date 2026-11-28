@@ -72,6 +72,9 @@ fun InfinityConnectEnrollmentPanel(
     var remoteSessionId by remember { mutableStateOf(prefs.getString("remote_session_id", "") ?: "") }
     var remoteSessionToken by remember { mutableStateOf("") }
     var remoteSessionExpiry by remember { mutableStateOf(prefs.getString("remote_session_expiry", "") ?: "") }
+    var remoteRevocationPending by remember {
+        mutableStateOf(prefs.getString("remote_revocation_pending_session_id", null) != null)
+    }
     var fileSessionActive by remember { mutableStateOf(false) }
     var fileSessionId by remember { mutableStateOf("") }
     var fileSessionExpiry by remember { mutableStateOf("") }
@@ -276,6 +279,7 @@ fun InfinityConnectEnrollmentPanel(
                             )
                             val pendingRevocationSessionId = prefs.getString("remote_revocation_pending_session_id", null)
                             val revocationPending = pendingRevocationSessionId == remoteSessionId
+                            remoteRevocationPending = pendingRevocationSessionId != null
                             if (revocationPending && !restoredToken.isNullOrBlank()) {
                                 runCatching {
                                     InfinityConnectSessionSupervisorRuntime.requestAuthenticatedRevocation(
@@ -375,32 +379,31 @@ fun InfinityConnectEnrollmentPanel(
                     "Capacidades habilitadas por Windows: ${allowedCapabilities.sorted().joinToString()}",
                     style = MaterialTheme.typography.bodySmall
                 )
+                if (remoteRevocationPending) {
+                    Text(
+                        "Revocación pendiente: Windows debe confirmar el cierre antes de autorizar otra sesión.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 if (InfinityConnectFeatureGates.isRemoteDesktopEnabled() && !remoteSessionActive &&
+                    !remoteRevocationPending &&
                     allowedCapabilities.containsAll(setOf("remote.display", "remote.input"))) {
                     OutlinedButton(
-                        enabled = !busy,
+                        enabled = !busy && !remoteRevocationPending,
                         onClick = { confirmRemoteConsent = true },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Solicitar autorización de escritorio remoto") }
                 }
                 if (remoteSessionActive) {
                     Text("Permisos de escritorio concedidos · vence: $remoteSessionExpiry")
-                    if (InfinityConnectFeatureGates.isRemoteDesktopEnabled() && remoteSessionToken.isNotBlank()) {
-                        InfinityConnectRemoteDesktopPanel(
-                            companionHost = companionHost,
-                            companionPort = companionPort.toInt(),
-                            clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS,
-                            companionServerPin = serverPin,
-                            expectedWindowsDeviceId = expectedServerId,
-                            remoteSessionId = remoteSessionId,
-                            remoteSessionToken = remoteSessionToken
-                        )
-                    } else {
-                        Text(
-                            "Conexión RDP bloqueada por seguridad hasta validar físicamente la tablet y el PC Windows.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
+                    Text(
+                        if (InfinityConnectFeatureGates.isRemoteDesktopEnabled())
+                            "Autorización vinculada a la consola remota principal de INFINITY CONNECT."
+                        else
+                            "Conexión RDP bloqueada hasta aceptar la validación física de seguridad.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                     OutlinedButton(
                         enabled = !busy,
                         onClick = {
@@ -420,6 +423,7 @@ fun InfinityConnectEnrollmentPanel(
                                 if (revoked) {
                                     vault.delete("windows-device:$expectedServerId", "remote-session:$expectedServerId")
                                     remoteSessionActive = false
+                                    remoteRevocationPending = false
                                     remoteSessionId = ""
                                     remoteSessionToken = ""
                                     remoteSessionExpiry = ""
@@ -427,7 +431,30 @@ fun InfinityConnectEnrollmentPanel(
                                         .remove("remote_revocation_pending_session_id").apply()
                                     onRemoteAuthorizationChanged(null)
                                     status = "Permisos de escritorio revocados en Windows."
-                                } else status = "No se pudo confirmar la revocación de escritorio."
+                                } else if (token != null) {
+                                    val queued = runCatching {
+                                        InfinityConnectSessionSupervisorRuntime.requestAuthenticatedRevocation(
+                                            context.applicationContext,
+                                            InfinityConnectSessionConfig(
+                                                baseUrl = companionBaseUrl(companionHost, companionPort),
+                                                clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS,
+                                                serverPin = serverPin,
+                                                expectedDeviceId = expectedServerId,
+                                                sessionId = remoteSessionId,
+                                                sessionToken = token
+                                            )
+                                        )
+                                    }.isSuccess
+                                    if (queued) {
+                                        remoteRevocationPending = true
+                                        remoteSessionActive = false
+                                        remoteSessionToken = ""
+                                        onRemoteAuthorizationChanged(null)
+                                        status = "Revocación pendiente: se seguirá intentando hasta recibir confirmación de Windows."
+                                    } else {
+                                        status = "No se pudo confirmar ni programar la revocación. Conserva la identidad para reintentar."
+                                    }
+                                } else status = "No se encontró el token cifrado para revocar la sesión."
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -559,6 +586,7 @@ fun InfinityConnectEnrollmentPanel(
                                 vault.delete("windows-device:$expectedServerId", "file-session:$expectedServerId")
                                 prefs.edit().clear().apply()
                                 identityVerified = false
+                                remoteRevocationPending = false
                                 onRemoteAuthorizationChanged(null)
                                 sessionActive = false
                                 activeSessionId = ""
@@ -675,6 +703,7 @@ fun InfinityConnectEnrollmentPanel(
                                     .putString("remote_session_expiry", grant.expiresAtUtc)
                                     .apply()
                                 remoteSessionActive = true
+                                remoteRevocationPending = false
                                 onRemoteAuthorizationChanged(
                                     InfinityConnectRemoteAuthorization(
                                         companionHost = companionHost.trim(),
@@ -759,6 +788,7 @@ fun InfinityConnectEnrollmentPanel(
                     fileSessionId = ""
                     fileSessionToken = ""
                     prefs.edit().clear().apply()
+                    remoteRevocationPending = false
                     onRemoteAuthorizationChanged(null)
                     confirmForget = false
                     status = "Identidad local eliminada. Revoca el certificado en Windows para cerrar su autorización."
