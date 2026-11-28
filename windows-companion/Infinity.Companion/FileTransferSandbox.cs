@@ -228,10 +228,11 @@ internal sealed class FileTransferSandbox
         var metadata = await JsonSerializer.DeserializeAsync<FileMetadata>(input, JsonOptions, cancellationToken)
             ?? throw new InvalidDataException("Sandbox metadata is invalid.");
         ValidateFileId(metadata.FileId);
+        try { ValidateFileName(metadata.FileName); }
+        catch (InvalidDataException ex) { throw new InvalidDataException("Sandbox metadata contains an unsafe file name.", ex); }
         if (!string.Equals(Path.GetFileNameWithoutExtension(path), metadata.FileId, StringComparison.Ordinal) ||
             metadata.Length < 0 || metadata.Length > MaxFileBytes ||
-            CompanionCrypto.NormalizeSha256(metadata.Sha256) is null || metadata.CreatedAtUtc == default ||
-            string.IsNullOrWhiteSpace(metadata.FileName) || metadata.FileName.Length > 128)
+            CompanionCrypto.NormalizeSha256(metadata.Sha256) is null || metadata.CreatedAtUtc == default)
             throw new InvalidDataException("Sandbox metadata fields are invalid.");
         return metadata;
     }
