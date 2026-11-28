@@ -1,4 +1,4 @@
-name: PROJECT INFINITY 0.10 - RELEASE VALIDATION APK (EPHEMERAL SIGNING)
+name: PROJECT INFINITY 0.11 - TEMPORARY RELEASE VALIDATION APK
 
 on:
   workflow_dispatch:
@@ -7,20 +7,20 @@ permissions:
   contents: read
 
 concurrency:
-  group: infinity-release-validation-${{ github.ref }}
+  group: infinity-temporary-release-validation-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build-release-validation:
-    if: false # DISABLED: validation APK generation is prohibited during source-only recovery.
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS' }}
     name: Build and verify ephemeral-signed Release validation APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Checkout authorized PR #87 branch
+      - name: Checkout authorized feature branch
         uses: actions/checkout@v7
         with:
-          ref: INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+          ref: INFINITY-0.11-VIRTUAL-DESKTOPS
           submodules: recursive
           persist-credentials: false
 
@@ -28,7 +28,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git branch --show-current)" = "INFINITY-PACK-14-REMOTE-FRAME-PIPELINE"
+          test "$(git branch --show-current)" = "INFINITY-0.11-VIRTUAL-DESKTOPS"
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
           echo "Validated source ref: ${GITHUB_REF}"
           echo "Validated source SHA: ${GITHUB_SHA}"
@@ -79,19 +79,16 @@ jobs:
             echo "INFINITY_KEY_PASSWORD=${KEY_PASSWORD}"
           } >> "${GITHUB_ENV}"
 
-      - name: Compile, test, lint and assemble Release with native FreeRDP
+      - name: Compile, test, lint and assemble temporary Release with native FreeRDP
         shell: bash
         run: |
           set -euo pipefail
           test -s "${INFINITY_KEYSTORE_FILE}"
-          VALIDATION_EXPIRES_AT="$(date -u -d '+48 hours' +%s)"
           gradle -PINFINITY_BUILD_FREERDP_NATIVE=true \
-            -PINFINITY_REMOTE_ACCEPTANCE_BUILD=true \
-            -PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH="${VALIDATION_EXPIRES_AT}" \
             :freerdpCore:externalNativeBuildRelease \
             compileReleaseKotlin testReleaseUnitTest lintRelease assembleRelease --stacktrace
 
-      - name: Verify Release APK signature, identity and native libraries
+      - name: Verify temporary Release APK signature, identity and native libraries
         shell: bash
         run: |
           set -euo pipefail
@@ -123,21 +120,21 @@ jobs:
             unzip -p "${APK}" "${entry}" > "${extracted}"
             test -s "${extracted}"
             header="$(readelf -h "${extracted}")"
-            elf_class="$(printf '%s\n' "${header}" | awk -F: '/Class:/ { gsub(/^[[:space:]]+/, "", $2); print $2; exit }')"
-            elf_machine="$(printf '%s\n' "${header}" | awk -F: '/Machine:/ { gsub(/^[[:space:]]+/, "", $2); print $2; exit }')"
+            elf_class="$(printf '%s\\n' "${header}" | awk -F: '/Class:/ { gsub(/^[[:space:]]+/, "", $2); print $2; exit }')"
+            elf_machine="$(printf '%s\\n' "${header}" | awk -F: '/Machine:/ { gsub(/^[[:space:]]+/, "", $2); print $2; exit }')"
             test "${elf_class}" = "ELF64"
             case "${elf_machine}" in AArch64*) ;; *) echo "Unexpected ELF architecture: ${elf_machine}" >&2; exit 1 ;; esac
-            printf '%s class=%s machine=%s bytes=%s\n' "${entry}" "${elf_class}" "${elf_machine}" "$(stat --format='%s' "${extracted}")" | tee -a release-validation-native-libraries.txt
+            printf '%s class=%s machine=%s bytes=%s\\n' "${entry}" "${elf_class}" "${elf_machine}" "$(stat --format='%s' "${extracted}")" | tee -a release-validation-native-libraries.txt
           done
           sha256sum "${APK}" | tee release-validation-sha256.txt
           stat --format='APK_SIZE_BYTES=%s' "${APK}" | tee release-validation-size.txt
           keytool -list -v -keystore "${INFINITY_KEYSTORE_FILE}" -storepass "${INFINITY_KEYSTORE_PASSWORD}" -alias "${INFINITY_KEY_ALIAS}" > release-validation-certificate.txt
           grep -Fq 'CN=INFINITY VALIDATION ONLY' release-validation-certificate.txt
 
-      - name: Upload Release validation APK and verification evidence (not a GitHub Release)
+      - name: Upload temporary Release validation APK and evidence (not a GitHub Release)
         uses: actions/upload-artifact@v7
         with:
-          name: PROJECT-INFINITY-0.10-RELEASE-VALIDATION-APK
+          name: PROJECT-INFINITY-0.11-TEMPORARY-RELEASE-APK
           path: |
             app/build/outputs/apk/release/app-release.apk
             release-validation-signature.txt

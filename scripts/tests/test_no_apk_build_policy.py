@@ -317,11 +317,11 @@ permissions:
   contents: read
 jobs:
   build-debug-test-apk:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS' }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+          ref: INFINITY-0.11-VIRTUAL-DESKTOPS
       - name: Install Android native build toolchain
         run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
       - name: Compile native and DEBUG
@@ -377,7 +377,7 @@ jobs:
     def test_release_validation_push_trigger_is_rejected(self):
         content = self._authorized_release_validation_workflow_fixture().replace(
             "  workflow_dispatch:\n",
-            "  workflow_dispatch:\n  push:\n    branches:\n      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\n",
+            "  workflow_dispatch:\n  push:\n    branches:\n      - INFINITY-0.11-VIRTUAL-DESKTOPS\n",
             1,
         )
         self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
@@ -406,11 +406,11 @@ permissions:
   contents: read
 jobs:
   build-release-validation:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS' }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+          ref: INFINITY-0.11-VIRTUAL-DESKTOPS
       - run: openssl rand -hex 32
       - run: keytool -genkeypair -dname "CN=INFINITY VALIDATION ONLY"
       - run: |
@@ -452,7 +452,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS' }}
     steps:
       - run: gradle assembleDebug
       - run: echo ${{ secrets.INFINITY_KEYSTORE_PASSWORD }}
