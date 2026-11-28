@@ -86,7 +86,7 @@ app.MapGet("/v1/device/self", (HttpContext context) =>
         certificate.Subject,
         certificate.SerialNumber,
         "approved",
-        new DateTimeOffset(certificate.NotBefore.ToUniversalTime()).ToString("O"),
+        now.ToString("O"),
         now.ToString("O"),
         new DateTimeOffset(certificate.NotBefore.ToUniversalTime()).ToString("O"),
         new DateTimeOffset(certificate.NotAfter.ToUniversalTime()).ToString("O")));
