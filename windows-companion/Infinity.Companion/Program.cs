@@ -5,6 +5,11 @@ using System.Security.Authentication;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 
+if (args.Length > 0 && args[0] == "--create-local-ca")
+{
+    CertificateAuthorityCommands.CreateLocalCa(args.Skip(1).ToArray());
+    return;
+}
 if (args.Length > 0 && args[0] == "--issue-client-csr")
 {
     CertificateAuthorityCommands.IssueClient(args.Skip(1).ToArray());
