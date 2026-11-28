@@ -100,9 +100,9 @@ internal sealed class DeviceRegistry
         if (!IsValidDeviceId(deviceId)) return false;
         lock (_sync)
         {
-            var existed = _approved.Remove(deviceId);
             if (!_revoked.Contains(deviceId) && _revoked.Count >= 4096)
                 throw new InvalidOperationException("The device revocation registry has reached its 4096-entry limit.");
+            var existed = _approved.Remove(deviceId);
             _revoked.Add(deviceId);
             Persist();
             return existed;
