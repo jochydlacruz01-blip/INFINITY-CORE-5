@@ -90,8 +90,14 @@ internal sealed class FileTransferSandbox
 
                 var created = DateTimeOffset.UtcNow;
                 var metadata = new FileMetadata(fileId, length, digest, created);
-                await File.WriteAllTextAsync(temporaryMetadata,
-                    JsonSerializer.Serialize(metadata, JsonOptions), cancellationToken);
+                var metadataBytes = System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(metadata, JsonOptions));
+                await using (var metadataOutput = new FileStream(temporaryMetadata, FileMode.CreateNew,
+                    FileAccess.Write, FileShare.None, 4096, FileOptions.Asynchronous | FileOptions.WriteThrough))
+                {
+                    await metadataOutput.WriteAsync(metadataBytes, cancellationToken);
+                    await metadataOutput.FlushAsync(cancellationToken);
+                    metadataOutput.Flush(flushToDisk: true);
+                }
 
                 File.Move(temporaryBlob, blobPath);
                 try { File.Move(temporaryMetadata, metadataPath); }
