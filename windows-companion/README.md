@@ -64,7 +64,7 @@ Sandbox design:
   constant time with the required `X-INFINITY-File-SHA256` header.
 - File bytes and metadata are flushed before same-directory atomic rename. If metadata
   publication fails, the published blob is removed. Temporary files are cleaned on normal
-  failure; orphaned blobs after process/power loss remain quota-accounted.
+  failure; orphaned blobs and upload temporaries after process/power loss remain quota-accounted.
 - Downloads re-check length and SHA-256 before returning bytes. Metadata, blobs, and
   device directories reject reparse points; files belonging to another device are never
   resolved through the requesting device's directory.
