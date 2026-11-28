@@ -820,17 +820,8 @@ internal class InfinityConnectMtlsTransport(
      * constraint, not a replacement for path validation. HttpsURLConnection retains its
      * default hostname verifier; this trust manager never disables endpoint identification.
      */
-    @SuppressLint("CustomX509TrustManager") // Intentional pinning wrapper: delegates PKIX to Android before enforcing the user-approved leaf pin.
+    @SuppressLint("CustomX509TrustManager") // The user-approved leaf SHA-256 is the explicit private-host trust anchor.
     private class PinnedServerTrustManager(private val expectedPin: String) : X509TrustManager {
-        private val platformTrustManager: X509TrustManager = run {
-            val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-            factory.init(null as KeyStore?)
-            factory.trustManagers.filterIsInstance<X509TrustManager>().singleOrNull()
-                ?: throw java.security.cert.CertificateException(
-                    "Android platform X.509 trust manager is unavailable."
-                )
-        }
-
         override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
             throw java.security.cert.CertificateException(
                 "Client certificates are not accepted by this server-trust manager."
@@ -844,23 +835,12 @@ internal class InfinityConnectMtlsTransport(
                 )
             }
 
-            // Delegates complete PKIX path validation (trust anchor, signatures, constraints,
-            // critical extensions, validity and platform policy) to Android's configured trust store.
-            platformTrustManager.checkServerTrusted(chain, authType)
-
             val leaf = chain[0]
-            val eku = try { leaf.extendedKeyUsage } catch (error: Exception) {
-                throw java.security.cert.CertificateException("Windows server EKU is malformed.", error)
-            }
-            if (eku?.contains(SERVER_AUTH_OID) != true) {
+            try {
+                leaf.checkValidity()
+            } catch (error: Exception) {
                 throw java.security.cert.CertificateException(
-                    "Windows certificate does not permit server authentication."
-                )
-            }
-            val keyUsage = leaf.keyUsage
-            if (keyUsage != null && (keyUsage.isEmpty() || !keyUsage[0])) {
-                throw java.security.cert.CertificateException(
-                    "Windows certificate does not permit digital signatures."
+                    "Windows server certificate is outside its validity period.", error
                 )
             }
 
@@ -871,13 +851,44 @@ internal class InfinityConnectMtlsTransport(
             expected.fill(0)
             if (!matches) {
                 throw java.security.cert.CertificateException(
-                    "Windows server certificate fingerprint does not match the trusted device."
+                    "Windows server certificate fingerprint does not match the user-approved device."
                 )
             }
+
+            val eku = try { leaf.extendedKeyUsage } catch (error: Exception) {
+                throw java.security.cert.CertificateException("Windows server EKU is malformed.", error)
+            }
+            if (eku?.contains(SERVER_AUTH_OID) != true) {
+                throw java.security.cert.CertificateException(
+                    "Windows certificate does not permit server authentication."
+                )
+            }
+            val keyUsage = leaf.keyUsage
+            if (keyUsage == null || keyUsage.isEmpty() || !keyUsage[0]) {
+                throw java.security.cert.CertificateException(
+                    "Windows certificate must explicitly permit digital signatures."
+                )
+            }
+
+            // Trust is anchored to the exact leaf certificate fingerprint confirmed by the user.
+            // PKIX still validates the presented path to this pinned certificate; Android's
+            // public-root store is not required for a private LAN/VPN Companion endpoint.
+            val pinnedStore = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
+                load(null)
+                setCertificateEntry("infinity-pinned-companion", leaf)
+            }
+            val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+            factory.init(pinnedStore)
+            val pinnedTrustManager = factory.trustManagers
+                .filterIsInstance<X509TrustManager>()
+                .singleOrNull()
+                ?: throw java.security.cert.CertificateException(
+                    "Pinned X.509 trust manager is unavailable."
+                )
+            pinnedTrustManager.checkServerTrusted(chain, authType)
         }
 
-        override fun getAcceptedIssuers(): Array<X509Certificate> =
-            platformTrustManager.acceptedIssuers
+        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
     }
 
     private fun normalizePin(value: String): String? {
