@@ -99,9 +99,15 @@ internal class InfinityConnectSessionSupervisorService : Service() {
                     false
                 }
                 if (confirmed) {
-                    clearPersistedRemoteGrant(config)
+                    val localCleanupConfirmed = clearPersistedRemoteGrant(config)
                     InfinityConnectSessionSupervisorRuntime.clear(config.sessionId)
-                    updateNotification("Sesión revocada por Windows · conexión cerrada")
+                    updateNotification(
+                        if (localCleanupConfirmed) {
+                            "Sesión revocada por Windows · conexión cerrada"
+                        } else {
+                            "Windows revocó la sesión · la limpieza local de credenciales quedó pendiente"
+                        }
+                    )
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return
@@ -174,24 +180,27 @@ internal class InfinityConnectSessionSupervisorService : Service() {
         }
     }
 
-    private fun clearPersistedRemoteGrant(config: InfinityConnectSessionConfig) {
+    private fun clearPersistedRemoteGrant(config: InfinityConnectSessionConfig): Boolean {
         val prefs = getSharedPreferences("infinity_connect_enrollment", Context.MODE_PRIVATE)
         val ownsSavedGrant = prefs.getString("remote_session_id", null) == config.sessionId
         val ownsPendingMarker = prefs.getString("remote_revocation_pending_session_id", null) == config.sessionId
+
+        // Delete the encrypted bearer token first. If that write is not confirmed, keep
+        // the persisted grant/pending marker so CONNECT can surface and retry cleanup.
+        val credentialDeleted = !ownsSavedGrant || runCatching {
+            InfinityConnectCredentialVault(applicationContext).delete(
+                "windows-device:${config.expectedDeviceId}",
+                "remote-session:${config.expectedDeviceId}"
+            )
+        }.getOrDefault(false)
+        if (!credentialDeleted) return false
+
         val editor = prefs.edit()
         if (ownsSavedGrant) {
             editor.remove("remote_session_id").remove("remote_session_expiry")
         }
         if (ownsPendingMarker) editor.remove("remote_revocation_pending_session_id")
-        editor.apply()
-        if (ownsSavedGrant) {
-            runCatching {
-                InfinityConnectCredentialVault(applicationContext).delete(
-                    "windows-device:${config.expectedDeviceId}",
-                    "remote-session:${config.expectedDeviceId}"
-                )
-            }
-        }
+        return editor.commit()
     }
 
     private fun refreshNetworkAvailability() {
