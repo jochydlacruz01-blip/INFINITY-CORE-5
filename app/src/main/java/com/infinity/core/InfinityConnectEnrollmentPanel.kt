@@ -36,7 +36,9 @@ private const val CONNECT_CLIENT_KEY_ALIAS = "infinity-connect-client-v1"
 
 /** User-mediated CSR export, certificate-chain installation and real mTLS identity verification. */
 @Composable
-fun InfinityConnectEnrollmentPanel() {
+fun InfinityConnectEnrollmentPanel(
+    onRemoteAuthorizationChanged: (InfinityConnectRemoteAuthorization?) -> Unit = {}
+) {
     val context = LocalContext.current
     val prefs = remember(context) {
         context.getSharedPreferences(CONNECT_ENROLLMENT_PREFS, Context.MODE_PRIVATE)
@@ -75,6 +77,14 @@ fun InfinityConnectEnrollmentPanel() {
     var fileSessionExpiry by remember { mutableStateOf("") }
     var fileSessionToken by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+
+    fun invalidateRemoteIdentityBinding() {
+        identityVerified = false
+        remoteSessionActive = false
+        remoteSessionToken = ""
+        allowedCapabilities = setOf("identity.read")
+        onRemoteAuthorizationChanged(null)
+    }
 
     val createCsrLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -196,28 +206,28 @@ fun InfinityConnectEnrollmentPanel() {
 
             OutlinedTextField(
                 value = companionHost,
-                onValueChange = { companionHost = it.take(253) },
+                onValueChange = { companionHost = it.take(253); invalidateRemoteIdentityBinding() },
                 label = { Text("IP o nombre privado/VPN del PC") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
             OutlinedTextField(
                 value = companionPort,
-                onValueChange = { companionPort = it.filter(Char::isDigit).take(5) },
+                onValueChange = { companionPort = it.filter(Char::isDigit).take(5); invalidateRemoteIdentityBinding() },
                 label = { Text("Puerto INFINITY Companion (predeterminado 7443)") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
             OutlinedTextField(
                 value = serverPin,
-                onValueChange = { serverPin = it.take(95) },
+                onValueChange = { serverPin = it.take(95); invalidateRemoteIdentityBinding() },
                 label = { Text("SHA-256 del certificado TLS del PC") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
             OutlinedTextField(
                 value = expectedServerId,
-                onValueChange = { expectedServerId = it.take(36) },
+                onValueChange = { expectedServerId = it.take(36); invalidateRemoteIdentityBinding() },
                 label = { Text("Device ID del Companion (GUID)") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
@@ -277,11 +287,24 @@ fun InfinityConnectEnrollmentPanel() {
                                 remoteSessionExpiry = ""
                                 prefs.edit().remove("remote_session_id").remove("remote_session_expiry").apply()
                             }
+                            onRemoteAuthorizationChanged(
+                                if (grantActive) InfinityConnectRemoteAuthorization(
+                                    companionHost = companionHost.trim(),
+                                    companionPort = companionPort.toInt(),
+                                    clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS,
+                                    companionServerPin = serverPin,
+                                    expectedWindowsDeviceId = expectedServerId,
+                                    remoteSessionId = remoteSessionId,
+                                    remoteSessionToken = remoteSessionToken,
+                                    remoteSessionExpiry = remoteSessionExpiry
+                                ) else null
+                            )
                             status = "IDENTIDAD VERIFICADA: ${identity.product} · ${identity.deviceId} · ${identity.transportSecurity}"
                         } else {
                             identityVerified = false
                             remoteSessionActive = false
                             remoteSessionToken = ""
+                            onRemoteAuthorizationChanged(null)
                             allowedCapabilities = setOf("identity.read")
                             status = "Autenticación no completada: ${result.exceptionOrNull()?.message ?: "error TLS"}"
                         }
@@ -383,6 +406,7 @@ fun InfinityConnectEnrollmentPanel() {
                                     remoteSessionToken = ""
                                     remoteSessionExpiry = ""
                                     prefs.edit().remove("remote_session_id").remove("remote_session_expiry").apply()
+                                    onRemoteAuthorizationChanged(null)
                                     status = "Permisos de escritorio revocados en Windows."
                                 } else status = "No se pudo confirmar la revocación de escritorio."
                             }
@@ -516,6 +540,7 @@ fun InfinityConnectEnrollmentPanel() {
                                 vault.delete("windows-device:$expectedServerId", "file-session:$expectedServerId")
                                 prefs.edit().clear().apply()
                                 identityVerified = false
+                                onRemoteAuthorizationChanged(null)
                                 sessionActive = false
                                 activeSessionId = ""
                                 remoteSessionActive = false
@@ -631,6 +656,18 @@ fun InfinityConnectEnrollmentPanel() {
                                     .putString("remote_session_expiry", grant.expiresAtUtc)
                                     .apply()
                                 remoteSessionActive = true
+                                onRemoteAuthorizationChanged(
+                                    InfinityConnectRemoteAuthorization(
+                                        companionHost = companionHost.trim(),
+                                        companionPort = companionPort.toInt(),
+                                        clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS,
+                                        companionServerPin = serverPin,
+                                        expectedWindowsDeviceId = expectedServerId,
+                                        remoteSessionId = grant.sessionId,
+                                        remoteSessionToken = grant.token,
+                                        remoteSessionExpiry = grant.expiresAtUtc
+                                    )
+                                )
                                 status = "Permisos de escritorio concedidos por Windows. El túnel sigue protegido por validación."
                             } else status = "No se pudo guardar el token cifrado. Revoca la sesión desde Windows."
                         } else status = "Windows no autorizó escritorio remoto: ${result.exceptionOrNull()?.message ?: "política denegada"}"
@@ -703,6 +740,7 @@ fun InfinityConnectEnrollmentPanel() {
                     fileSessionId = ""
                     fileSessionToken = ""
                     prefs.edit().clear().apply()
+                    onRemoteAuthorizationChanged(null)
                     confirmForget = false
                     status = "Identidad local eliminada. Revoca el certificado en Windows para cerrar su autorización."
                 }) { Text("Eliminar") }

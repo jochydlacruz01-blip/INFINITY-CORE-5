@@ -142,6 +142,7 @@ private fun saveInfinityProfiles(
 @Composable
 fun InfinityConnectPanel() {
     val context = LocalContext.current
+    var remoteAuthorization by remember { mutableStateOf<InfinityConnectRemoteAuthorization?>(null) }
 
     val profiles = remember(context) {
         mutableStateListOf<InfinityConnectionProfile>().apply {
@@ -208,7 +209,24 @@ fun InfinityConnectPanel() {
             style = MaterialTheme.typography.titleMedium
         )
 
-        InfinityConnectEnrollmentPanel()
+        InfinityConnectEnrollmentPanel(
+            onRemoteAuthorizationChanged = { remoteAuthorization = it }
+        )
+
+        remoteAuthorization?.let { authorization ->
+            InfinityConnectRemoteDesktopPanel(
+                companionHost = authorization.companionHost,
+                companionPort = authorization.companionPort,
+                clientKeyAlias = authorization.clientKeyAlias,
+                companionServerPin = authorization.companionServerPin,
+                expectedWindowsDeviceId = authorization.expectedWindowsDeviceId,
+                remoteSessionId = authorization.remoteSessionId,
+                remoteSessionToken = authorization.remoteSessionToken,
+                remoteSessionExpiry = authorization.remoteSessionExpiry,
+                remoteDesktopEnabled = InfinityConnectFeatureGates.isRemoteDesktopEnabled(),
+                onSessionRevoked = { remoteAuthorization = null }
+            )
+        }
 
         Card(
             modifier = Modifier.fillMaxWidth(),

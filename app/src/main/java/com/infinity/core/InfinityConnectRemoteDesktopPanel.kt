@@ -51,7 +51,10 @@ internal fun InfinityConnectRemoteDesktopPanel(
     companionServerPin: String,
     expectedWindowsDeviceId: String,
     remoteSessionId: String,
-    remoteSessionToken: String
+    remoteSessionToken: String,
+    remoteSessionExpiry: String,
+    remoteDesktopEnabled: Boolean,
+    onSessionRevoked: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -68,8 +71,29 @@ internal fun InfinityConnectRemoteDesktopPanel(
     var busy by remember { mutableStateOf(false) }
     var connected by remember { mutableStateOf(false) }
     var resolution by remember { mutableStateOf("") }
+    val sessionConfig = remember(
+        companionHost, companionPort, clientKeyAlias, companionServerPin,
+        expectedWindowsDeviceId, remoteSessionId, remoteSessionToken
+    ) {
+        InfinityConnectSessionConfig(
+            baseUrl = buildCompanionSessionBaseUrl(companionHost, companionPort),
+            clientKeyAlias = clientKeyAlias,
+            serverPin = companionServerPin,
+            expectedDeviceId = expectedWindowsDeviceId,
+            sessionId = remoteSessionId,
+            sessionToken = remoteSessionToken
+        )
+    }
 
-    val listener = remember {
+    fun requestRevocation() {
+        runCatching {
+            InfinityConnectSessionSupervisorRuntime.requestAuthenticatedRevocation(
+                context.applicationContext, sessionConfig
+            )
+        }
+    }
+
+    val listener = remember(sessionConfig) {
         object : InfinityFreeRdpClient.Listener {
             override fun onConnected() {
                 if (client == null) return
@@ -78,14 +102,7 @@ internal fun InfinityConnectRemoteDesktopPanel(
                 try {
                     InfinityConnectSessionSupervisorRuntime.start(
                         context.applicationContext,
-                        InfinityConnectSessionConfig(
-                            baseUrl = buildCompanionSessionBaseUrl(companionHost, companionPort),
-                            clientKeyAlias = clientKeyAlias,
-                            serverPin = companionServerPin,
-                            expectedDeviceId = expectedWindowsDeviceId,
-                            sessionId = remoteSessionId,
-                            sessionToken = remoteSessionToken
-                        )
+                        sessionConfig
                     )
                     status = "Escritorio Windows conectado mediante NLA y certificado fijado."
                 } catch (_: RuntimeException) {
@@ -97,11 +114,8 @@ internal fun InfinityConnectRemoteDesktopPanel(
                         "No se pudo iniciar la supervisión segura de la sesión."
                     )
                     status = "No se pudo iniciar la supervisión segura. Cerrando la sesión remota."
-                    runCatching {
-                        InfinityConnectSessionSupervisorRuntime.requestAuthenticatedRevocation(
-                            context.applicationContext
-                        )
-                    }
+                    requestRevocation()
+                    onSessionRevoked()
                     val failedClient = client
                     client = null
                     frame = null
@@ -121,7 +135,8 @@ internal fun InfinityConnectRemoteDesktopPanel(
 
             override fun onDisconnected() {
                 connected = false
-                InfinityConnectSessionSupervisorRuntime.requestAuthenticatedRevocation(context.applicationContext)
+                requestRevocation()
+                onSessionRevoked()
                 val disconnectedClient = client
                 if (disconnectedClient != null) {
                     client = null
@@ -146,7 +161,8 @@ internal fun InfinityConnectRemoteDesktopPanel(
                 val failedClient = client
                 if (failedClient == null) return
                 lifecycle.transition(InfinityConnectSessionState.FAILED, message)
-                InfinityConnectSessionSupervisorRuntime.requestAuthenticatedRevocation(context.applicationContext)
+                requestRevocation()
+                onSessionRevoked()
                 client = null
                 connected = false
                 frame = null
@@ -177,7 +193,8 @@ internal fun InfinityConnectRemoteDesktopPanel(
                 client = null
                 val message = "Certificado RDP rechazado. Huella observada: $observedFingerprint"
                 lifecycle.transition(InfinityConnectSessionState.FAILED, message)
-                InfinityConnectSessionSupervisorRuntime.requestAuthenticatedRevocation(context.applicationContext)
+                requestRevocation()
+                onSessionRevoked()
                 status = message
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     runCatching { rejectedClient.closeSession() }
@@ -189,7 +206,8 @@ internal fun InfinityConnectRemoteDesktopPanel(
     fun disconnect() {
         val current = client ?: return
         lifecycle.transition(InfinityConnectSessionState.DISCONNECTING)
-        InfinityConnectSessionSupervisorRuntime.requestAuthenticatedRevocation(context.applicationContext)
+        requestRevocation()
+        onSessionRevoked()
         client = null
         connected = false
         frame = null
@@ -202,12 +220,12 @@ internal fun InfinityConnectRemoteDesktopPanel(
         }
     }
 
-    DisposableEffect(client) {
+    DisposableEffect(client, sessionConfig) {
         val activeClient = client
         onDispose {
             activeClient?.let { current ->
                 // The composition scope is cancelled on disposal; cleanup must outlive it.
-                InfinityConnectSessionSupervisorRuntime.requestAuthenticatedRevocation(context.applicationContext)
+                requestRevocation()
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     runCatching { current.closeSession() }
                 }
@@ -240,6 +258,12 @@ internal fun InfinityConnectRemoteDesktopPanel(
         ) {
             Text("ESCRITORIO WINDOWS · INFINITY CONNECT", style = MaterialTheme.typography.titleSmall)
             Text("Canal RDP sobre túnel mTLS · NLA · certificado SHA-256 fijado · portapapeles deshabilitado.")
+            if (!remoteDesktopEnabled) {
+                Text(
+                    "Escritorio remoto bloqueado hasta completar y aceptar la validación física de seguridad. El emparejamiento y la autorización Windows se conservan.",
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
 
             if (client == null) {
                 OutlinedTextField(
@@ -286,7 +310,8 @@ internal fun InfinityConnectRemoteDesktopPanel(
                     singleLine = true
                 )
                 Button(
-                    enabled = !busy && rdpServerPin.filter { it != ':' }.matches(Regex("[0-9A-Fa-f]{64}")) &&
+                    enabled = remoteDesktopEnabled && !busy &&
+                        rdpServerPin.filter { it != ':' }.matches(Regex("[0-9A-Fa-f]{64}")) &&
                         rdpUsername.isNotBlank() && rdpPassword.isNotEmpty(),
                     onClick = {
                         InfinityConnectSessionSupervisorRuntime.recordUserActivity()
@@ -303,6 +328,9 @@ internal fun InfinityConnectRemoteDesktopPanel(
                             var tunnel: InfinityConnectRdpTunnel.Handle? = null
                             var created: InfinityFreeRdpClient? = null
                             val result = runCatching {
+                                require(isInfinityConnectRemoteGrantActive(
+                                    remoteSessionId, remoteSessionToken, remoteSessionExpiry
+                                )) { "La autorización remota venció o no es válida. Verifica de nuevo la identidad y solicita un permiso nuevo." }
                                 val config = InfinityConnectRdpTunnel.Config(
                                     companionHost = companionHost,
                                     companionPort = companionPort,
