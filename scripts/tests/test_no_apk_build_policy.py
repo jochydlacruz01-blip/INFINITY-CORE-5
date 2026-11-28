@@ -374,6 +374,19 @@ jobs:
             [],
         )
 
+    def test_release_validation_rejects_missing_aapt_badging_verification(self):
+        content = self._authorized_release_validation_workflow_fixture().replace(
+            r'"${AAPT}" dump badging "${APK}" | grep -Fq "versionCode=\'8\' versionName=\'0.11.0\'"',
+            "echo skipped package identity verification",
+        )
+        self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
+
+    def test_release_validation_rejects_aapt_lookup_for_another_tool(self):
+        content = self._authorized_release_validation_workflow_fixture().replace(
+            "-name aapt", "-name zipalign"
+        )
+        self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
+
     def test_release_validation_allows_formatting_blank_line_before_permissions(self):
         needle = """      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
 permissions:"""
