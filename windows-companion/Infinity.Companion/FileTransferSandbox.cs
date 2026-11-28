@@ -158,17 +158,22 @@ internal sealed class FileTransferSandbox
             var metadata = await ReadMetadataAsync(Path.Combine(directory, fileId + ".json"), cancellationToken);
             var blob = GetBlobPath(directory, fileId);
             RejectReparsePoint(blob);
-            await using (var verify = new FileStream(blob, FileMode.Open, FileAccess.Read, FileShare.Read,
-                64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
-            {
-                if (verify.Length != metadata.Length) throw new InvalidDataException("Sandbox file length verification failed.");
-                var actual = Convert.ToHexString(await SHA256.HashDataAsync(verify, cancellationToken));
-                if (!CompanionCrypto.FixedTimeHexEquals(metadata.Sha256, actual))
-                    throw new InvalidDataException("Sandbox file SHA-256 verification failed.");
-            }
             var content = new FileStream(blob, FileMode.Open, FileAccess.Read, FileShare.Read,
                 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
-            return (content, metadata);
+            try
+            {
+                if (content.Length != metadata.Length) throw new InvalidDataException("Sandbox file length verification failed.");
+                var actual = Convert.ToHexString(await SHA256.HashDataAsync(content, cancellationToken));
+                if (!CompanionCrypto.FixedTimeHexEquals(metadata.Sha256, actual))
+                    throw new InvalidDataException("Sandbox file SHA-256 verification failed.");
+                content.Position = 0;
+                return (content, metadata);
+            }
+            catch
+            {
+                await content.DisposeAsync();
+                throw;
+            }
         }
         finally { gate.Release(); }
     }
