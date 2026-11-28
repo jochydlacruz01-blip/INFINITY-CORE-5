@@ -65,6 +65,7 @@ var fileTransferEnabled = FileTransferPolicy.Enabled &&
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.AddServerHeader = false;
+    options.Limits.MaxRequestBodySize = FileTransferSandbox.MaxFileBytes;
     options.ListenAnyIP(port, listen =>
     {
         listen.UseHttps(https =>
