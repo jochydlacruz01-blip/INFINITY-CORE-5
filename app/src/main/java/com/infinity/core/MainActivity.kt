@@ -685,6 +685,8 @@ LaunchedEffect(workspace) {
                     contentScale = ContentScale.Crop
                 )
                 Box(Modifier.fillMaxSize().background(Color(0x66081729)))
+            } else if (backgroundPreset == "workspace_default") {
+                InfinityWorkspaceScene(workspace)
             }
 
             // Cabecera de marca para tablet; no sustituye los accesos ni el fondo elegido.
@@ -2680,6 +2682,109 @@ private fun FileExplorer08(
                 TextButton(onClick = { showCreateFolder = false }) { Text("Cancelar") }
             }
         )
+    }
+}
+
+@Composable
+private fun InfinityWorkspaceScene(workspace: Int) {
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        when (infinityNormalizeWorkspace(workspace)) {
+            1 -> {
+                // AURORA: flowing atmospheric light bands and distant stars.
+                val upperRibbon = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(-w * .08f, h * .34f)
+                    cubicTo(w * .18f, h * .04f, w * .48f, h * .62f, w * 1.08f, h * .16f)
+                    lineTo(w * 1.08f, h * .34f)
+                    cubicTo(w * .58f, h * .80f, w * .25f, h * .24f, -w * .08f, h * .57f)
+                    close()
+                }
+                drawPath(
+                    upperRibbon,
+                    Brush.linearGradient(
+                        listOf(Color(0xFF4BE7D1).copy(alpha = .20f), Color(0xFF4A9BFF).copy(alpha = .08f), Color.Transparent),
+                        start = Offset(0f, h * .12f), end = Offset(w, h * .60f)
+                    )
+                )
+                val lowerRibbon = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(-w * .1f, h * .68f)
+                    cubicTo(w * .24f, h * .42f, w * .55f, h * .96f, w * 1.1f, h * .55f)
+                    lineTo(w * 1.1f, h * .72f)
+                    cubicTo(w * .58f, h * 1.04f, w * .22f, h * .65f, -w * .1f, h * .86f)
+                    close()
+                }
+                drawPath(lowerRibbon, Brush.linearGradient(listOf(Color(0xFF28BFD2).copy(alpha = .10f), Color(0xFF6D83FF).copy(alpha = .06f), Color.Transparent)))
+                for (i in 0..26) {
+                    val x = (i * 83f % w)
+                    val y = (i * 47f % (h * .78f))
+                    drawCircle(Color(0xFFB9F9FF).copy(alpha = .18f + (i % 3) * .08f), radius = if (i % 5 == 0) 2.4f else 1.1f, center = Offset(x, y))
+                }
+            }
+            2 -> {
+                // NEXUS: architectural data grid, circuit traces and illuminated nodes.
+                val grid = Color(0xFF69F5C1).copy(alpha = .075f)
+                val stepX = (w / 16f).coerceAtLeast(28f)
+                val stepY = (h / 12f).coerceAtLeast(28f)
+                var x = 0f
+                while (x <= w) {
+                    drawLine(grid, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
+                    x += stepX
+                }
+                var y = 0f
+                while (y <= h) {
+                    drawLine(grid, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+                    y += stepY
+                }
+                val trace = Color(0xFF4DE2AD).copy(alpha = .22f)
+                val routes = listOf(
+                    listOf(Offset(w * .06f, h * .26f), Offset(w * .28f, h * .26f), Offset(w * .28f, h * .12f), Offset(w * .46f, h * .12f)),
+                    listOf(Offset(w * .58f, h * .78f), Offset(w * .78f, h * .78f), Offset(w * .78f, h * .60f), Offset(w * .96f, h * .60f)),
+                    listOf(Offset(w * .08f, h * .82f), Offset(w * .22f, h * .82f), Offset(w * .22f, h * .66f), Offset(w * .40f, h * .66f))
+                )
+                routes.forEach { points ->
+                    points.zipWithNext().forEach { (start, end) -> drawLine(trace, start, end, strokeWidth = 3f) }
+                    points.forEach { point -> drawCircle(Color(0xFF83FFD0).copy(alpha = .38f), radius = 4f, center = point) }
+                }
+                drawRoundRect(
+                    Brush.radialGradient(listOf(Color(0xFF29DFA5).copy(alpha = .13f), Color.Transparent), center = Offset(w * .78f, h * .30f), radius = w * .30f),
+                    topLeft = Offset(w * .50f, h * .05f), size = androidx.compose.ui.geometry.Size(w * .48f, h * .48f)
+                )
+            }
+            else -> {
+                // ORBIT: planetary body, tilted orbital ellipses and satellite lights.
+                val planetCenter = Offset(w * .76f, h * .34f)
+                val planetRadius = (w * .16f).coerceAtLeast(58f)
+                drawCircle(
+                    Brush.radialGradient(
+                        listOf(Color(0xFFE7B8FF).copy(alpha = .82f), Color(0xFF8C54D8).copy(alpha = .55f), Color(0xFF291D62).copy(alpha = .12f)),
+                        center = Offset(planetCenter.x - planetRadius * .32f, planetCenter.y - planetRadius * .35f),
+                        radius = planetRadius * 1.65f
+                    ),
+                    radius = planetRadius, center = planetCenter
+                )
+                drawOval(
+                    Color(0xFFBCA3FF).copy(alpha = .30f),
+                    topLeft = Offset(planetCenter.x - planetRadius * 2.15f, planetCenter.y - planetRadius * .48f),
+                    size = androidx.compose.ui.geometry.Size(planetRadius * 4.3f, planetRadius * 1.55f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2f)
+                )
+                drawOval(
+                    Color(0xFF79C9FF).copy(alpha = .18f),
+                    topLeft = Offset(planetCenter.x - planetRadius * 2.55f, planetCenter.y - planetRadius * .78f),
+                    size = androidx.compose.ui.geometry.Size(planetRadius * 5.1f, planetRadius * 2.1f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.3f)
+                )
+                drawCircle(Color(0xFFFFD8A8).copy(alpha = .85f), radius = 5f, center = Offset(w * .39f, h * .22f))
+                drawCircle(Color(0xFF9CCBFF).copy(alpha = .75f), radius = 3f, center = Offset(w * .18f, h * .63f))
+                drawCircle(Color(0xFFE7C5FF).copy(alpha = .70f), radius = 2.5f, center = Offset(w * .58f, h * .78f))
+                for (i in 0..22) {
+                    val sx = (i * 97f % w)
+                    val sy = (i * 59f % h)
+                    drawCircle(Color.White.copy(alpha = .16f + (i % 4) * .05f), radius = 1.2f, center = Offset(sx, sy))
+                }
+            }
+        }
     }
 }
 
