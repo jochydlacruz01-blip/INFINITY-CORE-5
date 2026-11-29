@@ -5,7 +5,7 @@ namespace Infinity.WindowsCompanion.Security;
 
 /// <summary>
 /// Resolves the SCM-assigned service SID used for narrowly scoped runtime ACLs.
-/// The installer stores the SID returned by sc.exe showsid in the machine environment.
+/// The SCM-assigned SID is resolved from the registered NT SERVICE account name. A process-local AppContext override is reserved for unit tests.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static class CompanionServiceIdentity
@@ -14,15 +14,9 @@ internal static class CompanionServiceIdentity
 
     public static SecurityIdentifier GetServiceSid()
     {
-        var configuredSid = Environment.GetEnvironmentVariable("INFINITY_SERVICE_SID");
-        if (!string.IsNullOrWhiteSpace(configuredSid))
-        {
-            try { return new SecurityIdentifier(configuredSid); }
-            catch (ArgumentException exception)
-            {
-                throw new InvalidOperationException("INFINITY_SERVICE_SID is not a valid Windows SID.", exception);
-            }
-        }
+        var testOverride = AppContext.GetData("INFINITY_TEST_SERVICE_SID") as string;
+        if (!string.IsNullOrWhiteSpace(testOverride))
+            return new SecurityIdentifier(testOverride);
 
         try
         {
