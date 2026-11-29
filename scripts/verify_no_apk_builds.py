@@ -189,7 +189,7 @@ def _release_validation_job_bounds(content: str) -> tuple[int, int, str] | None:
 
 
 def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
-    """Allow only the authorized 0.11 PR Release validation job with ephemeral signing."""
+    """Allow only the explicitly disabled 0.11 Release validation job; APK generation is not authorized."""
     if path.name != "android-pr.yml":
         return False
     bounds = _release_validation_job_bounds(content)
@@ -217,6 +217,7 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
     # Keep the Release job behind the source gate and bind it to the exact commit.
     authorization = (
         "needs: verify",
+        "if: false # DISABLED: user has not authorized APK generation; source-only validation remains active.",
         "github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS'",
         "github.event.pull_request.head.repo.full_name == github.repository",
         "github.event.pull_request.base.ref == 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE'",
@@ -351,9 +352,8 @@ def _audit_file(workflow: Path) -> list[str]:
     except OSError as exc:
         return [f"{workflow}: cannot read workflow: {exc}"]
 
-    # APK generation remains deny-by-default. The only Release exception is a
-    # same-repository 0.11 PR job that needs the source gate and uses a 48-hour
-    # remote-acceptance window plus a one-run ephemeral signing identity.
+    # APK generation remains deny-by-default. The only recognized Release job is
+    # required to be explicitly disabled until the user separately authorizes APK work.
     disabled_apk_workflow = _is_temporarily_disabled_apk_workflow(workflow, content)
     safe_debug_workflow = _is_safe_manual_debug_apk_workflow(workflow, content)
     safe_pr_release_job = _is_safe_pr_release_validation_job(workflow, content)
