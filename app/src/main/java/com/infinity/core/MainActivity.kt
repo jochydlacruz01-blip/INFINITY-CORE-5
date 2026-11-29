@@ -698,6 +698,14 @@ LaunchedEffect(workspace) {
             } else if (backgroundPreset == "workspace_default") {
                 InfinityWorkspaceScene(workspace)
             }
+            // The selected theme also tints the scene, not just buttons and icon borders.
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.radialGradient(
+                        listOf(accent.copy(alpha = .16f), Color.Transparent)
+                    )
+                )
+            )
 
             // Cabecera de marca para tablet; no sustituye los accesos ni el fondo elegido.
             if (maxW >= 600.dp && !dashboardOpen && futuristicDesktop) {
