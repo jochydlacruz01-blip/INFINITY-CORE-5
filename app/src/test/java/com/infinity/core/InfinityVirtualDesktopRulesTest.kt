@@ -90,6 +90,7 @@ class InfinityVirtualDesktopRulesTest {
         assertEquals("violet", infinityResolveWorkspacePreference(3, null, "legacy-theme", "violet"))
         assertEquals("midnight", infinityResolveWorkspacePreference(1, null, null, "midnight"))
         assertEquals("midnight", infinityResolveWorkspacePreference(0, null, "legacy-theme", "midnight"))
+        assertEquals("midnight", infinityResolveWorkspacePreference(4, null, "legacy-theme", "midnight"))
     }
 
     @Test fun legacyWallpaperMigratesOnlyIntoWorkspaceOne() {
@@ -97,6 +98,8 @@ class InfinityVirtualDesktopRulesTest {
         assertEquals("content://new", infinityResolveLegacyWorkspaceOneWallpaper(1, "content://new", "content://legacy"))
         assertEquals(null, infinityResolveLegacyWorkspaceOneWallpaper(2, null, "content://legacy"))
         assertEquals("content://space3", infinityResolveLegacyWorkspaceOneWallpaper(3, "content://space3", "content://legacy"))
+        assertEquals(null, infinityResolveLegacyWorkspaceOneWallpaper(0, null, "content://legacy"))
+        assertEquals("content://space4", infinityResolveLegacyWorkspaceOneWallpaper(4, "content://space4", "content://legacy"))
     }
 
     @Test fun horizontalSwipeChangesOneWorkspaceAndClampsAtEnds() {
