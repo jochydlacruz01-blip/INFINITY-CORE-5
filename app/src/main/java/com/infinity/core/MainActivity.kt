@@ -1396,54 +1396,25 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        (1..INFINITY_VIRTUAL_DESKTOP_COUNT).forEach { targetWorkspace ->
-                            val selected = workspace == targetWorkspace
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 52.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        if (selected) accent.copy(alpha = .22f)
-                                        else Color(0x44243C59)
-                                    )
-                                    .border(
-                                        if (selected) 1.5.dp else 1.dp,
-                                        if (selected) accent else Color.White.copy(alpha = .16f),
-                                        RoundedCornerShape(14.dp)
-                                    )
-                                    .clickable { switchWorkspace(targetWorkspace) }
-                                    .testTag("infinity-workspace-select-$targetWorkspace")
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center
-                            ) {
-                                Text(
-                                    "0$targetWorkspace",
-                                    color = if (selected) accent else InfinityMuted,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    infinityVirtualDesktopDisplayName(workspaceNames[targetWorkspace], targetWorkspace),
-                                    color = Color.White,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    if (selected) "ACTIVO" else "CAMBIAR",
-                                    color = if (selected) accent else InfinityMuted.copy(alpha = .78f),
-                                    fontSize = 7.sp,
-                                    letterSpacing = .8.sp
-                                )
-                            }
-                        }
+                        Text(
+                            infinityVirtualDesktopDisplayName(workspaceNames[workspace], workspace),
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.sp
+                        )
+                        Text(
+                            "DESLIZA A IZQUIERDA O DERECHA PARA CAMBIAR",
+                            color = InfinityMuted,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = .6.sp
+                        )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2871,7 +2842,7 @@ Spacer(Modifier.height(14.dp))
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf(
-                                "WORKSPACE" to "$workspace / 3",
+                                "ESCRITORIO" to infinityVirtualDesktopDisplayName(workspaceNames[workspace], workspace),
                                 "VENTANAS" to "${windows.count { it.workspace == workspace && !it.minimized }}",
                                 "ESTADO" to "ACTIVO"
                             ).forEach { (label, value) ->
