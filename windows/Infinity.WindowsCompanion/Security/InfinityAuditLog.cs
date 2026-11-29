@@ -28,13 +28,20 @@ public sealed class InfinityAuditLog
     private string LogPath => Path.Combine(directoryPath, "audit.jsonl");
     private string PreviousLogPath => Path.Combine(directoryPath, "audit.previous.jsonl");
 
-    public void Write(string eventCode, string? certificateSha256, string? sessionId, string outcome)
+    public void Write(
+        string eventCode,
+        string? certificateSha256,
+        string? sessionId,
+        string outcome,
+        string? details = null)
     {
         if (eventCode.Length is < 1 or > 48 ||
             eventCode.Any(character => !(character is >= 'a' and <= 'z' or '.' or '-')))
             throw new ArgumentException("Audit event code is invalid.", nameof(eventCode));
         if (!IsValidOutcome(outcome))
             throw new ArgumentException("Audit outcome is invalid.", nameof(outcome));
+        if (!IsValidDetails(details))
+            throw new ArgumentException("Audit details are invalid.", nameof(details));
 
         var normalizedFingerprint = certificateSha256 is null
             ? null
@@ -51,7 +58,8 @@ public sealed class InfinityAuditLog
             eventCode,
             normalizedFingerprint,
             normalizedSession,
-            outcome);
+            outcome,
+            details);
         var json = JsonSerializer.Serialize(record);
 
         lock (Gate)
@@ -80,10 +88,17 @@ public sealed class InfinityAuditLog
     internal static bool IsValidOutcome(string outcome) =>
         !string.IsNullOrEmpty(outcome) && AllowedOutcomes.Contains(outcome);
 
+    internal static bool IsValidDetails(string? details) =>
+        details is null ||
+        (details.Length <= 128 &&
+         details.All(character =>
+             char.IsAsciiLetterOrDigit(character) || character is '=' or ';' or '-' or '_'));
+
     private sealed record AuditRecord(
         DateTimeOffset TimestampUtc,
         string EventCode,
         string? CertificateSha256,
         string? SessionId,
-        string Outcome);
+        string Outcome,
+        string? Details);
 }

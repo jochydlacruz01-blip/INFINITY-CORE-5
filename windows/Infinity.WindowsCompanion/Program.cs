@@ -177,6 +177,7 @@ var revocationMonitor = Task.Run(() =>
                 terminalRevocation ? "device.revocation-signalled" : "device.block-signalled",
                 deviceFingerprint,
                 null,
+                terminalRevocation ? "revoked" : "denied",
                 $"sessions={revokedSessions};operations-cancelled={cancelled}");
         }
     }

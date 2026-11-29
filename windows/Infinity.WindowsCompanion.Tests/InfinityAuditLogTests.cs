@@ -32,4 +32,24 @@ public sealed class InfinityAuditLogTests
     {
         Assert.False(InfinityAuditLog.IsValidOutcome(outcome));
     }
+    [Theory]
+    [InlineData("sessions=0;operations-cancelled=0")]
+    [InlineData("sessions=12;operations-cancelled=True")]
+    [InlineData(null)]
+    public void AcceptsBoundedStructuredAuditDetails(string? details)
+    {
+        Assert.True(InfinityAuditLog.IsValidDetails(details));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("contains spaces")]
+    [InlineData("line1\nline2")]
+    [InlineData("x")]
+    public void RejectsMalformedOrUnboundedAuditDetails(string details)
+    {
+        var candidate = details == "x" ? new string('a', 129) : details;
+        Assert.False(InfinityAuditLog.IsValidDetails(candidate));
+    }
+
 }
