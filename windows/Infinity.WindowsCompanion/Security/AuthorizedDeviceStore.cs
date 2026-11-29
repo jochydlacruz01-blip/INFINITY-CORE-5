@@ -222,7 +222,7 @@ public sealed class AuthorizedDeviceStore
         // Re-read the authoritative status after writing; if approval was lost, erase
         // the just-written grants. Status transitions write their restrictive state
         // before cleanup, and re-enable clears grants before restoring approval.
-        if (!IsFingerprintAuthorized(pin))
+        if (!new AuthorizedDeviceStore().IsFingerprintAuthorized(pin))
         {
             WriteCapabilitiesFromLocalConsole(pin, Array.Empty<string>());
             DeviceRevocationSignal.NotifyService();
