@@ -14,6 +14,7 @@ public sealed class AuthorizedDeviceStore
 {
     private const string RegistryPath = @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDevices";
     private const string MetadataPath = @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceMetadata";
+    private const string CapabilitiesPath = @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceCapabilities";
     private static readonly TimeSpan LastSeenWriteInterval = TimeSpan.FromMinutes(1);
 
     public bool IsAuthorized(X509Certificate certificate)
@@ -112,6 +113,7 @@ public sealed class AuthorizedDeviceStore
             now,
             null,
             "approved"));
+        WriteCapabilitiesFromLocalConsole(pin, Array.Empty<string>());
         key.SetValue(pin, "approved", RegistryValueKind.String);
         key.Flush();
         DeviceRevocationSignal.NotifyService();
@@ -152,7 +154,7 @@ public sealed class AuthorizedDeviceStore
         {
             var metadata = ReadMetadata(pin);
             if (metadata is not null)
-                WriteMetadataFromLocalConsole(pin, metadata with { GrantedCapabilities = Array.Empty<string>() });
+                WriteCapabilitiesFromLocalConsole(pin, Array.Empty<string>());
         }
 
         // Authorization state is the security source of truth. Persist it before
@@ -170,7 +172,11 @@ public sealed class AuthorizedDeviceStore
     {
         var pin = CertificatePinning.NormalizeSha256Pin(fingerprint);
         if (pin is null || !IsFingerprintAuthorized(pin)) return new HashSet<string>(StringComparer.Ordinal);
-        var grants = ReadMetadata(pin)?.GrantedCapabilities ?? Array.Empty<string>();
+        using var key = Registry.LocalMachine.OpenSubKey(CapabilitiesPath, writable: false);
+        if (key?.GetValue(pin) is not string json) return new HashSet<string>(StringComparer.Ordinal);
+        string[] grants;
+        try { grants = JsonSerializer.Deserialize<string[]>(json) ?? Array.Empty<string>(); }
+        catch (JsonException) { return new HashSet<string>(StringComparer.Ordinal); }
         var allowed = new HashSet<string>(StringComparer.Ordinal)
         {
             "remote.display", "remote.input", "file.transfer"
@@ -213,7 +219,7 @@ public sealed class AuthorizedDeviceStore
         if (metadata is null)
             throw new InvalidOperationException("Device metadata is missing; re-enroll and approve the device before granting capabilities.");
 
-        WriteMetadataFromLocalConsole(pin, metadata with { GrantedCapabilities = grants });
+        WriteCapabilitiesFromLocalConsole(pin, grants);
         DeviceRevocationSignal.NotifyService();
         new InfinityAuditLog().Write(
             "device.capabilities-updated", pin, null, "allowed",
@@ -249,6 +255,14 @@ public sealed class AuthorizedDeviceStore
 
     private static RegistryKey OpenWritableAuthorizationKey() => OpenWritableKey(RegistryPath);
     private static RegistryKey OpenWritableMetadataKey() => OpenWritableKey(MetadataPath);
+    private static RegistryKey OpenWritableCapabilitiesKey() => OpenWritableKey(CapabilitiesPath);
+
+    private static void WriteCapabilitiesFromLocalConsole(string fingerprint, IReadOnlyCollection<string> capabilities)
+    {
+        using var key = OpenWritableCapabilitiesKey();
+        key.SetValue(fingerprint, JsonSerializer.Serialize(capabilities), RegistryValueKind.String);
+        key.Flush();
+    }
 
     private static RegistryKey OpenWritableKey(string path)
     {
@@ -264,7 +278,8 @@ public sealed class AuthorizedDeviceStore
             new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
             RegistryRights.ReadKey, AccessControlType.Allow));
         var serviceSid = CompanionServiceIdentity.GetServiceSid();
-        var serviceRights = string.Equals(path, RegistryPath, StringComparison.OrdinalIgnoreCase)
+        var serviceRights = string.Equals(path, RegistryPath, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(path, CapabilitiesPath, StringComparison.OrdinalIgnoreCase)
             ? RegistryRights.ReadKey
             : RegistryRights.ReadKey | RegistryRights.SetValue;
         security.AddAccessRule(new RegistryAccessRule(
@@ -294,6 +309,5 @@ public sealed class AuthorizedDeviceStore
         string NotAfterUtc,
         string ApprovedAtUtc,
         string? LastSeenUtc,
-        string Status,
-        string[]? GrantedCapabilities = null);
+        string Status);
 }
