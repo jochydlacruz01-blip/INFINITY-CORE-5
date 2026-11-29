@@ -1,4 +1,5 @@
 using System.Security.Principal;
+using System.Runtime.Versioning;
 
 namespace Infinity.WindowsCompanion.Security;
 
@@ -6,6 +7,7 @@ namespace Infinity.WindowsCompanion.Security;
 /// Resolves the SCM-assigned service SID used for narrowly scoped runtime ACLs.
 /// The installer stores the SID returned by sc.exe showsid in the machine environment.
 /// </summary>
+[SupportedOSPlatform("windows")]
 internal static class CompanionServiceIdentity
 {
     private const string ServiceName = "INFINITY Windows Companion";
