@@ -1,0 +1,62 @@
+name: INFINITY Windows Companion — Source Verification
+
+on:
+  pull_request:
+    branches:
+      - INFINITY-AURORA-NEXT-INTEGRATED
+    paths:
+      - "windows-companion/**"
+      - ".github/workflows/infinity-windows-companion.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infinity-windows-companion-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore Windows Companion
+        run: dotnet restore .\windows-companion\Infinity.Companion\Infinity.Companion.csproj
+
+      - name: Build Windows Companion
+        run: dotnet build .\windows-companion\Infinity.Companion\Infinity.Companion.csproj --configuration Release --no-restore
+
+      - name: Restore security and sandbox tests
+        run: dotnet restore .\windows-companion\Infinity.Companion.Tests\Infinity.Companion.Tests.csproj
+
+      - name: Run security, session and file sandbox tests
+        run: dotnet test .\windows-companion\Infinity.Companion.Tests\Infinity.Companion.Tests.csproj --configuration Release --no-restore --logger "trx;LogFileName=windows-companion.trx" --results-directory .\artifacts\test-results
+
+      - name: Validate PowerShell administration scripts
+        shell: pwsh
+        run: |
+          $scripts = Get-ChildItem .\windows-companion\scripts -Filter *.ps1 -File
+          foreach ($script in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
+          }
+
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: INFINITY-WINDOWS-COMPANION-TESTS-${{ github.sha }}
+          path: artifacts/test-results/
+          if-no-files-found: warn
+          retention-days: 14
