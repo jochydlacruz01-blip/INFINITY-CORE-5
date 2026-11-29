@@ -1,13 +1,13 @@
 # INFINITY Windows Companion — Service identity access matrix
 
-**Status:** design and source audit only. The service remains `LocalSystem`, manual-start and stopped by default. This document does not authorize installation, service start, remote capability activation, or a production identity change.
+**Status:** design and source audit only. The service remains `LocalSystem`, configured DISABLED and stopped. The installer rejects `-StartService` before side effects and removes stale inbound firewall rules. This document does not authorize service start, remote capability activation, or a production identity change.
 
 ## Runtime access traced to source
 
 | Resource | Runtime call path | Actual operation | Current ACL / dependency | Least-privilege target |
 |---|---|---|---|---|
-| Machine authorization registry: `HKLM\\SOFTWARE\\INFINITY\\WindowsCompanion\\AuthorizedDevices` | `AuthorizedDeviceStore.IsAuthorized`, `IsFingerprintAuthorized`, `IsFingerprintRevoked` | Read values during TLS client-certificate validation and revocation monitoring. Remote self-revocation no longer writes this key; permanent changes are local-console-only. | Protected DACL: SYSTEM + Administrators FullControl; BUILTIN\\Users ReadKey; service SID ReadKey. | Service SID ReadKey only. Keep all mutations in elevated local-console code. |
-| Device metadata registry: `...\\AuthorizedDeviceMetadata` | `ReadMetadata`, `TouchLastSeen`, local-console `WriteMetadataFromLocalConsole` | Read and update last-seen timestamp, throttled to once per minute per device. Runtime path opens an existing key writable and never creates it or rewrites its DACL. | Protected DACL: SYSTEM + Administrators FullControl; BUILTIN\\Users ReadKey; service SID ReadKey + SetValue. | Service SID ReadKey + SetValue only; no CreateSubKey/Delete/ChangePermissions/TakeOwnership. SYSTEM/Administrators FullControl. |
+Protected DACL: SYSTEM + Administrators FullControl; service SID ReadKey only.
+Protected DACL: SYSTEM + Administrators FullControl; service SID ReadKey + SetValue only.
 | TLS PFX and DPAPI password file | `CompanionSettings.LoadFromEnvironment`, `ReadProtectedPasswordFile`, startup certificate load | Read PFX and DPAPI ciphertext; decrypt machine-scope DPAPI and import key ephemerally. No file writes. | Both are now placed under ProgramData\\Configuration, with a protected DACL; SYSTEM/Administrators FullControl and service SID Read. | Service SID Read only. SYSTEM/Administrators retain write/replace. DPAPI LocalMachine is machine-bound, not user-bound; the file ACL remains a critical boundary. |
 | TLS server private key | Startup `X509Certificate2` import with `EphemeralKeySet` | Private key is loaded from the PFX for the running process; no persistent machine-key ACL is required by this import path. | PFX is stored under Configuration; service SID has Read only and SYSTEM/Administrators retain FullControl. | Service SID can read PFX but cannot modify source PFX/password files. Do not grant enrollment-CA key access. |
 | Enrollment CA public certificate | `ValidateClientCertificateChain` → `LoadAuthorityPublicCertificate` → `LocalMachine\\My` | Read public certificate and validate client chain. | LocalMachine personal store; source path does not request the CA private key for validation. | Read public certificate only. |
@@ -23,14 +23,14 @@
 ## Prerequisites and remaining blockers before changing identity
 
 1. **Remote self-revocation no longer writes the main authorization registry.** The DELETE endpoint now fails closed with HTTP 403 and directs permanent revocation to the elevated local console. This removes the need for the service SID to write the authorization key. A separately brokered remote self-revocation feature would require its own security review.
-2. **Data paths are now separated.** The installer places PFX/DPAPI in Configuration, audit in Audit and transfer payloads in Transfers, protects each directory independently, enables the SCM service SID as an unrestricted supplemental token group, and recursively provisions service-SID ACLs on the dedicated subtrees. The service account remains LocalSystem.
+2. **Data paths are now separated.** The installer places PFX/DPAPI in Configuration, audit in Audit and transfer payloads in Transfers, protects each directory independently, enables the SCM service SID as an unrestricted supplemental token group, and provisions service-SID ACLs on the dedicated subtrees. The service account remains LocalSystem, startup is DISABLED, `-StartService` is rejected before side effects, and stale inbound firewall rules are removed.
 3. **Named event DACL is now explicit.** `DeviceRevocationSignal` creates the global event with a protected SDDL DACL for SYSTEM, Administrators and the service SID, granting only ModifyState + Synchronize. It rejects an already-existing event rather than trusting an object created by another process.
 4. **Transfer ACL preservation is corrected.** The installer recursively grants the service SID on the Transfers subtree, and `SecureFileTransferStore` includes that SID when it creates protected per-device folders. The shared ProgramData parent remains SYSTEM/Administrators only.
 5. **Machine-scope DPAPI is not a per-account authorization boundary.** Protect the ciphertext file with the service SID Read and SYSTEM/Administrators Modify; never rely on DPAPI LocalMachine alone to isolate the password.
 
 ## Candidate identity and permission model
 
-Candidate for a later, separately validated migration: virtual service account `NT SERVICE\\INFINITY Windows Companion`. The installer now enables the service SID as an unrestricted supplemental token group while retaining LocalSystem. This does not yet change the service account or prove access under a virtual-account token. No extra user rights or privileges should be added unless a failing, reproducible test proves they are required.
+Candidate for a later, separately validated migration: virtual service account `NT SERVICE\\INFINITY Windows Companion` with a restricted service SID. The installer currently enables only an unrestricted supplemental SID while retaining LocalSystem; this is not a privilege reduction. Before enabling the service, a Windows integration harness must prove effective resource access and deny access under the actual SCM token. No extra user rights or privileges should be added unless a failing, reproducible test proves they are required.
 
 Target ACLs:
 
@@ -54,4 +54,4 @@ Target ACLs:
 
 ## Current decision
 
-**Keep LocalSystem unchanged for now.** The installer enables the unrestricted service SID as a supplemental token group and provisions minimum ACLs, but does not change the service account. Manual startup and stopped-by-default behavior remain. This matrix and the DACL tests are not evidence of successful access under a virtual service-account token.
+**Keep LocalSystem unchanged for now and keep the service DISABLED.** The installer enables the unrestricted service SID as a supplemental token group and provisions ACLs, but this does not restrict LocalSystem. `-StartService` is blocked and the installer removes inbound firewall rules until the real SCM-token integration harness proves the candidate virtual/restricted identity. This matrix and the DACL tests are not evidence of successful access under that token.
