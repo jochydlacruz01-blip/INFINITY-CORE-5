@@ -76,6 +76,7 @@ public static class DeviceRevocationSignal
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not signal device revocation.");
     }
 
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     internal static string BuildSecurityDescriptorSddl(SecurityIdentifier serviceSid)
     {
         ArgumentNullException.ThrowIfNull(serviceSid);
