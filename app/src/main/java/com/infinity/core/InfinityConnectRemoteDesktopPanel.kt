@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -58,12 +59,21 @@ internal fun InfinityConnectRemoteDesktopPanel(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val credentialVault = remember(context) { InfinityConnectCredentialVault(context) }
+    val rdpCredentialProfileId = "rdp-$expectedWindowsDeviceId".take(128)
+    val rdpCredentialEndpoint = "rdp:$expectedWindowsDeviceId:${companionHost.trim()}:$companionPort".take(512)
+    val savedRdpCredentials = remember(context, rdpCredentialProfileId, rdpCredentialEndpoint) {
+        credentialVault.retrieve(rdpCredentialProfileId, rdpCredentialEndpoint)
+            ?.let(InfinityConnectSavedRdpCredentialCodec::decode)
+    }
     val focusRequester = remember { FocusRequester() }
     val lifecycle = remember { InfinityConnectSessionLifecycle() }
-    var rdpServerPin by remember { mutableStateOf("") }
-    var rdpUsername by remember { mutableStateOf("") }
-    var rdpDomain by remember { mutableStateOf("") }
-    var rdpPassword by remember { mutableStateOf("") }
+    var rdpServerPin by remember(savedRdpCredentials) { mutableStateOf(savedRdpCredentials?.serverPin.orEmpty()) }
+    var rdpUsername by remember(savedRdpCredentials) { mutableStateOf(savedRdpCredentials?.username.orEmpty()) }
+    var rdpDomain by remember(savedRdpCredentials) { mutableStateOf(savedRdpCredentials?.domain.orEmpty()) }
+    var rdpPassword by remember(savedRdpCredentials) { mutableStateOf(savedRdpCredentials?.password.orEmpty()) }
+    var rememberRdpCredentials by remember(savedRdpCredentials) { mutableStateOf(savedRdpCredentials != null) }
+    var autoConnectAttemptedSession by remember { mutableStateOf("") }
     var textToSend by remember { mutableStateOf("") }
     var client by remember { mutableStateOf<InfinityFreeRdpClient?>(null) }
     var frame by remember { mutableStateOf<Bitmap?>(null) }
@@ -247,6 +257,78 @@ internal fun InfinityConnectRemoteDesktopPanel(
     // successfully connected, authorized desktop. Never start heartbeat work merely
     // because this panel was composed or a session identifier became available.
 
+    fun startConnection() {
+        if (client != null || busy) return
+        val pin = rdpServerPin
+        if (rememberRdpCredentials) {
+            val payload = runCatching {
+                InfinityConnectSavedRdpCredentialCodec.encode(
+                    InfinityConnectSavedRdpCredentials(pin, rdpUsername.trim(), rdpDomain.trim(), rdpPassword)
+                )
+            }.getOrElse {
+                status = "Revisa los datos antes de guardar las credenciales."
+                return
+            }
+            if (!credentialVault.save(rdpCredentialProfileId, rdpCredentialEndpoint, payload)) {
+                status = "No se pudieron guardar las credenciales cifradas. No se inició la conexión."
+                return
+            }
+        } else if (!credentialVault.delete(rdpCredentialProfileId, rdpCredentialEndpoint)) {
+            status = "No se pudo eliminar la credencial guardada. No se inició la conexión."
+            return
+        }
+        val credentials = InfinityFreeRdpClient.RdpCredentials(
+            rdpUsername.trim(), rdpDomain.trim(), rdpPassword.toCharArray()
+        )
+        rdpPassword = ""
+        InfinityConnectSessionSupervisorRuntime.recordUserActivity()
+        scope.launch {
+            busy = true
+            lifecycle.transition(InfinityConnectSessionState.PREPARING)
+            var tunnel: InfinityConnectRdpTunnel.Handle? = null
+            var created: InfinityFreeRdpClient? = null
+            val result = runCatching {
+                require(isInfinityConnectRemoteGrantActive(remoteSessionId, remoteSessionToken, remoteSessionExpiry)) {
+                    "La autorización remota venció o no es válida. Verifica de nuevo la identidad y solicita un permiso nuevo."
+                }
+                val config = InfinityConnectRdpTunnel.Config(
+                    companionHost, companionPort, clientKeyAlias, companionServerPin, expectedWindowsDeviceId,
+                    remoteSessionId, remoteSessionToken, setOf("identity.read", "remote.display", "remote.input")
+                )
+                withContext(Dispatchers.IO) { tunnel = InfinityConnectRdpTunnel().open(config) }
+                lifecycle.transition(InfinityConnectSessionState.CONNECTING)
+                val activeTunnel = tunnel ?: error("No se pudo establecer el túnel autenticado.")
+                created = InfinityFreeRdpClient(context, activeTunnel, pin, credentials,
+                    setOf("remote.display", "remote.input"), listener)
+                client = created
+                created!!.connect()
+            }
+            if (result.isFailure) {
+                requestRevocation()
+                onSessionRevoked()
+                created?.let { failedClient ->
+                    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { failedClient.closeSession() } }
+                } ?: tunnel?.close()
+                credentials.clear()
+                client = null
+                val message = "No se pudo abrir el escritorio. Verifica la autorización y la conectividad."
+                lifecycle.transition(InfinityConnectSessionState.FAILED, message)
+                status = message
+            } else {
+                status = "Negociando conexión segura con Windows..."
+            }
+            busy = false
+        }
+    }
+
+    LaunchedEffect(remoteSessionId, remoteSessionToken, remoteDesktopEnabled, savedRdpCredentials) {
+        if (remoteDesktopEnabled && savedRdpCredentials != null && remoteSessionId.isNotBlank() &&
+            remoteSessionToken.isNotBlank() && autoConnectAttemptedSession != remoteSessionId
+        ) {
+            autoConnectAttemptedSession = remoteSessionId
+            startConnection()
+        }
+    }
     // Keep hardware-keyboard focus stable; do not request focus on every RDP frame.
     LaunchedEffect(connected, frame != null) {
         if (connected && frame != null) runCatching { focusRequester.requestFocus() }
@@ -310,75 +392,22 @@ internal fun InfinityConnectRemoteDesktopPanel(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
+                if (remoteDesktopEnabled) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked = rememberRdpCredentials, onCheckedChange = { checked ->
+                            if (checked) rememberRdpCredentials = true
+                            else if (credentialVault.delete(rdpCredentialProfileId, rdpCredentialEndpoint)) rememberRdpCredentials = false
+                            else status = "No se pudo borrar la credencial cifrada."
+                        })
+                        Text("Recordar credenciales cifradas para conectar con un toque")
+                    }
+                }
                 Button(
                     enabled = remoteDesktopEnabled && !busy &&
                         rdpServerPin.filter { it != ':' }.matches(Regex("[0-9A-Fa-f]{64}")) &&
                         rdpUsername.isNotBlank() && rdpPassword.isNotEmpty(),
-                    onClick = {
-                        InfinityConnectSessionSupervisorRuntime.recordUserActivity()
-                        val pin = rdpServerPin
-                        val credentials = InfinityFreeRdpClient.RdpCredentials(
-                            rdpUsername.trim(),
-                            rdpDomain.trim(),
-                            rdpPassword.toCharArray()
-                        )
-                        rdpPassword = ""
-                        scope.launch {
-                            busy = true
-                            lifecycle.transition(InfinityConnectSessionState.PREPARING)
-                            var tunnel: InfinityConnectRdpTunnel.Handle? = null
-                            var created: InfinityFreeRdpClient? = null
-                            val result = runCatching {
-                                require(isInfinityConnectRemoteGrantActive(
-                                    remoteSessionId, remoteSessionToken, remoteSessionExpiry
-                                )) { "La autorización remota venció o no es válida. Verifica de nuevo la identidad y solicita un permiso nuevo." }
-                                val config = InfinityConnectRdpTunnel.Config(
-                                    companionHost = companionHost,
-                                    companionPort = companionPort,
-                                    clientKeyAlias = clientKeyAlias,
-                                    trustedServerSha256 = companionServerPin,
-                                    expectedWindowsDeviceId = expectedWindowsDeviceId,
-                                    sessionId = remoteSessionId,
-                                    sessionToken = remoteSessionToken,
-                                    grantedCapabilities = setOf("identity.read", "remote.display", "remote.input")
-                                )
-                                withContext(Dispatchers.IO) {
-                                    // Assign inside the IO block so a cancelled dispatcher hand-off
-                                    // cannot lose the newly opened handle before failure cleanup.
-                                    tunnel = InfinityConnectRdpTunnel().open(config)
-                                }
-                                lifecycle.transition(InfinityConnectSessionState.CONNECTING)
-                                val activeTunnel = tunnel ?: error("No se pudo establecer el túnel autenticado.")
-                                created = InfinityFreeRdpClient(
-                                    context,
-                                    activeTunnel,
-                                    pin,
-                                    credentials,
-                                    setOf("remote.display", "remote.input"),
-                                    listener
-                                )
-                                client = created
-                                created!!.connect()
-                            }
-                            if (result.isFailure) {
-                                requestRevocation()
-                                onSessionRevoked()
-                                created?.let { failedClient ->
-                                    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-                                        runCatching { failedClient.closeSession() }
-                                    }
-                                } ?: tunnel?.close()
-                                credentials.clear()
-                                client = null
-                                val message = "No se pudo abrir el escritorio. Verifica la autorización y la conectividad."
-                                lifecycle.transition(InfinityConnectSessionState.FAILED, message)
-                                status = message
-                            } else {
-                                status = "Negociando conexión segura con Windows..."
-                            }
-                            busy = false
-                        }
-                    },
+                    onClick = { startConnection() },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Conectar al escritorio Windows") }
             } else {

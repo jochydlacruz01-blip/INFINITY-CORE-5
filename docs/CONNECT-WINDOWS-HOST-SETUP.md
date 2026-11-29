@@ -63,8 +63,11 @@ File transfer is limited to 50 MiB per file and a bounded per-device storage quo
 
 - Same LAN: use the PC's private interface address.
 - Different networks: use a separately configured private VPN/overlay and use the VPN address.
+- Recommended low-operations option: Tailscale on both Windows and Android, signed into the same private tailnet. It attempts direct WireGuard connectivity and falls back to encrypted DERP relay when NAT prevents direct connectivity; relays forward encrypted packets and cannot read remote desktop traffic.
+- The current Android and Windows endpoint policies already accept Tailscale's `100.64.0.0/10` address range. Use the PC's numeric `100.x` Tailscale address for the Companion endpoint; MagicDNS hostnames are not accepted by the current Android private-endpoint validator.
+- Bind `INFINITY Windows Companion` to the PC's Tailscale IPv4 address on TCP 7443. Restrict the Windows Firewall rule to the Tailscale interface/address and the tablet's tailnet address where possible.
+- Keep RDP reachable only through the Companion's loopback connection to `127.0.0.1:3389`. Do not add a public RDP rule.
 - Never configure router port forwarding or UPnP for TCP 3389 or the Companion endpoint.
-- Scope Windows Firewall rules to the trusted Private profile and local/VPN subnet.
 - Do not bind the Companion to a public interface.
 
 ## 6. Required physical validation
