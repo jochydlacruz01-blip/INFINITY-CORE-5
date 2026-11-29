@@ -47,6 +47,12 @@ jobs:
           test -f app/build.gradle.kts
           test -f app/src/main/java/com/infinity/core/MainActivity.kt
           test -f app/src/main/AndroidManifest.xml
+          test -f freerdp-core/build.gradle.kts
+          test -f tools/rdp/checkout-freerdp-source.sh
+          test -d external/FreeRDP/client/Android/Studio/freeRDPCore
+          grep -q 'include(":freerdpCore")' settings.gradle.kts
+          grep -q 'implementation(project(":freerdpCore"))' app/build.gradle.kts
+          grep -q 'android:name="com.freerdp.freerdpcore.application.GlobalApp"' app/src/main/AndroidManifest.xml
           grep -q 'versionName = "0.11.0"' app/build.gradle.kts
           grep -q 'android:allowBackup="false"' app/src/main/AndroidManifest.xml
           grep -q 'android:usesCleartextTraffic="false"' app/src/main/AndroidManifest.xml
@@ -108,7 +114,7 @@ jobs:
           echo "Temporary CI certificate matches the APK signer."
           sha256sum "${APK}"
 
-      - name: Verify packaged ARM64 native bootstrap
+      - name: Verify complete FreeRDP, SQLCipher and CONNECT runtime
         run: bash tools/rdp/verify-native-apk.sh app/build/outputs/apk/release/app-release.apk
 
       - name: Upload temporary 0.11 APK artifacts
