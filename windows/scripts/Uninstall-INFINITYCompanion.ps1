@@ -32,7 +32,14 @@ foreach ($name in @(
 
 $installRoot = Join-Path $env:ProgramFiles "INFINITY\Windows Companion"
 $dataRoot = Join-Path $env:ProgramData "INFINITY\WindowsCompanion"
-if (Test-Path -LiteralPath $installRoot) { Remove-Item -LiteralPath $installRoot -Recurse -Force }
+if (Test-Path -LiteralPath $installRoot) {
+    & takeown.exe /F $installRoot /R /D Y | Out-Null
+    & icacls.exe $installRoot /reset /T /C | Out-Null
+    & icacls.exe $installRoot /grant "*S-1-5-32-544:(OI)(CI)F" /T /C | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not restore administrator access to the installation directory." }
+    & attrib.exe -R -S -H (Join-Path $installRoot "*") /S /D
+    Remove-Item -LiteralPath $installRoot -Recurse -Force -ErrorAction Stop
+}
 if ($RemoveProtectedPassword -and (Test-Path -LiteralPath $dataRoot)) {
     Remove-Item -LiteralPath (Join-Path $dataRoot "server-password.dpapi") -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath (Join-Path $dataRoot "server.pfx") -Force -ErrorAction SilentlyContinue

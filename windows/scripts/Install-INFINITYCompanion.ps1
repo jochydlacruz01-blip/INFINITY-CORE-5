@@ -8,7 +8,9 @@ param(
     [Parameter(Mandatory)][guid]$DeviceId,
     [ValidateRange(1024, 65535)][int]$Port = 7443,
     [string]$CertificateHostName,
-    [string]$RemoteAddress = "LocalSubnet"
+    [System.Security.SecureString]$PfxPassword,
+    # Keep inbound access restricted to the local subnet until explicit CIDR allow-list support is tested.
+    [ValidateSet("LocalSubnet", IgnoreCase = $true)][string]$RemoteAddress = "LocalSubnet"
 )
 
 $ErrorActionPreference = "Stop"
@@ -48,9 +50,13 @@ if (-not (Test-Path -LiteralPath $sourceExe -PathType Leaf)) { throw "Published 
 $pfxSource = (Resolve-Path -LiteralPath $ServerCertificatePfx).Path
 if (-not (Test-Path -LiteralPath $pfxSource -PathType Leaf)) { throw "PFX file not found." }
 
+$existing = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+if ($null -ne $existing -and $existing.Status -ne "Stopped") {
+    Stop-Service -Name $serviceName -Force
+    $existing.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+}
+
 New-Item -ItemType Directory -Force -Path $installRoot, $dataRoot | Out-Null
-& icacls.exe $dataRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion data directory ACL." }
 
 Copy-Item -Path (Join-Path $publish "*") -Destination $installRoot -Recurse -Force
 $pfxTarget = Join-Path $dataRoot "server.pfx"
@@ -59,7 +65,12 @@ Copy-Item -LiteralPath $pfxSource -Destination $pfxTarget -Force
 # The password is encrypted with machine-scope DPAPI; plaintext is never written to the registry or disk.
 $protectedAssembly = Join-Path $publish "System.Security.Cryptography.ProtectedData.dll"
 if (Test-Path -LiteralPath $protectedAssembly) { Add-Type -Path $protectedAssembly }
-$securePassword = Read-Host "PFX password (stored only as machine-DPAPI ciphertext)" -AsSecureString
+$ownsSecurePassword = $null -eq $PfxPassword
+$securePassword = if (-not $ownsSecurePassword) {
+    $PfxPassword
+} else {
+    Read-Host "PFX password (stored only as machine-DPAPI ciphertext)" -AsSecureString
+}
 $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
 $passwordBytes = $null
 $protectedBytes = $null
@@ -85,7 +96,8 @@ try {
             $keyUsage = [System.Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new($keyUsageRaw, $keyUsageRaw.Critical)
             $allowsDigitalSignature = $keyUsage.KeyUsages.HasFlag([System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature)
         }
-        $san = [System.Security.Cryptography.X509Certificates.X509SubjectAlternativeNameExtension]::new($sanRaw, $sanRaw.Critical)
+        $san = [System.Security.Cryptography.X509Certificates.X509SubjectAlternativeNameExtension]::new()
+        $san.CopyFrom($sanRaw)
         $expectedIp = $null
         $hostMatches = $false
         if ([System.Net.IPAddress]::TryParse($CertificateHostName, [ref]$expectedIp)) {
@@ -113,7 +125,7 @@ try {
     if ($passwordBytes) { [System.Security.Cryptography.CryptographicOperations]::ZeroMemory($passwordBytes) }
     if ($protectedBytes) { [System.Security.Cryptography.CryptographicOperations]::ZeroMemory($protectedBytes) }
     $plainPassword = $null
-    $securePassword.Dispose()
+    if ($ownsSecurePassword) { $securePassword.Dispose() }
 }
 
 [Environment]::SetEnvironmentVariable("INFINITY_BIND_ADDRESS", $BindAddress, "Machine")
@@ -130,14 +142,56 @@ try {
 $exe = Join-Path $installRoot $exeName
 $existing = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 if ($null -eq $existing) {
-    Invoke-Sc @("create", $serviceName, "binPath=", "`"$exe`"", "start=", "delayed-auto", "obj=", "LocalSystem")
+    Invoke-Sc @("create", $serviceName, "binPath=", "`"$exe`"", "start=", "delayed-auto", "obj=", "NT AUTHORITY\LocalService")
 } else {
-    if ($existing.Status -ne "Stopped") {
-        Stop-Service -Name $serviceName -Force
-        $existing.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
-    }
-    Invoke-Sc @("config", $serviceName, "binPath=", "`"$exe`"", "start=", "delayed-auto", "obj=", "LocalSystem")
+    Invoke-Sc @("config", $serviceName, "binPath=", "`"$exe`"", "start=", "delayed-auto", "obj=", "NT AUTHORITY\LocalService", "password=", "")
 }
+Invoke-Sc @("sidtype", $serviceName, "unrestricted")
+
+$installParent = Split-Path -Parent $installRoot
+$dataParent = Split-Path -Parent $dataRoot
+& icacls.exe $installParent /grant "*S-1-5-19:(X)" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not grant LocalService path traversal to the install parent." }
+& icacls.exe $dataParent /grant "*S-1-5-19:(X)" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not grant LocalService path traversal to the data parent." }
+
+$serviceAccount = [System.Security.Principal.NTAccount]::new("NT SERVICE\$serviceName")
+$serviceSid = $serviceAccount.Translate([System.Security.Principal.SecurityIdentifier]).Value
+if ([string]::IsNullOrWhiteSpace($serviceSid)) { throw "Could not resolve the Companion service SID." }
+
+& icacls.exe $installRoot /reset /T /C | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not reset stale installation ACL entries." }
+& icacls.exe $installRoot /inheritance:r /grant `
+    "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-19:(OI)(CI)RX" "*${serviceSid}:(OI)(CI)RX" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion installation directory ACL." }
+
+& icacls.exe $dataRoot /reset /T /C | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not reset stale data ACL entries." }
+& icacls.exe $dataRoot /inheritance:r /grant `
+    "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${serviceSid}:(OI)(CI)M" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion data directory ACL." }
+
+$transferRoot = Join-Path $dataRoot "Transfers"
+New-Item -ItemType Directory -Force -Path $transferRoot | Out-Null
+& icacls.exe $transferRoot /reset /T /C | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not reset stale transfer-store ACL entries." }
+& icacls.exe $transferRoot /inheritance:r /grant `
+    "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${serviceSid}:(OI)(CI)F" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not grant the service exclusive control of transfer storage." }
+
+foreach ($secretFile in @($pfxTarget, $secretPath)) {
+    & icacls.exe $secretFile /inheritance:r /grant `
+        "*S-1-5-18:F" "*S-1-5-32-544:F" "*${serviceSid}:R" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not restrict service read access to $secretFile." }
+}
+
+$sourceExe = Join-Path $PublishDirectory $exeName
+& $sourceExe --initialize-authorization-store
+if ($LASTEXITCODE -ne 0) { throw "Could not initialize the service-scoped authorization registry." }
+
+& $sourceExe --initialize-enrollment-ca
+if ($LASTEXITCODE -ne 0) { throw "Could not initialize or validate the local enrollment CA." }
+
 Invoke-Sc @("description", $serviceName, "Secure INFINITY Companion endpoint; TLS 1.3 mutual authentication required.")
 Invoke-Sc @("failure", $serviceName, "reset=", "86400", "actions=", "restart/5000/restart/15000/restart/60000")
 Invoke-Sc @("failureflag", $serviceName, "1")
@@ -146,6 +200,11 @@ Remove-NetFirewallRule -DisplayName $firewallRule -ErrorAction SilentlyContinue
 New-NetFirewallRule -DisplayName $firewallRule -Direction Inbound -Action Allow `
     -Program $exe -Protocol TCP -LocalAddress $BindAddress -LocalPort $Port `
     -RemoteAddress $RemoteAddress -Profile Private | Out-Null
+
+Write-Host "Checking SCM service configuration and executable access before start."
+& sc.exe qc $serviceName
+& icacls.exe $installRoot
+& icacls.exe $exe
 
 Invoke-Sc @("start", $serviceName)
 $deadline = (Get-Date).AddSeconds(30)
@@ -163,4 +222,4 @@ Write-Host "Endpoint: https://$($address.ToString()):$Port (mTLS required)"
 Write-Host "Certificate host: $CertificateHostName"
 Write-Host "Firewall remote scope: $RemoteAddress"
 Write-Host "SCM recovery: restart after 5s, 15s, then 60s."
-Write-Host "Service identity: LocalSystem. Keep the host patched and ProgramData ACL restricted."
+Write-Host "Service identity: NT AUTHORITY\LocalService with a dedicated service SID."

@@ -100,8 +100,19 @@ if (args.Length == 2 && args[0] == "--enable-client-cert")
     return;
 }
 
+if (args.Length == 1 && args[0] == "--initialize-authorization-store")
+{
+    AuthorizedDeviceStore.InitializeAuthorizationStore();
+    Console.WriteLine("INFINITY authorization registry initialized with service-scoped permissions.");
+    return;
+}
+
+WindowsServiceSecurity.EnsureRestrictedServiceIdentity();
+_ = LocalEnrollmentCertificateAuthority.ValidatePublicAuthorityAccess();
+
 var settings = CompanionSettings.LoadFromEnvironment();
 var authorizedDevices = new AuthorizedDeviceStore();
+authorizedDevices.ValidateRuntimeAccess();
 using var serverCertificate = new X509Certificate2(
     settings.ServerCertificatePath,
     settings.ServerCertificatePassword,
@@ -154,13 +165,13 @@ var revocationMonitor = Task.Run(() =>
         // established before the 15-minute deadline could outlive its bearer authorization.
         foreach (var expiredSession in authorizedSessions.DrainExpiredSessions())
         {
-            var cancelled = operationRegistry.RevokeSession(
+            operationRegistry.RevokeSession(
                 expiredSession.ClientFingerprint, expiredSession.SessionId);
             auditLog.Write(
                 "session.expired",
                 expiredSession.ClientFingerprint,
                 expiredSession.SessionId,
-                cancelled ? "active-operations-cancelled" : "expired");
+                "revoked");
         }
 
         foreach (var deviceFingerprint in authorizedSessions.ActiveDeviceFingerprints
@@ -169,15 +180,16 @@ var revocationMonitor = Task.Run(() =>
         {
             if (authorizedDevices.IsFingerprintAuthorized(deviceFingerprint)) continue;
             var terminalRevocation = authorizedDevices.IsFingerprintRevoked(deviceFingerprint);
-            var revokedSessions = authorizedSessions.RevokeDevice(deviceFingerprint);
-            var cancelled = terminalRevocation
-                ? operationRegistry.RevokeDevice(deviceFingerprint)
-                : operationRegistry.DeactivateDevice(deviceFingerprint);
+            authorizedSessions.RevokeDevice(deviceFingerprint);
+            if (terminalRevocation)
+                operationRegistry.RevokeDevice(deviceFingerprint);
+            else
+                operationRegistry.DeactivateDevice(deviceFingerprint);
             auditLog.Write(
                 terminalRevocation ? "device.revocation-signalled" : "device.block-signalled",
                 deviceFingerprint,
                 null,
-                $"sessions={revokedSessions};operations-cancelled={cancelled}");
+                terminalRevocation ? "revoked" : "denied");
         }
     }
 });
@@ -335,7 +347,7 @@ app.MapPost("/v1/sessions/{sessionId}/heartbeat", async (HttpContext context, st
         return Results.Unauthorized();
     }
 
-    auditLog.Write("session.heartbeat", fingerprint, sessionId, "renewed");
+    auditLog.Write("session.heartbeat", fingerprint, sessionId, "allowed");
     return Results.Ok(new { sessionId, active = true, expiresAtUtc = expiresAt.Value });
 });
 
@@ -356,7 +368,7 @@ app.MapDelete("/v1/sessions/{sessionId}", async (HttpContext context, string ses
     var operationRevoked = operationRegistry.RevokeSession(fingerprint, sessionId);
     auditLog.Write("session.revoked", fingerprint, sessionId,
         revocation == AuthorizedSessionStore.SessionRevocationResult.Revoked || operationRevoked
-            ? "revoked" : "already-inactive");
+            ? "revoked" : "denied");
     return Results.NoContent();
 });
 
@@ -525,7 +537,7 @@ app.MapDelete("/v1/files/{fileId}", async (HttpContext context, string fileId) =
                 "file.deleted",
                 fingerprint,
                 sessionId,
-                deleted ? "deleted" : deletionFailed ? "filesystem-delete-failed" : "not-found");
+                deleted ? "allowed" : deletionFailed ? "failed" : "denied");
             return deleted
                 ? Results.NoContent()
                 : deletionFailed ? Results.Conflict() : Results.NotFound();
@@ -651,6 +663,7 @@ app.MapGet("/v1/tunnel/rdp", async (HttpContext context) =>
 
 });
 
+auditLog.Write("service.started", null, null, "allowed");
 await app.RunAsync();
 await revocationMonitor;
 

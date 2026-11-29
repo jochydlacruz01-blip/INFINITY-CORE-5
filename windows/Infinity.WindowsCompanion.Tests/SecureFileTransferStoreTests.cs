@@ -142,6 +142,21 @@ public sealed class SecureFileTransferStoreTests : IDisposable
 
             Assert.Empty(allowedSids.Intersect(broadPrincipals));
             Assert.True(requiredPrincipals.IsSubsetOf(allowedSids));
+            Assert.DoesNotContain(
+                new SecurityIdentifier(WellKnownSidType.LocalServiceSid, null).Value,
+                allowedSids);
+
+            try
+            {
+                var serviceSid = new NTAccount("NT SERVICE", "INFINITY Windows Companion")
+                    .Translate(typeof(SecurityIdentifier));
+                Assert.Contains(((SecurityIdentifier)serviceSid).Value, allowedSids);
+            }
+            catch (IdentityNotMappedException)
+            {
+                // CI does not install the Windows service; the production installer resolves
+                // and grants its dedicated SID before starting the service.
+            }
         }
     }
 

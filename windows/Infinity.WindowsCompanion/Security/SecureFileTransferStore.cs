@@ -361,8 +361,13 @@ public sealed class SecureFileTransferStore
                 new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null)
         };
 
+        var serviceSid = WindowsServiceSecurity.TryGetServiceSid();
+        if (serviceSid is not null) principals[serviceSid.Value] = serviceSid;
+
         var currentUser = WindowsIdentity.GetCurrent().User;
-        if (currentUser is not null) principals[currentUser.Value] = currentUser;
+        var localServiceSid = new SecurityIdentifier(WellKnownSidType.LocalServiceSid, null);
+        if (currentUser is not null && !localServiceSid.Equals(currentUser))
+            principals[currentUser.Value] = currentUser;
 
         foreach (var principal in principals.Values)
         {

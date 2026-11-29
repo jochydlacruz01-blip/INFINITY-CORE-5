@@ -383,17 +383,19 @@ jobs:
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
 
     def test_release_job_allows_blank_line_before_workflow_dispatch(self):
-        needle = """      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+        needle = """      - INFINITY-0.11-VIRTUAL-DESKTOPS
   push:
     branches:
       - INFINITY-0.11-VIRTUAL-DESKTOPS
-  workflow_dispatch:"""
-        replacement = """      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+  workflow_dispatch:
+    inputs:"""
+        replacement = """      - INFINITY-0.11-VIRTUAL-DESKTOPS
   push:
     branches:
       - INFINITY-0.11-VIRTUAL-DESKTOPS
 
-  workflow_dispatch:"""
+  workflow_dispatch:
+    inputs:"""
         content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(needle, replacement, 1)
         self.assertNotEqual(content, Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8"))
         self.assertEqual(audit_named_workflow("android-pr.yml", content), [])
@@ -408,16 +410,32 @@ jobs:
 
     def test_release_job_rejects_wrong_head_branch(self):
         content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
-            "github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS'",
-            "github.event.pull_request.head.ref == 'main'",
+            "inputs.build_validation_apk == true",
+            "inputs.build_validation_apk == false",
             1,
         )
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
 
     def test_release_job_rejects_an_additional_push_branch(self):
         content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
-            "      - INFINITY-0.11-VIRTUAL-DESKTOPS",
-            "      - INFINITY-0.11-VIRTUAL-DESKTOPS\n      - main",
+            "  push:\n    branches:\n      - INFINITY-0.11-VIRTUAL-DESKTOPS",
+            "  push:\n    branches:\n      - INFINITY-0.11-VIRTUAL-DESKTOPS\n      - main",
+            1,
+        )
+        self.assertTrue(audit_named_workflow("android-pr.yml", content))
+
+    def test_release_job_rejects_pull_request_triggered_apk_build(self):
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
+            "github.event_name == 'workflow_dispatch'",
+            "github.event_name == 'pull_request'",
+            1,
+        )
+        self.assertTrue(audit_named_workflow("android-pr.yml", content))
+
+    def test_release_job_rejects_missing_manual_boolean_input(self):
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
+            "        default: false",
+            "        default: true",
             1,
         )
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
@@ -557,6 +575,16 @@ jobs:
 """
         self.assertTrue(audit_named_workflow("android.yml", content))
 
+
+    def test_every_checked_in_workflow_pins_external_actions_to_full_shas(self):
+        workflows = sorted(Path(".github/workflows").glob("*.yml"))
+        self.assertTrue(workflows)
+        for workflow in workflows:
+            content = workflow.read_text(encoding="utf-8")
+            actions = __import__("re").findall(r"(?m)^\s*uses:\s*([^\s#]+)", content)
+            for action in actions:
+                with self.subTest(workflow=workflow.name, action=action):
+                    self.assertRegex(action, r"^[^@]+@[0-9a-f]{40}$")
 
     def test_checked_in_0_11_release_workflow_satisfies_its_policy(self):
         workflow = Path(".github/workflows/android-pr.yml")

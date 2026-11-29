@@ -13,6 +13,7 @@ on:
   pull_request:
     branches:
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+      - INFINITY-0.11-VIRTUAL-DESKTOPS
 
   workflow_dispatch:
 
@@ -29,10 +30,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Setup .NET 8
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: 8.0.x
 
@@ -75,7 +76,7 @@ jobs:
 
       - name: Upload XML/HTML test evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: INFINITY-WINDOWS-TEST-REPORTS-${{ github.sha }}
           path: artifacts/test-results/
@@ -103,6 +104,127 @@ jobs:
       - name: Publish Windows x64 companion (self-contained)
         run: dotnet publish .\windows\Infinity.WindowsCompanion\Infinity.WindowsCompanion.csproj --configuration Release --runtime win-x64 --self-contained true --output .\artifacts\infinity-windows-companion
 
+      - name: Smoke-test LocalService identity, DPAPI, PFX and protected stores
+        shell: pwsh
+        run: |
+          $testRoot = Join-Path $env:RUNNER_TEMP "infinity-companion-service-smoke"
+          New-Item -ItemType Directory -Force -Path $testRoot | Out-Null
+          $pfxPath = Join-Path $testRoot "server.pfx"
+          $password = ConvertTo-SecureString ([Guid]::NewGuid().ToString("N")) -AsPlainText -Force
+          $certificate = New-SelfSignedCertificate `
+            -Subject "CN=localhost" `
+            -CertStoreLocation "Cert:\CurrentUser\My" `
+            -Type SSLServerAuthentication `
+            -KeyAlgorithm RSA -KeyLength 2048 `
+            -KeyUsage DigitalSignature,KeyEncipherment `
+            -TextExtension @("2.5.29.17={text}DNS=localhost&IPAddress=127.0.0.1") `
+            -NotAfter (Get-Date).AddDays(2)
+          try {
+            Export-PfxCertificate -Cert $certificate -FilePath $pfxPath -Password $password | Out-Null
+            try {
+              & .\windows\scripts\Install-INFINITYCompanion.ps1 `
+                -PublishDirectory .\artifacts\infinity-windows-companion `
+                -ServerCertificatePfx $pfxPath `
+                -BindAddress "127.0.0.1" `
+                -DeviceId ([Guid]::NewGuid()) `
+                -CertificateHostName "127.0.0.1" `
+                -PfxPassword $password
+            } catch {
+              Write-Host "INSTALL EXCEPTION: $($_.Exception.ToString())"
+              Write-Host "INSTALL STACK: $($_.ScriptStackTrace)"
+              throw
+            }
+
+            $service = Get-CimInstance Win32_Service -Filter "Name='INFINITY Windows Companion'"
+            if ($service.State -ne "Running" -or $service.StartName -notmatch "LocalService") {
+              throw "Companion did not run as NT AUTHORITY\\LocalService."
+            }
+            $sidOutput = & sc.exe qsidtype "INFINITY Windows Companion"
+            if (($sidOutput -join " ") -notmatch "UNRESTRICTED") {
+              throw "The Companion service SID is not enabled."
+            }
+            $serviceSid = ([System.Security.Principal.NTAccount]::new("NT SERVICE\INFINITY Windows Companion")).Translate([System.Security.Principal.SecurityIdentifier]).Value
+
+            $dataRoot = Join-Path $env:ProgramData "INFINITY\\WindowsCompanion"
+            $auditPath = Join-Path $dataRoot "audit.jsonl"
+            if (-not (Test-Path $auditPath)) { throw "LocalService could not write the audit log." }
+            $audit = @(Get-Content $auditPath | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
+            if (-not ($audit | Where-Object { $_.EventCode -eq "service.started" })) {
+              throw "Service startup audit record was not written."
+            }
+
+            foreach ($keyPath in @(
+              "Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\INFINITY\\WindowsCompanion\\AuthorizedDevices",
+              "Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\INFINITY\\WindowsCompanion\\AuthorizedDeviceMetadata",
+              "Registry::HKEY_LOCAL_MACHINE\\SOFTWARE\\INFINITY\\WindowsCompanion\\AuthorizedDeviceRevocations"
+            )) {
+              if (-not (Test-Path $keyPath)) { throw "Missing runtime registry key: $keyPath" }
+            }
+            $dataAcl = (Get-Acl $dataRoot).Access
+            $localServiceSid = "S-1-5-19"
+            $sharedLocalServiceAccess = $dataAcl | Where-Object {
+              $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -eq $localServiceSid
+            }
+            if ($sharedLocalServiceAccess) {
+              throw "Shared LocalService must not receive access to the protected data root."
+            }
+
+            $transferRoot = Join-Path $dataRoot "Transfers"
+            if (-not (Test-Path $transferRoot)) { throw "Transfer directory was not initialized." }
+            $transferAcl = (Get-Acl $transferRoot).Access
+            if (-not ($transferAcl | Where-Object { $_.IdentityReference.Value -eq $serviceSid })) {
+              throw "The dedicated service SID was not granted transfer-store access."
+            }
+
+            $secretPath = Join-Path $dataRoot "server-password.dpapi"
+            foreach ($secretFile in @($pfxPath, $secretPath)) {
+              $secretAcl = (Get-Acl $secretFile).Access
+              $serviceRead = $secretAcl | Where-Object {
+                $_.IdentityReference.Value -eq $serviceSid -and
+                $_.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow -and
+                (($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Read) -ne 0)
+              }
+              if (-not $serviceRead) { throw "The service SID cannot read protected file $secretFile." }
+            }
+
+            $authorizationKey = "Registry::HKEY_LOCAL_MACHINE\SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDevices"
+            $revocationKey = "Registry::HKEY_LOCAL_MACHINE\SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceRevocations"
+            $authorizationRule = (Get-Acl $authorizationKey).Access | Where-Object {
+              $_.IdentityReference.Value -eq $serviceSid
+            }
+            if (-not $authorizationRule -or
+                (($authorizationRule.RegistryRights -band [System.Security.AccessControl.RegistryRights]::SetValue) -ne 0)) {
+              throw "The service SID must not be able to modify device approvals."
+            }
+            $revocationRule = (Get-Acl $revocationKey).Access | Where-Object {
+              $_.IdentityReference.Value -eq $serviceSid
+            }
+            if (-not $revocationRule -or
+                (($revocationRule.RegistryRights -band [System.Security.AccessControl.RegistryRights]::SetValue) -eq 0)) {
+              throw "The service SID is missing its limited self-revocation permission."
+            }
+
+            $client = [System.Net.Sockets.TcpClient]::new()
+            try { $client.Connect("127.0.0.1", 7443) }
+            finally { $client.Dispose() }
+          }
+          finally {
+            & .\windows\scripts\Uninstall-INFINITYCompanion.ps1 -RemoveProtectedPassword
+            $dataRoot = Join-Path $env:ProgramData "INFINITY\\WindowsCompanion"
+            if (Test-Path $dataRoot) {
+              & takeown.exe /F $dataRoot /R /D Y | Out-Null
+              & icacls.exe $dataRoot /reset /T /C | Out-Null
+              & icacls.exe $dataRoot /grant "*S-1-5-32-544:(OI)(CI)F" /T /C | Out-Null
+              Remove-Item -LiteralPath $dataRoot -Recurse -Force
+            }
+            Remove-Item -LiteralPath $certificate.PSPath -Force -ErrorAction SilentlyContinue
+            $authority = Get-ChildItem Cert:\LocalMachine\My |
+              Where-Object { $_.Subject -eq "CN=INFINITY CONNECT Local Enrollment CA" } |
+              Select-Object -First 1
+            if ($authority) { Remove-Item -LiteralPath $authority.PSPath -Force }
+            $password.Dispose()
+          }
+
       - name: Publish Windows administration desktop (self-contained)
         run: dotnet publish .\windows\Infinity.WindowsCompanion.Desktop\Infinity.WindowsCompanion.Desktop.csproj --configuration Release --runtime win-x64 --self-contained true --output .\artifacts\infinity-windows-companion-desktop
 
@@ -113,7 +235,7 @@ jobs:
           Copy-Item .\windows\README-INFINITY-CONNECT.md .\artifacts\infinity-windows-companion\ -Force
 
       - name: Upload Windows administration desktop
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: INFINITY-WINDOWS-COMPANION-DESKTOP-win-x64
           path: artifacts/infinity-windows-companion-desktop/
@@ -121,7 +243,7 @@ jobs:
           retention-days: 14
 
       - name: Upload Windows companion
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: INFINITY-WINDOWS-COMPANION-win-x64
           path: artifacts/infinity-windows-companion/
