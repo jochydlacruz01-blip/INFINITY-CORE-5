@@ -72,6 +72,25 @@ if (args.Length == 2 && args[0] == "--approve-client-cert")
     Console.WriteLine($"Approved Android client certificate SHA-256: {approvedPin}");
     return;
 }
+if (args.Length == 3 && args[0] == "--set-device-capabilities")
+{
+    if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows is required.");
+    var capabilities = args[2].Length == 0
+        ? Array.Empty<string>()
+        : args[2].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var updated = AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(args[1], capabilities);
+    Console.WriteLine(updated
+        ? $"Per-device capabilities updated for {args[1]}: {(capabilities.Length == 0 ? "none" : string.Join(",", capabilities))}"
+        : "No approved device matched this fingerprint.");
+    return;
+}
+if (args.Length == 2 && args[0] == "--clear-device-capabilities")
+{
+    if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows is required.");
+    var updated = AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(args[1], Array.Empty<string>());
+    Console.WriteLine(updated ? "All remote capabilities cleared for this device." : "No approved device matched this fingerprint.");
+    return;
+}
 if (args.Length == 2 && args[0] == "--revoke-client-cert")
 {
     if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows is required.");
@@ -82,9 +101,9 @@ if (args.Length == 2 && args[0] == "--revoke-client-cert")
 if (args.Length == 1 && args[0] == "--list-authorized-devices")
 {
     var devices = new AuthorizedDeviceStore().ListAuthorizedDevices();
-    Console.WriteLine("STATUS\tDEVICE_ID\tFINGERPRINT\tLAST_SEEN_UTC");
+    Console.WriteLine("STATUS\tDEVICE_ID\tFINGERPRINT\tLAST_SEEN_UTC\tGRANTED_CAPABILITIES");
     foreach (var device in devices)
-        Console.WriteLine($"{device.Status}\t{device.DeviceId}\t{device.Fingerprint}\t{device.LastSeenUtc ?? "never"}");
+        Console.WriteLine($"{device.Status}\t{device.DeviceId}\t{device.Fingerprint}\t{device.LastSeenUtc ?? "never"}\t{string.Join(",", device.GrantedCapabilities ?? Array.Empty<string>())}");
     return;
 }
 if (args.Length == 2 && args[0] == "--block-client-cert")
@@ -161,6 +180,29 @@ var revocationMonitor = Task.Run(() =>
                 expiredSession.ClientFingerprint,
                 expiredSession.SessionId,
                 cancelled ? "active-operations-cancelled" : "expired");
+        }
+
+        foreach (var activeSession in authorizedSessions.ActiveSessions)
+        {
+            if (!authorizedDevices.IsFingerprintAuthorized(activeSession.ClientFingerprint)) continue;
+            var deviceGrants = authorizedDevices.GetGrantedCapabilities(activeSession.ClientFingerprint);
+            var machineGrants = capabilityPolicy.GetAllowedCapabilities();
+            var lostGrant = activeSession.Capabilities.Any(capability =>
+                capability != "identity.read" &&
+                (!deviceGrants.Contains(capability) || !machineGrants.Contains(capability)));
+            if (!lostGrant) continue;
+
+            // A permission change invalidates every session and operation for that device.
+            // This is intentionally stricter than revoking only one capability: no stale
+            // session token can retain a subset of privileges after an admin edit.
+            var revokedSessions = authorizedSessions.RevokeDevice(activeSession.ClientFingerprint);
+            var cancelled = operationRegistry.DeactivateDevice(activeSession.ClientFingerprint);
+            auditLog.Write(
+                "device.capabilities-revoked",
+                activeSession.ClientFingerprint,
+                activeSession.SessionId,
+                "revoked",
+                $"sessions={revokedSessions};operations-cancelled={cancelled}");
         }
 
         foreach (var deviceFingerprint in authorizedSessions.ActiveDeviceFingerprints
@@ -273,11 +315,15 @@ app.MapPost("/v1/sessions", async (HttpContext context, SessionCreateRequest req
 
     try
     {
+        var deviceGrants = authorizedDevices.GetGrantedCapabilities(fingerprint);
+        var effectiveCapabilities = capabilityPolicy.GetAllowedCapabilities()
+            .Where(capability => capability == "identity.read" || deviceGrants.Contains(capability))
+            .ToHashSet(StringComparer.Ordinal);
         var grant = authorizedSessions.Create(
             fingerprint,
             request.Consent,
             request.RequestedCapabilities ?? Array.Empty<string>(),
-            capabilityPolicy.GetAllowedCapabilities());
+            effectiveCapabilities);
         try
         {
             operationRegistry.ActivateSession(fingerprint, grant.SessionId);
