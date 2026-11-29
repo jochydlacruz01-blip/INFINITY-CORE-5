@@ -20,6 +20,24 @@ if ($null -eq $policyAst) {
 # Load only the real policy function; never execute installer side effects in this test.
 Invoke-Expression $policyAst.Extent.Text
 
+# Static ordering guards: reject/prompt-check the supplied PFX before persisting it or installing binaries.
+$installerText = Get-Content -LiteralPath $installer -Raw
+$certificateLoad = $installerText.IndexOf('$certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(')
+$pfxPersist = $installerText.IndexOf('Copy-Item -LiteralPath $pfxSource -Destination $pfxTarget -Force')
+if ($certificateLoad -lt 0 -or $pfxPersist -lt 0 -or $certificateLoad -ge $pfxPersist) {
+    throw "The installer must validate the source PFX before copying it into ProgramData."
+}
+if ($installerText.Contains('"start=", "delayed-auto"')) {
+    throw "The Companion service must not be configured for automatic startup."
+}
+$serviceStart = $installerText.IndexOf('Invoke-Sc @("start", $serviceName)')
+$startGuard = $installerText.LastIndexOf('if ($StartService)', $serviceStart)
+$startElse = $installerText.IndexOf('} else {', $startGuard)
+if ($serviceStart -lt 0 -or $startGuard -lt 0 -or $startElse -lt 0 -or $serviceStart -gt $startElse) {
+    throw "The service start command must remain inside the explicit -StartService branch."
+}
+
+
 function Assert-Accepted([string]$Value, [string]$Expected) {
     $actual = @(Resolve-RestrictedRemoteAddress -Value $Value) -join ","
     if ($actual -ne $Expected) {
