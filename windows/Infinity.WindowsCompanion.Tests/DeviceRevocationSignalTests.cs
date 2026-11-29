@@ -17,6 +17,7 @@ public sealed class DeviceRevocationSignalTests
     [Fact]
     public void EventDaclIsProtectedAndGrantsOnlyModifyAndSynchronizeToApprovedPrincipals()
     {
+        if (!OperatingSystem.IsWindows()) return;
         var serviceSid = new SecurityIdentifier(TestServiceSid);
         var descriptor = new RawSecurityDescriptor(
             DeviceRevocationSignal.BuildSecurityDescriptorSddl(serviceSid));
