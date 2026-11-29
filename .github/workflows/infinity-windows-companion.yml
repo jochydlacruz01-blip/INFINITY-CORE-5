@@ -180,14 +180,14 @@ jobs:
               $_.IdentityReference.Value -eq $serviceSid
             }
             if (-not $authorizationRule -or
-                (($authorizationRule.RegistryRights -band [Microsoft.Win32.RegistryRights]::SetValue) -ne 0)) {
+                (($authorizationRule.RegistryRights -band [System.Security.AccessControl.RegistryRights]::SetValue) -ne 0)) {
               throw "The service SID must not be able to modify device approvals."
             }
             $revocationRule = (Get-Acl $revocationKey).Access | Where-Object {
               $_.IdentityReference.Value -eq $serviceSid
             }
             if (-not $revocationRule -or
-                (($revocationRule.RegistryRights -band [Microsoft.Win32.RegistryRights]::SetValue) -eq 0)) {
+                (($revocationRule.RegistryRights -band [System.Security.AccessControl.RegistryRights]::SetValue) -eq 0)) {
               throw "The service SID is missing its limited self-revocation permission."
             }
 
