@@ -30,10 +30,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Setup .NET 8
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: 8.0.x
 
@@ -76,7 +76,7 @@ jobs:
 
       - name: Upload XML/HTML test evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: INFINITY-WINDOWS-TEST-REPORTS-${{ github.sha }}
           path: artifacts/test-results/
@@ -114,7 +114,7 @@ jobs:
           Copy-Item .\windows\README-INFINITY-CONNECT.md .\artifacts\infinity-windows-companion\ -Force
 
       - name: Upload Windows administration desktop
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: INFINITY-WINDOWS-COMPANION-DESKTOP-win-x64
           path: artifacts/infinity-windows-companion-desktop/
@@ -122,7 +122,7 @@ jobs:
           retention-days: 14
 
       - name: Upload Windows companion
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: INFINITY-WINDOWS-COMPANION-win-x64
           path: artifacts/infinity-windows-companion/
