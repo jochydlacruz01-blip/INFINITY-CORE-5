@@ -32,6 +32,7 @@ public sealed class InfinityAuditLogTests
     {
         Assert.False(InfinityAuditLog.IsValidOutcome(outcome));
     }
+
     [Theory]
     [InlineData("sessions=0;operations-cancelled=0")]
     [InlineData("sessions=12;operations-cancelled=True")]
@@ -55,9 +56,6 @@ public sealed class InfinityAuditLogTests
         Assert.False(InfinityAuditLog.IsValidDetails(""));
         Assert.False(InfinityAuditLog.IsValidDetails(new string('a', 129)));
     }
-}
-
-
 
     [Fact]
     public void WritesAuditFilesOnlyInsideDedicatedAuditDirectory()
