@@ -107,7 +107,7 @@ internal fun InfinityConnectEnrollmentPanel(
                 status = if (saved.isSuccess) {
                     "CSR exportado. Transfiere ese archivo al PC y solicita la emisión local del certificado."
                 } else {
-                    "No se pudo guardar el CSR: ${saved.exceptionOrNull()?.message ?: "error de archivo"}"
+                    infinityConnectSafeFailure("Exportar CSR", saved.exceptionOrNull())
                 }
                 csr.fill(0)
             }
@@ -154,7 +154,7 @@ internal fun InfinityConnectEnrollmentPanel(
                     prefs.edit().putString("ca_pin", caPin).apply()
                     status = "Certificado cliente instalado y vinculado a la clave protegida de Android Keystore."
                 } else {
-                    status = "Certificado rechazado: ${result.exceptionOrNull()?.message ?: "validación fallida"}"
+                    status = infinityConnectSafeFailure("Instalar certificado", result.exceptionOrNull())
                 }
             }
         }
@@ -188,7 +188,7 @@ internal fun InfinityConnectEnrollmentPanel(
                         )
                         createCsrLauncher.launch("infinity-${clientDeviceId}.csr")
                     }.onFailure {
-                        status = "No se pudo generar el CSR: ${it.message ?: "error de clave"}"
+                        status = infinityConnectSafeFailure("Generar CSR", it)
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
@@ -329,7 +329,7 @@ internal fun InfinityConnectEnrollmentPanel(
                             remoteSessionToken = ""
                             onRemoteAuthorizationChanged(null)
                             allowedCapabilities = setOf("identity.read")
-                            status = "Autenticación no completada: ${result.exceptionOrNull()?.message ?: "error TLS"}"
+                            status = infinityConnectSafeFailure("Autenticación mTLS", result.exceptionOrNull())
                         }
                     }
                 },
@@ -356,7 +356,7 @@ internal fun InfinityConnectEnrollmentPanel(
                             deviceStatus = result.getOrNull()?.let { device ->
                                 "Estado: ${device.status} · ID: ${device.deviceId} · Última conexión: ${device.lastSeenUtc ?: "sin registro"}"
                             }
-                            if (result.isFailure) status = "No se pudo consultar el dispositivo: ${result.exceptionOrNull()?.message ?: "error mTLS"}"
+                            if (result.isFailure) status = infinityConnectSafeFailure("Consultar dispositivo", result.exceptionOrNull())
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -422,16 +422,32 @@ internal fun InfinityConnectEnrollmentPanel(
                                 }.getOrDefault(false)
                                 busy = false
                                 if (revoked) {
-                                    vault.delete("windows-device:$expectedServerId", "remote-session:$expectedServerId")
+                                    val credentialDeleted = vault.delete(
+                                        "windows-device:$expectedServerId",
+                                        "remote-session:$expectedServerId"
+                                    )
+                                    val metadataDeleted = credentialDeleted && prefs.edit()
+                                        .remove("remote_session_id")
+                                        .remove("remote_session_expiry")
+                                        .remove("remote_revocation_pending_session_id")
+                                        .commit()
                                     remoteSessionActive = false
-                                    remoteRevocationPending = false
-                                    remoteSessionId = ""
                                     remoteSessionToken = ""
-                                    remoteSessionExpiry = ""
-                                    prefs.edit().remove("remote_session_id").remove("remote_session_expiry")
-                                        .remove("remote_revocation_pending_session_id").apply()
                                     onRemoteAuthorizationChanged(null)
-                                    status = "Permisos de escritorio revocados en Windows."
+                                    if (credentialDeleted && metadataDeleted) {
+                                        remoteRevocationPending = false
+                                        remoteSessionId = ""
+                                        remoteSessionExpiry = ""
+                                        status = "Permisos de escritorio revocados en Windows y credenciales locales eliminadas."
+                                    } else {
+                                        // Keep the session reference so a later mTLS check can retry
+                                        // cleanup/revocation; never report local deletion as complete.
+                                        prefs.edit()
+                                            .putString("remote_revocation_pending_session_id", remoteSessionId)
+                                            .commit()
+                                        remoteRevocationPending = true
+                                        status = "Windows confirmó la revocación, pero la limpieza local quedó pendiente. No autorices otra sesión hasta resolverla."
+                                    }
                                 } else if (token != null) {
                                     val queued = runCatching {
                                         InfinityConnectSessionSupervisorRuntime.requestAuthenticatedRevocation(
@@ -660,7 +676,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                 status = "Windows creó la sesión, pero no se pudo guardar su token cifrado. Revoca la sesión desde Windows."
                             }
                         } else {
-                            status = "Windows no autorizó la sesión: ${result.exceptionOrNull()?.message ?: "error de autorización"}"
+                            status = infinityConnectSafeFailure("Autorizar sesión", result.exceptionOrNull())
                         }
                     }
                 }) { Text("Autorizar") }
@@ -719,7 +735,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                 )
                                 status = "Permisos de escritorio concedidos por Windows. El túnel sigue protegido por validación."
                             } else status = "No se pudo guardar el token cifrado. Revoca la sesión desde Windows."
-                        } else status = "Windows no autorizó escritorio remoto: ${result.exceptionOrNull()?.message ?: "política denegada"}"
+                        } else status = infinityConnectSafeFailure("Autorizar escritorio", result.exceptionOrNull())
                     }
                 }) { Text("Autorizar escritorio") }
             },
@@ -758,7 +774,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                 fileSessionActive = true
                                 status = "Sesión de transferencia autorizada por Windows."
                             } else status = "No se pudo guardar el token cifrado. Revoca la sesión desde Windows."
-                        } else status = "Windows no autorizó archivos: ${result.exceptionOrNull()?.message ?: "política denegada"}"
+                        } else status = infinityConnectSafeFailure("Autorizar archivos", result.exceptionOrNull())
                     }
                 }) { Text("Autorizar archivos") }
             },

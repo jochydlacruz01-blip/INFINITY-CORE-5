@@ -12,6 +12,48 @@ class InfinityAuroraWindowManagerTest {
         DeskWindow("notes-w2", "Notes", "notes", 50f, 60f, workspace = 2)
     )
 
+    @Test fun movingWindowBetweenWorkspacesPreservesTheSingleLiveWindowRecord() {
+        val backing = mutableListOf(
+            DeskWindow("notes_1", "Notes", "notes", 42f, 80f, 500f, 400f,
+                minimized = true, workspace = 1, maximized = true),
+            DeskWindow("files_2", "Files", "files", 12f, 24f, workspace = 2)
+        )
+        val manager = InfinityAuroraWindowManager(backing)
+        assertTrue(manager.moveToWorkspace("notes_1", 3))
+        assertEquals(
+            DeskWindow("notes_3", "Notes", "notes", 42f, 80f, 500f, 400f,
+                minimized = true, workspace = 3, maximized = true),
+            backing.first()
+        )
+        assertEquals("files_2", backing.last().id)
+    }
+
+    @Test fun moveRejectsMissingSameWorkspaceAndCollidingDestinationWithoutMutation() {
+        val backing = mutableListOf(
+            DeskWindow("notes_1", "Notes", "notes", 0f, 0f, workspace = 1),
+            DeskWindow("notes_3", "Notes", "notes", 10f, 10f, workspace = 3)
+        )
+        val manager = InfinityAuroraWindowManager(backing)
+        val before = backing.toList()
+        assertFalse(manager.moveToWorkspace("missing", 2))
+        assertFalse(manager.moveToWorkspace("notes_1", 1))
+        assertFalse(manager.moveToWorkspace("notes_1", 3))
+        assertEquals(before, backing)
+    }
+
+    @Test fun openOrRestoreUsesOneBackingCollectionAndNeverDuplicatesWindowKind() {
+        val backing = mutableListOf<DeskWindow>()
+        val manager = InfinityAuroraWindowManager(backing)
+        val first = DeskWindow("notes_2", "Notes", "notes", 14f, 28f, workspace = 2)
+        assertTrue(manager.openOrRestore(first))
+        assertEquals(1, backing.size)
+        assertEquals(first, backing.single())
+        val attemptedDuplicate = DeskWindow("notes_2", "Replacement", "notes", 90f, 90f, workspace = 2)
+        assertTrue(manager.openOrRestore(attemptedDuplicate))
+        assertEquals(1, backing.size)
+        assertEquals(first, backing.single())
+    }
+
     @Test fun managerMutatesTheSingleBackingCollectionAndRaisesFocusedWindow() {
         val backing = windows()
         val manager = InfinityAuroraWindowManager(backing)

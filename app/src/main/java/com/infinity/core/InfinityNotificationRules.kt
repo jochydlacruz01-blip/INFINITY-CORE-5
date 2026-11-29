@@ -72,8 +72,10 @@ internal fun infinityNotificationFeedUpdate(current: List<InfinityNotification>,
     if (maximum <= 0 || incoming.key.isBlank()) return current.distinctBy { it.key }.take(maximum.coerceAtLeast(0))
     // A newly posted or updated notification is the most recent activity.
     // Remove every stale duplicate before promoting the canonical entry.
+    val prior = current.firstOrNull { it.key == incoming.key }
+    val canonical = incoming.copy(isRead = prior?.isRead ?: incoming.isRead)
     return buildList(minOf(maximum, current.size + 1)) {
-        add(incoming)
+        add(canonical)
         current.asSequence()
             .filterNot { it.key == incoming.key }
             .distinctBy { it.key }
@@ -81,6 +83,15 @@ internal fun infinityNotificationFeedUpdate(current: List<InfinityNotification>,
             .forEach(::add)
     }
 }
+
+/** Returns a feed with one notification marked read without changing its ordering. */
+internal fun infinityNotificationMarkRead(
+    current: List<InfinityNotification>,
+    key: String
+): List<InfinityNotification> =
+    if (key.isBlank()) current else current.map { item ->
+        if (item.key == key) item.copy(isRead = true) else item
+    }
 
 
 /** Derives a truthful notification-listener state from Android permission and service connection. */

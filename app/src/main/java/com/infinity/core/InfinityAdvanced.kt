@@ -416,17 +416,23 @@ fun InfinityAdvancedPanel(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            "NOTIFICACIONES RECIBIDAS",
-                            color = AdvancedAccent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "NOTIFICACIONES RECIBIDAS",
+                                color = AdvancedAccent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "${InfinityNotificationStore.notifications.count { !it.isRead }} sin leer",
+                                color = AdvancedMuted,
+                                fontSize = 9.sp
+                            )
+                        }
 
                         TextButton(
                             onClick = {
-                                InfinityNotificationStore.clearAll()
+                                InfinityNotificationStore.dismissAll()
                             },
                             modifier = Modifier.testTag("infinity-notifications-clear"),
                             enabled = InfinityNotificationStore.notifications.isNotEmpty()
@@ -495,6 +501,16 @@ fun InfinityAdvancedPanel(
                                         }
 
                                         Row {
+                                            TextButton(
+                                                onClick = {
+                                                    InfinityNotificationStore.markRead(notification.key)
+                                                },
+                                                enabled = !notification.isRead,
+                                                modifier = Modifier.testTag("infinity-notification-read-${notification.key}")
+                                            ) {
+                                                Text(if (notification.isRead) "LEÍDA" else "MARCAR LEÍDA", color = AdvancedAccent)
+                                            }
+
                                             TextButton(
                                                 onClick = {
                                                     InfinityNotificationStore.open(notification)

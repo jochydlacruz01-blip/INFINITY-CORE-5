@@ -21,6 +21,12 @@ internal fun parseInfinityPort(value: String): Int? {
     return value.trim().toIntOrNull()?.takeIf { it in 1..65535 }
 }
 
+/** Stable profile IDs are opaque storage keys and must stay within a conservative ASCII set. */
+internal fun isValidInfinityProfileId(value: String): Boolean =
+    value.length in 1..128 &&
+        value.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' ||
+            it == '.' || it == '_' || it == '-' }
+
 /** Profile labels are user-visible metadata; reject blank, oversized and control-character values. */
 internal fun isValidInfinityProfileName(value: String): Boolean {
     val name = value.trim()
@@ -160,4 +166,20 @@ internal fun isValidInfinityProfileRecord(
         isValidInfinityHost(host) &&
         parseInfinityPort(port) != null &&
         isValidInfinityUsername(username)
+}
+
+
+/** Maps internal failures to stable user-facing categories without exposing exception text. */
+internal fun infinityConnectSafeFailure(operation: String, failure: Throwable?): String {
+    val category = when (failure) {
+        is kotlinx.coroutines.CancellationException -> "operación_cancelada"
+        is java.security.cert.CertificateException,
+        is javax.net.ssl.SSLException -> "validación_de_certificado_o_tls"
+        is SecurityException -> "permiso_denegado"
+        is java.io.IOException -> "problema_de_red_o_archivo"
+        else -> "error_interno"
+    }
+    val safeOperation = operation.filter { it.isLetterOrDigit() || it == ' ' || it == '-' }
+        .take(48).ifBlank { "CONNECT" }
+    return "$safeOperation: $category. Revisa la configuración y vuelve a intentarlo."
 }

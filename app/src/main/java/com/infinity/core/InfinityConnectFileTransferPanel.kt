@@ -82,7 +82,7 @@ internal fun InfinityConnectFileTransferPanel(
                     status = "Archivos disponibles: ${files.size}"
                 } else {
                     status = if (cancellation.isCanceled) "Consulta cancelada." else
-                        "No se pudo consultar el PC: ${result.exceptionOrNull()?.message ?: "error"}"
+                        infinityConnectSafeFailure("Consultar archivos remotos", result.exceptionOrNull())
                 }
             } finally {
                 finishTransferOperation(cancellation)
@@ -136,7 +136,7 @@ internal fun InfinityConnectFileTransferPanel(
                         status = if (cancellation.isCanceled) {
                             "Transferencia cancelada · Windows descarta los datos temporales incompletos."
                         } else {
-                            "Transferencia rechazada: ${result.exceptionOrNull()?.message ?: "error"}"
+                            infinityConnectSafeFailure("Enviar archivo", result.exceptionOrNull())
                         }
                     }
                 } finally {
@@ -187,7 +187,7 @@ internal fun InfinityConnectFileTransferPanel(
                         status = if (cancellation.isCanceled) {
                             "Descarga cancelada · archivo parcial eliminado de la tablet."
                         } else {
-                            "Descarga incompleta eliminada: ${result.exceptionOrNull()?.message ?: "error"}"
+                            infinityConnectSafeFailure("Descargar archivo", result.exceptionOrNull())
                         }
                     }
                 } finally {

@@ -6,6 +6,41 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class InfinityWorkspaceRulesTest {
+    @Test fun focusedWindowPersistenceKeyIsIndependentAndNormalizesWorkspace() {
+        assertEquals("workspace_1_focused_window_id", infinityWorkspaceFocusedWindowKey(1))
+        assertEquals("workspace_2_focused_window_id", infinityWorkspaceFocusedWindowKey(2))
+        assertEquals("workspace_3_focused_window_id", infinityWorkspaceFocusedWindowKey(3))
+        assertNotEquals(infinityWorkspaceFocusedWindowKey(1), infinityWorkspaceFocusedWindowKey(2))
+        assertEquals(infinityWorkspaceFocusedWindowKey(1), infinityWorkspaceFocusedWindowKey(0))
+        assertEquals(infinityWorkspaceFocusedWindowKey(3), infinityWorkspaceFocusedWindowKey(9))
+    }
+
+    @Test fun workspaceSwitcherReservesOnlyTheDockEdgeThatActuallyExists() {
+        assertEquals(102f, infinityWorkspaceSwitcherBottomPaddingDp(
+            availableHeightDp = 600f, dockTopDp = 512f,
+            dockVisible = true, dockAtBottom = true
+        ), 0f)
+        assertEquals(14f, infinityWorkspaceSwitcherBottomPaddingDp(
+            availableHeightDp = 600f, dockTopDp = 512f,
+            dockVisible = true, dockAtBottom = false
+        ), 0f)
+        assertEquals(14f, infinityWorkspaceSwitcherBottomPaddingDp(
+            availableHeightDp = 600f, dockTopDp = 600f,
+            dockVisible = false, dockAtBottom = true
+        ), 0f)
+    }
+
+    @Test fun workspaceSwitcherPlacementHandlesCorruptMeasurementsSafely() {
+        assertEquals(14f, infinityWorkspaceSwitcherBottomPaddingDp(
+            availableHeightDp = Float.NaN, dockTopDp = 400f,
+            dockVisible = true, dockAtBottom = true
+        ), 0f)
+        assertEquals(614f, infinityWorkspaceSwitcherBottomPaddingDp(
+            availableHeightDp = 600f, dockTopDp = -40f,
+            dockVisible = true, dockAtBottom = true
+        ), 0f)
+    }
+
     @Test fun canonicalizationTrimsAndLowercases() {
         assertEquals("file_manager", infinityCanonicalWindowKind(" File_Manager "))
         assertEquals("orbit", infinityCanonicalWindowKind("ORBIT"))
@@ -272,6 +307,67 @@ class InfinityWorkspaceRulesTest {
         assertNull(infinityResolveRestoredWindowFocus(
             null, order, workspaces, setOf("apps_2"), 2
         ))
+    }
+    @Test fun malformedWindowSnapshotsUseFreeRecoverySlotsWithoutOverwritingEarlierBackups() {
+        assertEquals("saved_windows_recovery_backup", infinityNextWindowRecoveryBackupKey(emptySet()))
+        assertEquals(
+            "saved_windows_recovery_backup_2",
+            infinityNextWindowRecoveryBackupKey(setOf("saved_windows_recovery_backup"))
+        )
+        assertEquals(
+            "saved_windows_recovery_backup_3",
+            infinityNextWindowRecoveryBackupKey(
+                setOf("saved_windows_recovery_backup", "saved_windows_recovery_backup_2")
+            )
+        )
+        assertEquals(
+            null,
+            infinityNextWindowRecoveryBackupKey(
+                (1..3).map { if (it == 1) "saved_windows_recovery_backup" else "saved_windows_recovery_backup_$it" }.toSet(),
+                maxBackups = 3
+            )
+        )
+    }
+
+
+    @Test fun failedNoteTransferRestoresBothOriginalPreferenceValues() {
+        val rollback = infinityWorkspaceNoteRollbackValues(
+            sourceKey = "note_notes_1",
+            destinationKey = "note_notes_2",
+            sourceValue = "Texto original",
+            destinationValue = "Nota previa"
+        )
+        assertEquals(
+            linkedMapOf(
+                "note_notes_1" to "Texto original",
+                "note_notes_2" to "Nota previa"
+            ),
+            rollback
+        )
+    }
+
+    @Test fun failedNoteTransferRemovesDestinationWhenItWasOriginallyAbsent() {
+        val rollback = infinityWorkspaceNoteRollbackValues(
+            sourceKey = "note_notes_1",
+            destinationKey = "note_notes_2",
+            sourceValue = "",
+            destinationValue = null
+        )
+        assertEquals("",
+            rollback["note_notes_1"]
+        )
+        assertEquals(true, rollback.containsKey("note_notes_2"))
+        assertNull(rollback["note_notes_2"])
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun noteRollbackRejectsAliasedPreferenceKeys() {
+        infinityWorkspaceNoteRollbackValues(
+            sourceKey = "note_notes_1",
+            destinationKey = "note_notes_1",
+            sourceValue = "content",
+            destinationValue = null
+        )
     }
 
 }

@@ -73,7 +73,7 @@ private fun readInfinityReferenceSystemStatus(context: Context): InfinityReferen
 
 /** Live, privacy-safe system tray for the tablet's BEYOND LIMITS Dock. */
 @Composable
-internal fun InfinityReferenceSystemTray(modifier: Modifier = Modifier) {
+internal fun InfinityReferenceSystemTray(modifier: Modifier = Modifier, compact: Boolean = false) {
     val context = LocalContext.current.applicationContext
     var status by remember(context) {
         mutableStateOf(readInfinityReferenceSystemStatus(context))
@@ -95,18 +95,18 @@ internal fun InfinityReferenceSystemTray(modifier: Modifier = Modifier) {
             .background(Color(0x66142640), RoundedCornerShape(12.dp))
             .border(1.dp, Color(0x3349CFFF), RoundedCornerShape(12.dp))
             .semantics { contentDescription = description }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 6.dp else 8.dp),
         horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Text(
-            text = "● ${status.networkLabel}",
+            text = if (compact) "●" else "● ${status.networkLabel}",
             color = if (status.networkLabel == "SIN RED") Color(0xFFFFB36B) else Color(0xFF71E6C1),
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1
         )
         Text(
-            text = "▰ ${status.batteryPercent?.let { "$it%" } ?: "—"}",
+            text = if (compact) "▰" else "▰ ${status.batteryPercent?.let { "$it%" } ?: "—"}",
             color = Color(0xFFE6F2FF),
             fontSize = 9.sp,
             fontWeight = FontWeight.SemiBold,

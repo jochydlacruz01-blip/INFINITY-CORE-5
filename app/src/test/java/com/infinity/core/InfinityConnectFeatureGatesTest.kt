@@ -24,6 +24,17 @@ class InfinityConnectFeatureGatesTest {
         assertTrue(InfinityConnectFeatureGates.isRemoteDesktopEnabled(true, 2_000L, 1_000L))
     }
 
+    @Test fun configuredValidationBuildHasARealExpiryAndNeverEnablesFileTransfer() {
+        assertFalse(InfinityConnectFeatureGates.FILE_TRANSFER_VALIDATED)
+        if (BuildConfig.INFINITY_REMOTE_ACCEPTANCE_BUILD) {
+            assertTrue(
+                BuildConfig.INFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH >
+                    System.currentTimeMillis() / 1_000L
+            )
+            assertTrue(InfinityConnectFeatureGates.isRemoteDesktopEnabled())
+        }
+    }
+
     @Test fun identityOnlySessionDoesNotRequireRemoteFeatureGates() {
         InfinityConnectFeatureGates.requireCapabilitiesEnabled(setOf("identity.read"))
     }

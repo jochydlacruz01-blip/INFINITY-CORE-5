@@ -76,6 +76,7 @@ internal class InfinityConnectSessionSupervisorService : Service() {
     }
 
     private suspend fun supervise(config: InfinityConnectSessionConfig) {
+        var heartbeatAttempt = 0
         while (scope.isActive) {
             if (revokeRequested) {
                 if (!networkAvailable.get()) {
@@ -83,18 +84,30 @@ internal class InfinityConnectSessionSupervisorService : Service() {
                     waitForNetworkRecovery()
                     continue
                 }
-                val confirmed = runCatching {
+                val confirmed = try {
                     withContext(Dispatchers.IO) {
                         InfinityConnectMtlsTransport().revokeIdentitySession(
                             config.baseUrl, config.clientKeyAlias, config.serverPin,
                             config.sessionId, config.sessionToken, config.expectedDeviceId
                         )
                     }
-                }.getOrDefault(false)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: InfinityConnectHttpStatusException) {
+                    failure.statusCode == 401 || failure.statusCode == 403
+                } catch (_: Exception) {
+                    false
+                }
                 if (confirmed) {
-                    clearPersistedRemoteGrant(config)
+                    val localCleanupConfirmed = clearPersistedRemoteGrant(config)
                     InfinityConnectSessionSupervisorRuntime.clear(config.sessionId)
-                    updateNotification("Sesión revocada por Windows · conexión cerrada")
+                    updateNotification(
+                        if (localCleanupConfirmed) {
+                            "Sesión revocada por Windows · conexión cerrada"
+                        } else {
+                            "Windows revocó la sesión · la limpieza local de credenciales quedó pendiente"
+                        }
+                    )
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return
@@ -113,7 +126,7 @@ internal class InfinityConnectSessionSupervisorService : Service() {
                     waitForNetworkRecovery()
                     continue
                 }
-                val result = runCatching {
+                val heartbeatFailure = try {
                     withContext(Dispatchers.IO) {
                         InfinityConnectMtlsTransport().heartbeatSession(
                             config.baseUrl, config.clientKeyAlias, config.serverPin,
@@ -122,14 +135,35 @@ internal class InfinityConnectSessionSupervisorService : Service() {
                             userActivity = true
                         )
                     }
+                    null
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    failure
                 }
-                if (result.isSuccess) {
+                if (heartbeatFailure == null) {
+                    heartbeatAttempt = 0
                     retrySeconds = INITIAL_RETRY_SECONDS
                     updateNotification("Conectado · autorización renovada por Windows")
                 } else {
-                    updateNotification("Conexión interrumpida · reintentando autorización")
-                    waitForRetry(interruptOnRevoke = true)
-                    retrySeconds = (retrySeconds * 2).coerceAtMost(MAX_RETRY_SECONDS)
+                    val failureKind = InfinityConnectReconnectPolicy.classify(heartbeatFailure)
+                    val decision = InfinityConnectReconnectPolicy.decide(heartbeatAttempt, failureKind)
+                    if (decision.retry) {
+                        heartbeatAttempt = decision.attempt
+                        updateNotification("Problema temporal de conexión · reintento ${decision.attempt}/5")
+                        delay(decision.delayMillis)
+                    } else {
+                        revokeRequested = true
+                        updateNotification(
+                            if (failureKind == InfinityConnectFailureKind.AUTHENTICATION ||
+                                failureKind == InfinityConnectFailureKind.INVALID_CONFIGURATION) {
+                                "La autorización o configuración ya no es válida · cerrando sesión"
+                            } else {
+                                "Se agotaron los reintentos seguros · cerrando sesión"
+                            }
+                        )
+                        continue
+                    }
                 }
             } else {
                 val sessionStartedAt = InfinityConnectSessionSupervisorRuntime.startedElapsed.get()
@@ -146,24 +180,27 @@ internal class InfinityConnectSessionSupervisorService : Service() {
         }
     }
 
-    private fun clearPersistedRemoteGrant(config: InfinityConnectSessionConfig) {
+    private fun clearPersistedRemoteGrant(config: InfinityConnectSessionConfig): Boolean {
         val prefs = getSharedPreferences("infinity_connect_enrollment", Context.MODE_PRIVATE)
         val ownsSavedGrant = prefs.getString("remote_session_id", null) == config.sessionId
         val ownsPendingMarker = prefs.getString("remote_revocation_pending_session_id", null) == config.sessionId
+
+        // Delete the encrypted bearer token first. If that write is not confirmed, keep
+        // the persisted grant/pending marker so CONNECT can surface and retry cleanup.
+        val credentialDeleted = !ownsSavedGrant || runCatching {
+            InfinityConnectCredentialVault(applicationContext).delete(
+                "windows-device:${config.expectedDeviceId}",
+                "remote-session:${config.expectedDeviceId}"
+            )
+        }.getOrDefault(false)
+        if (!credentialDeleted) return false
+
         val editor = prefs.edit()
         if (ownsSavedGrant) {
             editor.remove("remote_session_id").remove("remote_session_expiry")
         }
         if (ownsPendingMarker) editor.remove("remote_revocation_pending_session_id")
-        editor.apply()
-        if (ownsSavedGrant) {
-            runCatching {
-                InfinityConnectCredentialVault(applicationContext).delete(
-                    "windows-device:${config.expectedDeviceId}",
-                    "remote-session:${config.expectedDeviceId}"
-                )
-            }
-        }
+        return editor.commit()
     }
 
     private fun refreshNetworkAvailability() {

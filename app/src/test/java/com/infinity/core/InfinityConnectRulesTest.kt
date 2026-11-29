@@ -37,6 +37,18 @@ class InfinityConnectRulesTest {
     }
 
     @Test
+    fun validatesStableProfileIdsAndRejectsUnsafeStorageKeys() {
+        assertTrue(isValidInfinityProfileId("profile-001"))
+        assertTrue(isValidInfinityProfileId("550e8400-e29b-41d4-a716-446655440000"))
+        assertTrue(isValidInfinityProfileId("x".repeat(128)))
+        assertFalse(isValidInfinityProfileId(""))
+        assertFalse(isValidInfinityProfileId("x".repeat(129)))
+        assertFalse(isValidInfinityProfileId("../profile"))
+        assertFalse(isValidInfinityProfileId("profile/secret"))
+        assertFalse(isValidInfinityProfileId("profile" + 10.toChar()))
+    }
+
+    @Test
     fun validatesProfileNameLengthAndControlCharacters() {
         assertTrue(isValidInfinityProfileName("PC de oficina"))
         assertTrue(isValidInfinityProfileName("x".repeat(80)))

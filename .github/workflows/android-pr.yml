@@ -1,82 +1,29 @@
-name: PROJECT INFINITY - Pull Request Verification
+name: PROJECT INFINITY 0.11 - Source and Release Validation
 
 on:
   pull_request:
     branches:
-      - INFINITY-0.9
-      - INFINITY-AURORA-NEXT-INTEGRATED
-      - INFINITY-PACK-01-FILES-REVIEWED
-      - INFINITY-PACK-02-ORBIT-WORKSPACES
-      - INFINITY-PACK-03-DOCK-RESPONSIVE
-      - INFINITY-PACK-04-START-CATALOG
-      - INFINITY-PACK-05-AURORA-WINDOWS
-      - INFINITY-PACK-06-CONNECT-SECURITY
-      - INFINITY-PACK-07-CONTROL-CENTER
-      - INFINITY-PACK-08-ORBIT-SPACES
-      - INFINITY-PACK-09-SECURITY-AUDIT
-      - INFINITY-PACK-10-FINAL-INTEGRATION
-      - INFINITY-PACK-11-SECURE-PAIRING
-      - INFINITY-PACK-12-WINDOWS-COMPANION
-      - INFINITY-PACK-13-FUTURISTIC-DESKTOP-VISUAL
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
   push:
     branches:
-      - INFINITY-PACK-01-FILES-REVIEWED
-      - INFINITY-PACK-02-ORBIT-WORKSPACES
-      - INFINITY-PACK-03-DOCK-RESPONSIVE
-      - INFINITY-PACK-04-START-CATALOG
-      - INFINITY-PACK-05-AURORA-WINDOWS
-      - INFINITY-PACK-06-CONNECT-SECURITY
-      - INFINITY-PACK-07-CONTROL-CENTER
-      - INFINITY-PACK-08-ORBIT-SPACES
-      - INFINITY-PACK-09-SECURITY-AUDIT
-      - INFINITY-PACK-10-FINAL-INTEGRATION
-      - INFINITY-PACK-11-SECURE-PAIRING
-      - INFINITY-PACK-12-WINDOWS-COMPANION
-      - INFINITY-PACK-13-FUTURISTIC-DESKTOP-VISUAL
-    paths:
-      - "app/**"
-      - "freerdp-core/**"
-      - "external/FreeRDP/**"
-      - "scripts/**"
-      - "gradle/**"
-      - "*.gradle.kts"
-      - "gradle.properties"
-      - "settings.gradle.kts"
-      - ".gitmodules"
-      - "codemagic.yaml"
-      - ".github/workflows/android.yml"
-      - ".github/workflows/android-pr.yml"
-      - ".github/workflows/freerdp-android.yml"
+      - INFINITY-0.11-VIRTUAL-DESKTOPS
   workflow_dispatch:
-    inputs:
-      instrumentation_test:
-        description: "Instrumented test to run on the Android 14 emulator"
-        required: true
-        type: choice
-        default: orbitMinimizeAllOnlyAffectsTheActiveWorkspace
-        options:
-          - orbitMinimizeAllOnlyAffectsTheActiveWorkspace
-          - exerciseDesktopCaptureRealScreensAcrossOrientations
-          - auroraWindowsWorkspaceAndDesktopIconPositionsRecoverAfterActivityRecreation
-          - all
 
 permissions:
   contents: read
 
 concurrency:
-  # Serialize verification for this PR/ref so duplicate events do not race emulators.
-  group: infinity-pr-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: infinity-source-verification-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   verify:
-    name: Verify source (unit tests and lint only; no APK)
+    name: Verify source (compile, unit tests and lint; no APK or device simulation)
     runs-on: ubuntu-latest
     timeout-minutes: 35
 
     steps:
-      - name: Checkout pull request
+      - name: Checkout source
         uses: actions/checkout@v7
         with:
           submodules: recursive
@@ -109,6 +56,7 @@ jobs:
           set -euo pipefail
           python3 scripts/verify_no_apk_builds.py .github/workflows
           python3 scripts/verify_no_apk_builds.py codemagic.yaml
+          python3 scripts/verify_no_device_simulations.py .github/workflows
 
       - name: Verify integrated INFINITY package inventory
         run: |
@@ -122,7 +70,7 @@ jobs:
           python3 scripts/verify_android_security_manifest.py app/src/main/AndroidManifest.xml
           python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
 
-      - name: Run source compilation and unit tests (no APK)
+      - name: Compile source and unit-test code (no APK, no emulator)
         run: gradle compileDebugKotlin compileDebugAndroidTestKotlin testDebugUnitTest testReleaseUnitTest --stacktrace
 
       - name: Verify pinned FreeRDP source revision
@@ -134,11 +82,11 @@ jobs:
       - name: Run Android lint (no APK)
         run: gradle lintDebug lintRelease --stacktrace
 
-      - name: Preserve Android unit test reports (no APK)
+      - name: Preserve source test and lint reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: INFINITY-ANDROID-TEST-REPORTS-${{ github.sha }}
+          name: INFINITY-SOURCE-TEST-REPORTS-${{ github.sha }}
           path: |
             app/build/test-results/**
             app/build/reports/tests/**
@@ -147,35 +95,41 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-  emulator-ui:
-    # Run phone/tablet acceptance only after development is complete and explicitly dispatched.
-    if: false # DISABLED: user has not authorized phone/tablet emulator simulations; source and unit gates remain active.
-    # Final emulator validation runs only after source, unit-test and lint gates pass.
-    name: Instrumented Android UI (${{ matrix.device }})
+  build-release-validation:
+    if: false # DISABLED: user has not authorized APK generation; source-only validation remains active.
     needs: verify
-    runs-on: ubuntu-24.04
-    timeout-minutes: 50
-    strategy:
-      fail-fast: false
-      # Avoid simultaneous emulator jobs flooding Maven Central with identical UTP dependencies.
-      max-parallel: 1
-      matrix:
-        include:
-          - device: tablet
-            profile: pixel_tablet
-          - device: compact-phone
-            profile: pixel_2
+    permissions:
+      contents: read
+    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE') || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS') }}
+    name: Build and verify ephemeral-signed Release validation APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
-      - name: Enable KVM for the Android emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Checkout PR branch
+      - name: Checkout authorized feature branch
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           submodules: recursive
+          persist-credentials: false
+
+      - name: Verify checked-out branch and commit
+        shell: bash
+        env:
+          EXPECTED_SOURCE_SHA: ${{ github.sha }}
+          EXPECTED_HEAD_BRANCH: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref_name }}
+          EXPECTED_BASE_BRANCH: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref || 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+          EXPECTED_HEAD_REPOSITORY: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name || github.repository }}
+        run: |
+          set -euo pipefail
+          test "${EXPECTED_HEAD_BRANCH}" = "INFINITY-0.11-VIRTUAL-DESKTOPS"
+          test "${EXPECTED_BASE_BRANCH}" = "INFINITY-PACK-14-REMOTE-FRAME-PIPELINE"
+          test "${EXPECTED_HEAD_REPOSITORY}" = "${GITHUB_REPOSITORY}"
+          test "$(git rev-parse HEAD)" = "${EXPECTED_SOURCE_SHA}"
+          if [ "${GITHUB_EVENT_NAME}" != "pull_request" ]; then
+            test "${GITHUB_REF}" = "refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS"
+          fi
+          echo "Validated source branch: ${EXPECTED_HEAD_BRANCH}"
+          echo "Validated source SHA: ${EXPECTED_SOURCE_SHA}"
 
       - name: Configure Java 17
         uses: actions/setup-java@v6
@@ -189,119 +143,129 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Run real app on Android emulator
-        uses: reactivecircus/android-emulator-runner@v2
+      - name: Initialize Android SDK
+        uses: android-actions/setup-android@v4
         with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: ${{ matrix.profile }}
-          force-avd-creation: true
-          emulator-boot-timeout: 900
-          ram-size: 2048M
-          heap-size: 512M
-          disable-animations: true
-          # Keep the runner's maintained emulator flags; custom camera options can prevent AVD boot.
-          # Keep this as one command: android-emulator-runner invokes its script through sh -c.
-          # Capture the real test exit code and preserve screenshots without masking failures.
-          script: |
-            set -u
-            evidence="artifacts/emulator-screenshots/${{ matrix.device }}"
-            mkdir -p "$evidence"
-            timeout 5s adb devices -l > "$evidence/adb-before.txt" 2>&1 || true
-            if ! timeout --kill-after=5s 60s adb wait-for-device; then
-              echo "ADB did not detect the emulator within 60 seconds." > "$evidence/emulator-boot-failure.txt"
-              exit 70
-            fi
+          packages: "platform-tools"
 
-            booted=0
-            for attempt in $(seq 1 90); do
-              boot_status="$(timeout 5s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
-              if [ "$boot_status" = "1" ]; then
-                booted=1
-                break
-              fi
-              sleep 2
-            done
-            if [ "$booted" -ne 1 ]; then
-              echo "Emulator did not report sys.boot_completed=1." > "$evidence/emulator-boot-failure.txt"
-              timeout 5s adb devices -l >> "$evidence/emulator-boot-failure.txt" 2>&1 || true
-              exit 70
-            fi
+      - name: Install required Android platform, NDK and CMake
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
 
-            timeout 5s adb shell getprop > "$evidence/device-properties.txt" 2>&1 || true
-            test_exit=0
-            if [ "${{ github.event_name }}" = "pull_request" ]; then
-              for test_name in auroraWindowsWorkspaceAndDesktopIconPositionsRecoverAfterActivityRecreation dockFavoriteCanBePinnedAndPersistsAcrossActivityRecreation exerciseDesktopCaptureRealScreensAcrossOrientations advancedPanelSurvivesRotationAndAndroidSettingsRoundTrips automationConsentRevocationPersistsAndDisablesExecution advancedQuickActionsReturnToInfinityAfterSettingsHandoff notificationAccessSettingsRefreshAndFeedSurvivesActivityRecreation notificationDismissActionRespectsAndroidClearability notificationPrivacyRedactsExistingAndFutureContent; do
-                if gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.infinity.core.InfinityDesktopEmulatorTest#"$test_name" --stacktrace; then
-                  :
-                else
-                  test_exit=$?
-                  echo "Instrumented test failed: $test_name (exit $test_exit)." | tee -a "$evidence/test-failure.txt"
-                  break
-                fi
-              done
-              if [ "$test_exit" -eq 0 ]; then
-                gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.infinity.core.InfinityAndroidApplicationLauncherInstrumentedTest --stacktrace || test_exit=$?
-              fi
-            else
-              case "${{ inputs.instrumentation_test || 'all' }}" in
-                all)
-                  gradle connectedDebugAndroidTest --stacktrace || test_exit=$?
-                  ;;
-                *)
-                  gradle connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.infinity.core.InfinityDesktopEmulatorTest#${{ inputs.instrumentation_test }} --stacktrace || test_exit=$?
-                  ;;
-              esac
-            fi
+      - name: Generate a short-lived validation-only signing identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEYSTORE="${RUNNER_TEMP}/infinity-validation-only.p12"
+          STORE_PASSWORD="$(openssl rand -hex 32)"
+          KEY_PASSWORD="$(openssl rand -hex 32)"
+          keytool -genkeypair -noprompt \
+            -keystore "${KEYSTORE}" \
+            -storetype PKCS12 \
+            -storepass "${STORE_PASSWORD}" \
+            -keypass "${KEY_PASSWORD}" \
+            -alias infinity-validation-only \
+            -keyalg RSA -keysize 3072 -validity 2 \
+            -dname "CN=INFINITY VALIDATION ONLY, OU=QA, O=PROJECT INFINITY, C=DO"
+          chmod 600 "${KEYSTORE}"
+          {
+            echo "INFINITY_KEYSTORE_FILE=${KEYSTORE}"
+            echo "INFINITY_KEYSTORE_PASSWORD=${STORE_PASSWORD}"
+            echo "INFINITY_KEY_ALIAS=infinity-validation-only"
+            echo "INFINITY_KEY_PASSWORD=${KEY_PASSWORD}"
+          } >> "${GITHUB_ENV}"
 
-            export_exit=0
-            device_state="$(timeout 5s adb get-state 2>/dev/null || true)"
-            if [ "$device_state" = "device" ]; then
-              timeout 5s adb devices -l > "$evidence/adb-after.txt" 2>&1 || true
-              if timeout --kill-after=5s 15s adb logcat -d -v threadtime ComposeTest:D INFINITY_DEBUG:D INFINITY_TEST_DIAGNOSTIC:D AndroidRuntime:E '*:S' > "$evidence/logcat-diagnostics.txt" 2>&1; then
-                :
-              else
-                echo "Timed out or failed while collecting emulator logcat." >> "$evidence/logcat-diagnostics.txt"
-                export_exit=1
-              fi
-              if timeout --kill-after=5s 10s adb shell test -d /sdcard/Pictures/infinity-ui-captures; then
-                if timeout --kill-after=5s 20s adb pull /sdcard/Pictures/infinity-ui-captures "$evidence/"; then
-                  echo "Shared MediaStore screenshots exported." >> "$evidence/logcat-diagnostics.txt"
-                else
-                  echo "Failed or timed out while pulling shared MediaStore screenshots." >> "$evidence/logcat-diagnostics.txt"
-                  export_exit=1
-                fi
-              else
-                echo "Shared MediaStore screenshot directory was not created." >> "$evidence/logcat-diagnostics.txt"
-              fi
-            else
-              echo "Emulator disconnected after instrumentation; adb state='$device_state'." > "$evidence/adb-after.txt"
-              echo "Skipped logcat and screenshot pull because the emulator was unavailable." > "$evidence/logcat-diagnostics.txt"
-              export_exit=1
-            fi
+      - name: Compile, test, lint and assemble temporary Release with native FreeRDP
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "${INFINITY_KEYSTORE_FILE}"
+          VALIDATION_EXPIRES_AT_EPOCH="$(( $(date +%s) + 172800 ))"
+          VALIDATION_EXPIRES_AT_UTC="$(date -u -d "@${VALIDATION_EXPIRES_AT_EPOCH}" '+%Y-%m-%dT%H:%M:%SZ')"
+          {
+            echo "INFINITY_REMOTE_ACCEPTANCE_BUILD=true"
+            echo "INFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH=${VALIDATION_EXPIRES_AT_EPOCH}"
+          } >> "${GITHUB_ENV}"
+          cat > release-validation-acceptance.txt <<EOF
+REMOTE_DESKTOP_ACCEPTANCE_BUILD=true
+REMOTE_DESKTOP_ACCEPTANCE_EXPIRES_AT_EPOCH=${VALIDATION_EXPIRES_AT_EPOCH}
+REMOTE_DESKTOP_ACCEPTANCE_EXPIRES_AT_UTC=${VALIDATION_EXPIRES_AT_UTC}
+FILE_TRANSFER_ENABLED=false
+CLIPBOARD_REDIRECTION_ENABLED=false
+RDP_NLA_REQUIRED=true
+RDP_CERTIFICATE_PIN_REQUIRED=true
+MUTUAL_TLS_REQUIRED=true
+EOF
+          gradle -PINFINITY_BUILD_FREERDP_NATIVE=true \
+            -PINFINITY_REMOTE_ACCEPTANCE_BUILD=true \
+            -PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH="${VALIDATION_EXPIRES_AT_EPOCH}" \
+            :freerdpCore:externalNativeBuildRelease \
+            compileReleaseKotlin testReleaseUnitTest lintRelease assembleRelease --stacktrace
 
-            if [ "$test_exit" -ne 0 ]; then
-              exit "$test_exit"
-            fi
-            exit "$export_exit"
+      - name: Verify temporary Release APK signature, identity and native libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "${APK}"
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          ZIPALIGN="$(find "${ANDROID_HOME}/build-tools" -type f -name zipalign | sort -V | tail -n 1)"
+          test -n "${APKSIGNER}"
+          test -n "${ZIPALIGN}"
+          SIGNATURE_OUTPUT="$("${APKSIGNER}" verify --verbose --print-certs "${APK}")"
+          printf '%s\n' "${SIGNATURE_OUTPUT}" | tee release-validation-signature.txt
+          grep -Fq 'CN=INFINITY VALIDATION ONLY' release-validation-signature.txt
+          APK_CERT_SHA256="$(printf '%s\n' "${SIGNATURE_OUTPUT}" | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-fA-F]{64}).*/\1/p' | head -n 1 | tr '[:lower:]' '[:upper:]')"
+          KEYSTORE_CERT_SHA256="$(keytool -exportcert -keystore "${INFINITY_KEYSTORE_FILE}" -storetype PKCS12 -storepass "${INFINITY_KEYSTORE_PASSWORD}" -alias "${INFINITY_KEY_ALIAS}" 2>/dev/null | sha256sum | awk '{print toupper($1)}')"
+          test -n "${APK_CERT_SHA256}"
+          test "${APK_CERT_SHA256}" = "${KEYSTORE_CERT_SHA256}"
+          AAPT="$(find "${ANDROID_HOME}/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "${AAPT}"
+          "${AAPT}" dump badging "${APK}" | grep -Fq "versionCode='8' versionName='0.11.0'"
+          "${ZIPALIGN}" -c -v 4 "${APK}"
+          APK_ENTRIES="$(unzip -Z1 "${APK}")"
+          REQUIRED_FREERDP_LIBRARIES=(
+            libfreerdp-android.so
+            libfreerdp3.so
+            libfreerdp-client3.so
+            libwinpr3.so
+            libssl.so
+            libcrypto.so
+            liburiparser.so
+          )
+          : > release-validation-native-libraries.txt
+          mkdir -p release-native-inspection
+          for library in "${REQUIRED_FREERDP_LIBRARIES[@]}"; do
+            entry="lib/arm64-v8a/${library}"
+            grep -Fxq "${entry}" <<< "${APK_ENTRIES}"
+            extracted="release-native-inspection/${library}"
+            unzip -p "${APK}" "${entry}" > "${extracted}"
+            test -s "${extracted}"
+            header="$(readelf -h "${extracted}")"
+            elf_class="$(printf '%s\n' "${header}" | awk -F: '/Class:/ { gsub(/^[[:space:]]+/, "", $2); print $2; exit }')"
+            elf_machine="$(printf '%s\n' "${header}" | awk -F: '/Machine:/ { gsub(/^[[:space:]]+/, "", $2); print $2; exit }')"
+            test "${elf_class}" = "ELF64"
+            case "${elf_machine}" in AArch64*) ;; *) echo "Unexpected ELF architecture: ${elf_machine}" >&2; exit 1 ;; esac
+            printf '%s class=%s machine=%s bytes=%s\n' "${entry}" "${elf_class}" "${elf_machine}" "$(stat --format='%s' "${extracted}")" | tee -a release-validation-native-libraries.txt
+          done
+          sha256sum "${APK}" | tee release-validation-sha256.txt
+          stat --format='APK_SIZE_BYTES=%s' "${APK}" | tee release-validation-size.txt
+          keytool -list -v -keystore "${INFINITY_KEYSTORE_FILE}" -storetype PKCS12 -storepass "${INFINITY_KEYSTORE_PASSWORD}" -alias "${INFINITY_KEY_ALIAS}" > release-validation-certificate.txt
+          grep -Fq 'CN=INFINITY VALIDATION ONLY' release-validation-certificate.txt
 
-
-      - name: Upload instrumented Android test reports
-        if: always()
+      - name: Upload temporary Release validation APK and evidence (not a GitHub Release)
         uses: actions/upload-artifact@v7
         with:
-          name: INFINITY-ANDROID-UI-TEST-REPORTS-${{ matrix.device }}-${{ github.sha }}
+          name: PROJECT-INFINITY-0.11-TEMPORARY-RELEASE-APK
           path: |
-            app/build/reports/androidTests/connected/**
-          if-no-files-found: warn
+            app/build/outputs/apk/release/app-release.apk
+            release-validation-signature.txt
+            release-validation-sha256.txt
+            release-validation-size.txt
+            release-validation-native-libraries.txt
+            release-validation-certificate.txt
+            release-validation-acceptance.txt
+          if-no-files-found: error
           retention-days: 7
-
-      - name: Upload real emulator screenshots
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: INFINITY-EMULATOR-SCREENSHOTS-${{ matrix.device }}-${{ github.sha }}
-          path: artifacts/emulator-screenshots/
-          if-no-files-found: warn
-          retention-days: 1
