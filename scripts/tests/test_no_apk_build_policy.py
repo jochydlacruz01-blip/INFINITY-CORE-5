@@ -371,6 +371,10 @@ jobs:
     def test_authorized_pr_release_job_is_allowed_only_after_source_verification(self):
         self.assertEqual(audit_named_workflow("android-pr.yml", Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8")), [])
 
+    def test_authorized_release_preview_workflow_is_allowed_only_after_source_verification(self):
+        content = Path(".github/workflows/infinity-release-preview.yml").read_text(encoding="utf-8")
+        self.assertEqual(audit_named_workflow("infinity-release-preview.yml", content), [])
+
     def test_release_job_rejects_missing_aapt_badging_verification(self):
         content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
             '''          "${AAPT}" dump badging "${APK}" | grep -Fq "versionCode='8' versionName='0.11.0'"''',
