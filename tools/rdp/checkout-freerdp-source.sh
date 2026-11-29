@@ -18,7 +18,7 @@ if [[ -e "${checkout_dir}" && ! -d "${checkout_dir}/.git" ]]; then
 fi
 
 if [[ ! -d "${checkout_dir}/.git" ]]; then
-  git clone --quiet --filter=blob:none --no-checkout "${upstream}" "${checkout_dir}"
+  git clone --quiet --filter=blob:none --depth=1 --no-checkout "${upstream}" "${checkout_dir}"
 fi
 
 git -C "${checkout_dir}" fetch --quiet --no-tags --depth=1 origin \
