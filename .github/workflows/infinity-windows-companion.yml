@@ -163,6 +163,34 @@ jobs:
               throw "The dedicated service SID was not granted transfer-store access."
             }
 
+            $secretPath = Join-Path $dataRoot "server-password.dpapi"
+            foreach ($secretFile in @($pfxPath, $secretPath)) {
+              $secretAcl = (Get-Acl $secretFile).Access
+              $serviceRead = $secretAcl | Where-Object {
+                $_.IdentityReference.Value -eq $serviceSid -and
+                $_.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow -and
+                (($_.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::Read) -ne 0)
+              }
+              if (-not $serviceRead) { throw "The service SID cannot read protected file $secretFile." }
+            }
+
+            $authorizationKey = "Registry::HKEY_LOCAL_MACHINE\SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDevices"
+            $revocationKey = "Registry::HKEY_LOCAL_MACHINE\SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceRevocations"
+            $authorizationRule = (Get-Acl $authorizationKey).Access | Where-Object {
+              $_.IdentityReference.Value -eq $serviceSid
+            }
+            if (-not $authorizationRule -or
+                (($authorizationRule.RegistryRights -band [Microsoft.Win32.RegistryRights]::SetValue) -ne 0)) {
+              throw "The service SID must not be able to modify device approvals."
+            }
+            $revocationRule = (Get-Acl $revocationKey).Access | Where-Object {
+              $_.IdentityReference.Value -eq $serviceSid
+            }
+            if (-not $revocationRule -or
+                (($revocationRule.RegistryRights -band [Microsoft.Win32.RegistryRights]::SetValue) -eq 0)) {
+              throw "The service SID is missing its limited self-revocation permission."
+            }
+
             $client = [System.Net.Sockets.TcpClient]::new()
             try { $client.Connect("127.0.0.1", 7443) }
             finally { $client.Dispose() }
@@ -172,6 +200,10 @@ jobs:
             $dataRoot = Join-Path $env:ProgramData "INFINITY\\WindowsCompanion"
             if (Test-Path $dataRoot) { Remove-Item -LiteralPath $dataRoot -Recurse -Force }
             Remove-Item -LiteralPath $certificate.PSPath -Force -ErrorAction SilentlyContinue
+            $authority = Get-ChildItem Cert:\LocalMachine\My |
+              Where-Object { $_.Subject -eq "CN=INFINITY CONNECT Local Enrollment CA" } |
+              Select-Object -First 1
+            if ($authority) { Remove-Item -LiteralPath $authority.PSPath -Force }
             $password.Dispose()
           }
 

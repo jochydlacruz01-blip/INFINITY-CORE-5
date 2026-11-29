@@ -65,7 +65,8 @@ Copy-Item -LiteralPath $pfxSource -Destination $pfxTarget -Force
 # The password is encrypted with machine-scope DPAPI; plaintext is never written to the registry or disk.
 $protectedAssembly = Join-Path $publish "System.Security.Cryptography.ProtectedData.dll"
 if (Test-Path -LiteralPath $protectedAssembly) { Add-Type -Path $protectedAssembly }
-$securePassword = if ($null -ne $PfxPassword) {
+$ownsSecurePassword = $null -eq $PfxPassword
+$securePassword = if (-not $ownsSecurePassword) {
     $PfxPassword
 } else {
     Read-Host "PFX password (stored only as machine-DPAPI ciphertext)" -AsSecureString
@@ -123,7 +124,7 @@ try {
     if ($passwordBytes) { [System.Security.Cryptography.CryptographicOperations]::ZeroMemory($passwordBytes) }
     if ($protectedBytes) { [System.Security.Cryptography.CryptographicOperations]::ZeroMemory($protectedBytes) }
     $plainPassword = $null
-    $securePassword.Dispose()
+    if ($ownsSecurePassword) { $securePassword.Dispose() }
 }
 
 [Environment]::SetEnvironmentVariable("INFINITY_BIND_ADDRESS", $BindAddress, "Machine")
