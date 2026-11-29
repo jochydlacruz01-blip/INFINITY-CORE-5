@@ -15,6 +15,7 @@ public static class DeviceRevocationSignal
     private const string EventName = @"Global\INFINITY.WindowsCompanion.DeviceRevocation";
     private const uint EventModifyState = 0x0002;
     private const uint ErrorFileNotFound = 2;
+    private const uint ErrorAlreadyExists = 183;
     private const uint SddlRevision = 1;
 
     public static EventWaitHandle CreateListener()
@@ -37,8 +38,15 @@ public static class DeviceRevocationSignal
                 InheritHandle = false
             };
             var nativeHandle = CreateEvent(ref attributes, false, false, EventName);
+            var createError = Marshal.GetLastWin32Error();
             if (nativeHandle == IntPtr.Zero)
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not create the secured revocation event.");
+                throw new Win32Exception(createError, "Could not create the secured revocation event.");
+            if (createError == ErrorAlreadyExists)
+            {
+                _ = CloseNativeHandle(nativeHandle);
+                throw new InvalidOperationException(
+                    "A global revocation event already exists before the service listener was created; refusing a potentially pre-created event.");
+            }
 
             var listener = new EventWaitHandle(false, EventResetMode.AutoReset);
             listener.SafeWaitHandle = new SafeWaitHandle(nativeHandle, ownsHandle: true);
@@ -116,4 +124,8 @@ public static class DeviceRevocationSignal
 
     [DllImport("kernel32.dll", EntryPoint = "LocalFree")]
     private static extern IntPtr LocalFree(IntPtr memory);
+
+    [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "CloseHandle")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseNativeHandle(IntPtr handle);
 }
