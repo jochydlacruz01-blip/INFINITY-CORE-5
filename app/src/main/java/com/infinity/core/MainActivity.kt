@@ -209,6 +209,8 @@ private fun Infinity08App() {
     var startOpen by remember { mutableStateOf(false) }
     var orbitOpen by remember { mutableStateOf(false) }
     var controlOpen by remember { mutableStateOf(false) }
+    var dockScrollEnabled by remember { mutableStateOf(prefs.getBoolean("dock_scroll_enabled", true)) }
+    var dockIndicatorsEnabled by remember { mutableStateOf(prefs.getBoolean("dock_indicators_enabled", true)) }
     var controlMode by remember { mutableStateOf("personalization") }
     var controlSnapshot by remember { mutableStateOf(InfinityControlCenterSnapshot.unavailable()) }
     var advancedOpen by remember { mutableStateOf(false) }
@@ -1221,7 +1223,8 @@ LaunchedEffect(workspace) {
                     .padding(
                         horizontal = if (iconPack == "windows11") 12.dp else if (maxW < 600.dp) 6.dp else 18.dp,
                         vertical = if (maxW >= 600.dp && futuristicDesktop) 8.dp else if (iconPack == "windows11") 7.dp else 10.dp
-                    ),
+                    )
+                    .then(if (dockScrollEnabled) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (iconPack == "windows11") Arrangement.Center else Arrangement.spacedBy(
                     when {
@@ -1297,10 +1300,18 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                         workspaceWindows.associate { it.id to it.minimized }
                     )
                     val visibleTaskLimit = infinityDockVisibleTaskLimit(maxW.value)
-                    val visibleTaskIds = allTaskIds.takeLast(visibleTaskLimit)
+                    val visibleTaskIds = if (dockScrollEnabled) allTaskIds else allTaskIds.takeLast(visibleTaskLimit)
                     visibleTaskIds.forEach { taskId ->
                         val task = workspaceWindows.firstOrNull { it.id == taskId } ?: return@forEach
-                        DockAction(if (task.minimized) "□" else "▣", infinityDockLabel(task.title), accent, iconPack, compact = maxW < 390.dp) {
+                        DockAction(
+                            if (task.minimized) "□" else "▣",
+                            infinityDockLabel(task.title),
+                            accent,
+                            iconPack,
+                            compact = maxW < 390.dp,
+                            indicatorVisible = dockIndicatorsEnabled,
+                            indicatorActive = focusedWindowId == task.id
+                        ) {
                             val idx = windows.indexOfFirst { it.id == task.id }
                             if (idx >= 0) {
                                 val tappedTask = windows[idx]
@@ -2176,6 +2187,43 @@ Row(
                             },
                             valueRange = 40f..72f
                         )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Desplazar favoritos y ventanas",
+                                color = InfinityMuted,
+                                fontSize = 10.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = dockScrollEnabled,
+                                onCheckedChange = {
+                                    dockScrollEnabled = it
+                                    prefs.edit().putBoolean("dock_scroll_enabled", it).apply()
+                                }
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Indicadores de ventanas",
+                                color = InfinityMuted,
+                                fontSize = 10.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = dockIndicatorsEnabled,
+                                onCheckedChange = {
+                                    dockIndicatorsEnabled = it
+                                    prefs.edit().putBoolean("dock_indicators_enabled", it).apply()
+                                }
+                            )
+                        }
                         OutlinedButton(
                             onClick = { wallpaperPicker.launch(arrayOf("image/*")) },
                             modifier = Modifier.fillMaxWidth()
@@ -2218,6 +2266,8 @@ private fun DockAction(
     desktopTheme: String = "infinity",
     compact: Boolean = false,
     referenceStyle: Boolean = false,
+    indicatorVisible: Boolean = false,
+    indicatorActive: Boolean = false,
     onClick: () -> Unit
 ) {
     val actionRadius = if (desktopTheme == "windows11") 9.dp else 14.dp
@@ -2258,7 +2308,17 @@ private fun DockAction(
                 maxLines = 1
             )
         }
-        if (!referenceStyle) Box(Modifier.width(if (compact) 12.dp else 18.dp).height(2.dp).background(tint.copy(alpha = .65f), RoundedCornerShape(2.dp)))
+        if (indicatorVisible) {
+            Box(
+                Modifier.size(if (indicatorActive) 6.dp else 4.dp)
+                    .background(
+                        if (indicatorActive) tint else Color.White.copy(alpha = .38f),
+                        CircleShape
+                    )
+            )
+        } else if (!referenceStyle) {
+            Box(Modifier.width(if (compact) 12.dp else 18.dp).height(2.dp).background(tint.copy(alpha = .65f), RoundedCornerShape(2.dp)))
+        }
     }
 }
 
