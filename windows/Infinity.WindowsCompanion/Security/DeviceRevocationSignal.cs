@@ -27,7 +27,7 @@ public static class DeviceRevocationSignal
             // Re-apply the DACL even when the named object already existed. If another
             // process created it with an incompatible ACL, fail closed instead of
             // running with an attacker-controlled signal channel.
-            EventWaitHandleAcl.SetAccessControl(listener, security);
+            listener.SetAccessControl(security);
             return listener;
         }
         catch
