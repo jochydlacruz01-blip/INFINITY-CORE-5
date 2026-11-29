@@ -145,6 +145,16 @@ public sealed class AuthorizedDeviceStore
         using var key = OpenWritableAuthorizationKey();
         var current = key.GetValue(pin) as string;
         if (current is null || !expectedStatuses.Contains(current, StringComparer.Ordinal)) return false;
+        // Removing approval also clears all device grants before the authoritative
+        // status change. Re-enabling a blocked certificate must never silently restore
+        // its previous remote privileges.
+        if (newStatus != "approved")
+        {
+            var metadata = ReadMetadata(pin);
+            if (metadata is not null)
+                WriteMetadataFromLocalConsole(pin, metadata with { GrantedCapabilities = Array.Empty<string>() });
+        }
+
         // Authorization state is the security source of truth. Persist it before
         // notifying the service; metadata is descriptive and ListAuthorizedDevices
         // overlays this authoritative status when reading records.
@@ -160,8 +170,18 @@ public sealed class AuthorizedDeviceStore
     {
         var pin = CertificatePinning.NormalizeSha256Pin(fingerprint);
         if (pin is null || !IsFingerprintAuthorized(pin)) return new HashSet<string>(StringComparer.Ordinal);
-        var metadata = ReadMetadata(pin);
-        return new HashSet<string>(metadata?.GrantedCapabilities ?? Array.Empty<string>(), StringComparer.Ordinal);
+        var grants = ReadMetadata(pin)?.GrantedCapabilities ?? Array.Empty<string>();
+        var allowed = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "remote.display", "remote.input", "file.transfer"
+        };
+        var hasDisplay = grants.Contains("remote.display", StringComparer.Ordinal);
+        var hasInput = grants.Contains("remote.input", StringComparer.Ordinal);
+        if (grants.Distinct(StringComparer.Ordinal).Count() != grants.Length ||
+            grants.Any(value => !allowed.Contains(value)) ||
+            hasDisplay != hasInput)
+            return new HashSet<string>(StringComparer.Ordinal);
+        return new HashSet<string>(grants, StringComparer.Ordinal);
     }
 
     /// <summary>Changes per-device grants from the elevated local administrator console only.</summary>
