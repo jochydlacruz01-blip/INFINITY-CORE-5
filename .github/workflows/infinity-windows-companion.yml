@@ -5,14 +5,17 @@ on:
     branches:
       - INFINITY-PACK-12-WINDOWS-COMPANION
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+      - security/companion-installer-hardening
     paths:
       - "windows/**"
       - "app/src/main/**"
       - "app/build.gradle.kts"
+      - ".github/workflows/infinity-windows-companion.yml"
 
   pull_request:
     branches:
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+      - security/companion-installer-hardening
 
   workflow_dispatch:
 
@@ -99,6 +102,10 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script), [ref]$tokens, [ref]$errors) | Out-Null
             if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
           }
+
+      - name: Test restricted installer firewall scope (no install/service execution)
+        shell: pwsh
+        run: .\\windows\\scripts\\Test-INFINITYCompanionInstallerPolicy.ps1
 
       - name: Publish Windows x64 companion (self-contained)
         run: dotnet publish .\windows\Infinity.WindowsCompanion\Infinity.WindowsCompanion.csproj --configuration Release --runtime win-x64 --self-contained true --output .\artifacts\infinity-windows-companion
