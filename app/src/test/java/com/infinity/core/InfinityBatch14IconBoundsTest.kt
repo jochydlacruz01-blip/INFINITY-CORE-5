@@ -47,6 +47,24 @@ class InfinityBatch14IconBoundsTest {
     @Test fun gridIconPlacementLimitsColumnOnNarrowScreen() {
         assertEquals(Offset(0f, 158f), infinityDesktopIconGridOffset(1, 90f, 100f, 120f, horizontalGap = 12f))
     }
+    @Test fun requestedDesktopIconSizeChangesRenderedMetricsWithinSafeBounds() {
+        val small = infinityDesktopIconLayoutMetrics(1200f, 900f, 4, requestedIconSizeDp = 40f)
+        val large = infinityDesktopIconLayoutMetrics(1200f, 900f, 4, requestedIconSizeDp = 72f)
+        assertEquals(40f, small.iconSizePx, 0.001f)
+        assertEquals(72f, large.iconSizePx, 0.001f)
+    }
+
+    @Test fun requestedDesktopIconSizeIsCappedByAvailableCellHeight() {
+        val compact = infinityDesktopIconLayoutMetrics(360f, 360f, 20, requestedIconSizeDp = 72f)
+        assertEquals(true, compact.iconSizePx <= compact.itemHeightPx - 42f + 0.001f)
+        assertEquals(true, compact.iconSizePx >= 24f)
+    }
+
+    @Test fun nonFiniteRequestedDesktopIconSizeUsesSafeDefault() {
+        val fallback = infinityDesktopIconLayoutMetrics(1200f, 900f, 4, requestedIconSizeDp = Float.NaN)
+        assertEquals(48f, fallback.iconSizePx, 0.001f)
+    }
+
     @Test fun topDockLayoutReservesTopInsteadOfBottomAndKeepsUsableHeight() {
         val bottom = infinityDesktopIconLayoutMetrics(1200f, 900f, 7, density = 1f, dockAtBottom = true)
         val top = infinityDesktopIconLayoutMetrics(1200f, 900f, 7, density = 1f, dockAtBottom = false)

@@ -1066,13 +1066,14 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     maxH.value
                 }
             }
-            val desktopIconMetrics = remember(maxW, maxH, density, desktopItems.size, dockPosition) {
+            val desktopIconMetrics = remember(maxW, maxH, density, desktopItems.size, dockPosition, iconSize) {
                 infinityDesktopIconLayoutMetrics(
                     with(density) { maxW.toPx() },
                     with(density) { maxH.toPx() },
                     desktopItems.size,
                     density.density,
-                    dockAtBottom = dockPosition == InfinityDockPosition.BOTTOM
+                    dockAtBottom = dockPosition == InfinityDockPosition.BOTTOM,
+                    requestedIconSizeDp = iconSize
                 )
             }
             val desktopIconTopInsetPx = desktopIconMetrics.topInsetPx + with(density) { dockSafeTop.dp.toPx() }
@@ -1268,12 +1269,6 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     letterSpacing = 1.2.sp
                 )
                 Spacer(Modifier.height(9.dp))
-                Text(
-                    "DESLIZA A IZQUIERDA O DERECHA PARA CAMBIAR DE ESCRITORIO",
-                    color = InfinityMuted,
-                    fontSize = 8.sp,
-                    letterSpacing = .7.sp
-                )
                 TextButton(
                     onClick = {
                         workspaceNameDraft = workspaceNames[workspace] ?: infinityDefaultVirtualDesktopName(workspace)
@@ -1428,13 +1423,6 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                             fontSize = 9.sp,
                             textAlign = TextAlign.Center,
                             maxLines = 2
-                        )
-                        Text(
-                            "DESLIZA A IZQUIERDA O DERECHA PARA CAMBIAR",
-                            color = InfinityMuted,
-                            fontSize = 8.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = .6.sp
                         )
                     }
                     Row(
@@ -1946,6 +1934,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                         onIconSizeChange = {
                             val normalized = infinityNormalizeIconSize(it)
                             iconSize = normalized
+                            desktopContextState = desktopContextState.copy(iconSizePx = normalized)
                             prefs.edit().putFloat("icon_size", normalized).apply()
                         },
                         onChooseWallpaper = launchWallpaperPicker,
@@ -2450,7 +2439,7 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                         else -> accent.copy(alpha = .28f)
                     })
                 ) {
-                    Column(Modifier.padding(18.dp)) {
+                    Column(Modifier.fillMaxHeight().padding(14.dp)) {
                         Text(if (iconPack == "windows11") "INICIO" else "INFINITY START", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
                         Text(if (iconPack == "windows11") "Aplicaciones ancladas y recomendadas" else "Tus herramientas y aplicaciones", color = InfinityMuted, fontSize = 10.sp)
                         Spacer(Modifier.height(10.dp))
@@ -2469,7 +2458,7 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 10.dp, bottom = 5.dp)
                         )
-                        LazyColumn(Modifier.heightIn(max = 150.dp)) {
+                        LazyColumn(Modifier.heightIn(max = 112.dp)) {
                             items(
                                 desktopItems.filter { it.label.contains(search, ignoreCase = true) },
                                 key = { it.id }
@@ -2521,7 +2510,7 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                         )
-                        LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 230.dp)) {
+                        LazyColumn(Modifier.weight(1f, fill = true).heightIn(min = 120.dp, max = 360.dp)) {
                             items(
                                 installedApps.filter {
                                     InfinityStartCatalogPolicy.matches(
@@ -2619,6 +2608,12 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                                     context,
                                                     "No se pudo guardar el cambio del acceso directo. El escritorio no fue modificado.",
                                                     Toast.LENGTH_LONG
+                                                ).show()
+                                            } else if (!isDesktopShortcut) {
+                                                Toast.makeText(
+                                                    context,
+                                                    "${app.label} añadida al escritorio ${workspaceNames[workspace] ?: infinityDefaultVirtualDesktopName(workspace)}",
+                                                    Toast.LENGTH_SHORT
                                                 ).show()
                                             }
                                         },
@@ -3661,8 +3656,10 @@ Spacer(Modifier.height(14.dp))
                         Slider(
                             value = iconSize,
                             onValueChange = {
-                                iconSize = it
-                                prefs.edit().putFloat("icon_size", it).apply()
+                                val normalized = infinityNormalizeIconSize(it)
+                                iconSize = normalized
+                                desktopContextState = desktopContextState.copy(iconSizePx = normalized)
+                                prefs.edit().putFloat("icon_size", normalized).apply()
                             },
                             valueRange = 40f..72f
                         )
