@@ -196,26 +196,26 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
     if bounds is None:
         return False
     _, _, job = bounds
-    trigger_match = re.search(r"(?ms)^on:\\s*\\n(.*?)^permissions:", content)
+    trigger_match = re.search(r"(?ms)^on:\s*\n(.*?)^permissions:", content)
     trigger = trigger_match.group(1) if trigger_match else ""
 
     # Source verification may run for the approved integration PR or feature-branch
     # pushes. Release APK creation is separately gated to a manual dispatch only.
-    push_match = re.search(r"(?ms)^  push:\\s*\\n(.*?)(?=^  [A-Za-z0-9_-]+\\s*:|\\Z)", content)
-    if not push_match or push_match.group(1).strip() != "branches:\\n      - INFINITY-0.11-VIRTUAL-DESKTOPS":
+    push_match = re.search(r"(?ms)^  push:\s*\n(.*?)(?=^  [A-Za-z0-9_-]+\s*:|\Z)", content)
+    if not push_match or push_match.group(1).strip() != "branches:\n      - INFINITY-0.11-VIRTUAL-DESKTOPS":
         return False
     trigger_requirements = (
-        re.search(r"(?m)^  pull_request:\\s*$", trigger),
-        re.search(r"(?m)^    branches:\\s*$", trigger),
-        re.search(r"(?m)^      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\\s*$", trigger),
-        re.search(r"(?m)^      - INFINITY-0.11-VIRTUAL-DESKTOPS\\s*$", trigger),
-        re.search(r"(?m)^  workflow_dispatch:\\s*$", trigger),
-        re.search(r"(?m)^    inputs:\\s*$", trigger),
-        re.search(r"(?m)^      build_validation_apk:\\s*$", trigger),
-        re.search(r"(?m)^        required:\\s*true\\s*$", trigger),
-        re.search(r"(?m)^        type:\\s*boolean\\s*$", trigger),
-        re.search(r"(?m)^        default:\\s*false\\s*$", trigger),
-        re.search(r"(?m)^permissions:\\s*\\n\\s+contents:\\s*read\\s*$", content),
+        re.search(r"(?m)^  pull_request:\s*$", trigger),
+        re.search(r"(?m)^    branches:\s*$", trigger),
+        re.search(r"(?m)^      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\s*$", trigger),
+        re.search(r"(?m)^      - INFINITY-0.11-VIRTUAL-DESKTOPS\s*$", trigger),
+        re.search(r"(?m)^  workflow_dispatch:\s*$", trigger),
+        re.search(r"(?m)^    inputs:\s*$", trigger),
+        re.search(r"(?m)^      build_validation_apk:\s*$", trigger),
+        re.search(r"(?m)^        required:\s*true\s*$", trigger),
+        re.search(r"(?m)^        type:\s*boolean\s*$", trigger),
+        re.search(r"(?m)^        default:\s*false\s*$", trigger),
+        re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", content),
     )
     if not all(trigger_requirements):
         return False
@@ -305,8 +305,8 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
         return False
 
     forbidden = (
-        r"(?i)secrets\\.|softprops/action-gh-release|gh\\s+release|actions/upload-release-asset|"
-        r"contents:\\s*write|packages:\\s*write|INFINITY_KEYSTORE_BASE64|schedule:"
+        r"(?i)secrets\.|softprops/action-gh-release|gh\s+release|actions/upload-release-asset|"
+        r"contents:\s*write|packages:\s*write|INFINITY_KEYSTORE_BASE64|schedule:"
     )
     if re.search(forbidden, job):
         return False
@@ -318,9 +318,9 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
     return bool(
         "app/build/outputs/apk/release/app-release.apk" in artifact
         and "release-validation-acceptance.txt" in artifact
-        and re.search(r"(?m)^\\s+name:\\s*PROJECT-INFINITY-0\\.11-TEMPORARY-RELEASE-APK\\s*$", artifact)
+        and re.search(r"(?m)^\s+name:\s*PROJECT-INFINITY-0\.11-TEMPORARY-RELEASE-APK\s*$", artifact)
         and "if-no-files-found: error" in artifact
-        and re.search(r"(?m)^\\s+retention-days:\\s*7\\s*$", artifact)
+        and re.search(r"(?m)^\s+retention-days:\s*7\s*$", artifact)
     )
 
 def _is_safe_freerdp_native_workflow(path: Path, content: str) -> bool:
