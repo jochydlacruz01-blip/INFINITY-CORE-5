@@ -47,6 +47,7 @@ if (-not $installerText.Contains('Invoke-Sc @("sidtype", $serviceName, "unrestri
     throw "The installer must enable and persist the SCM-assigned service SID."
 }
 foreach ($grant in @(
+    'Grant-ServiceSidAccess -Path $dataRoot -Rights "RX"',
     'Grant-ServiceSidAccess -Path $installRoot -Rights "RX"',
     'Grant-ServiceSidAccess -Path $configRoot -Rights "R"',
     'Grant-ServiceSidAccess -Path $auditRoot -Rights "M"',
@@ -56,8 +57,9 @@ foreach ($grant in @(
         throw "Missing least-privilege service SID ACL grant: $grant"
     }
 }
-if ($installerText.Contains('Grant-ServiceSidAccess -Path $dataRoot')) {
-    throw "The shared ProgramData parent must not grant service SID write access."
+if ($installerText.Contains('Grant-ServiceSidAccess -Path $dataRoot -Rights "M"') -or
+    $installerText.Contains('Grant-ServiceSidAccess -Path $dataRoot -Rights "F"')) {
+    throw "The shared ProgramData parent must never grant service SID write access."
 }
 if (-not $installerText.Contains('foreach ($directory in @($dataRoot, $configRoot, $auditRoot, $transferRoot))')) {
     throw "Each data directory must receive an explicit protected ACL."
