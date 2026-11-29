@@ -18,7 +18,7 @@ jobs:
   verify:
     name: Verify PR (Debug, Lint, Tests, Temporary Signed Release)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     steps:
       - name: Checkout pull request
