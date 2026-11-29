@@ -8,10 +8,47 @@ param(
     [Parameter(Mandatory)][guid]$DeviceId,
     [ValidateRange(1024, 65535)][int]$Port = 7443,
     [string]$CertificateHostName,
-    [string]$RemoteAddress = "LocalSubnet"
+    [string]$RemoteAddress = "LocalSubnet",
+    [switch]$StartService
 )
 
 $ErrorActionPreference = "Stop"
+
+function Resolve-RestrictedRemoteAddress([string]$Value) {
+    $entries = @($Value -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_.Length -gt 0 })
+    if ($entries.Count -eq 0) { throw "RemoteAddress must contain LocalSubnet or explicit private/VPN IP addresses." }
+
+    $validated = [System.Collections.Generic.List[string]]::new()
+    foreach ($entry in $entries) {
+        if ($entry -ieq "LocalSubnet") {
+            $validated.Add("LocalSubnet")
+            continue
+        }
+        if ($entry -match "/") {
+            throw "RemoteAddress CIDR ranges are not accepted by this installer. Supply LocalSubnet or explicit private/VPN IP addresses."
+        }
+
+        $remoteIp = $null
+        if (-not [System.Net.IPAddress]::TryParse($entry, [ref]$remoteIp)) {
+            throw "RemoteAddress entry '$entry' is invalid. DNS names and broad firewall aliases are not accepted."
+        }
+        $bytes = $remoteIp.GetAddressBytes()
+        $isPrivate = [System.Net.IPAddress]::IsLoopback($remoteIp)
+        if ($remoteIp.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork) {
+            $isPrivate = $bytes[0] -eq 10 -or
+                ($bytes[0] -eq 172 -and $bytes[1] -ge 16 -and $bytes[1] -le 31) -or
+                ($bytes[0] -eq 192 -and $bytes[1] -eq 168) -or
+                ($bytes[0] -eq 100 -and $bytes[1] -ge 64 -and $bytes[1] -le 127)
+        } elseif ($remoteIp.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetworkV6) {
+            $isPrivate = ($bytes[0] -band 0xFE) -eq 0xFC
+        }
+        if (-not $isPrivate) {
+            throw "RemoteAddress '$entry' is not a private/VPN address. Public, loopback, link-local and unspecified scopes are rejected."
+        }
+        $validated.Add($remoteIp.ToString())
+    }
+    return ,$validated.ToArray()
+}
 $serviceName = "INFINITY Windows Companion"
 $firewallRule = "INFINITY Windows Companion HTTPS"
 $installRoot = Join-Path $env:ProgramFiles "INFINITY\Windows Companion"
@@ -23,6 +60,7 @@ function Invoke-Sc([string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "sc.exe failed ($LASTEXITCODE): $($Arguments -join ' ')" }
 }
 
+$validatedRemoteAddresses = Resolve-RestrictedRemoteAddress -Value $RemoteAddress
 $address = [System.Net.IPAddress]::Parse($BindAddress)
 $octets = $address.GetAddressBytes()
 $privateAddress = [System.Net.IPAddress]::IsLoopback($address)
@@ -130,37 +168,41 @@ try {
 $exe = Join-Path $installRoot $exeName
 $existing = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 if ($null -eq $existing) {
-    Invoke-Sc @("create", $serviceName, "binPath=", "`"$exe`"", "start=", "delayed-auto", "obj=", "LocalSystem")
+    Invoke-Sc @("create", $serviceName, "binPath=", "`"$exe`"", "start=", "demand", "obj=", "LocalSystem")
 } else {
     if ($existing.Status -ne "Stopped") {
         Stop-Service -Name $serviceName -Force
         $existing.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
     }
-    Invoke-Sc @("config", $serviceName, "binPath=", "`"$exe`"", "start=", "delayed-auto", "obj=", "LocalSystem")
+    Invoke-Sc @("config", $serviceName, "binPath=", "`"$exe`"", "start=", "demand", "obj=", "LocalSystem")
 }
 Invoke-Sc @("description", $serviceName, "Secure INFINITY Companion endpoint; TLS 1.3 mutual authentication required.")
 Invoke-Sc @("failure", $serviceName, "reset=", "86400", "actions=", "restart/5000/restart/15000/restart/60000")
 Invoke-Sc @("failureflag", $serviceName, "1")
 
 Remove-NetFirewallRule -DisplayName $firewallRule -ErrorAction SilentlyContinue
-New-NetFirewallRule -DisplayName $firewallRule -Direction Inbound -Action Allow `
-    -Program $exe -Protocol TCP -LocalAddress $BindAddress -LocalPort $Port `
-    -RemoteAddress $RemoteAddress -Profile Private | Out-Null
+if ($StartService) {
+    New-NetFirewallRule -DisplayName $firewallRule -Direction Inbound -Action Allow `
+        -Program $exe -Protocol TCP -LocalAddress $BindAddress -LocalPort $Port `
+        -RemoteAddress $validatedRemoteAddresses -Profile Private | Out-Null
 
-Invoke-Sc @("start", $serviceName)
-$deadline = (Get-Date).AddSeconds(30)
-do {
-    Start-Sleep -Seconds 1
-    $service = Get-Service -Name $serviceName
-    if ($service.Status -eq "Running") { break }
-} while ((Get-Date) -lt $deadline)
-if ($service.Status -ne "Running") {
-    throw "Service did not reach Running state. Inspect Event Viewer > Windows Logs > Application and the INFINITY audit directory."
+    Invoke-Sc @("start", $serviceName)
+    $deadline = (Get-Date).AddSeconds(30)
+    do {
+        Start-Sleep -Seconds 1
+        $service = Get-Service -Name $serviceName
+        if ($service.Status -eq "Running") { break }
+    } while ((Get-Date) -lt $deadline)
+    if ($service.Status -ne "Running") {
+        throw "Service did not reach Running state. Inspect Event Viewer > Windows Logs > Application and the INFINITY audit directory."
+    }
+    Write-Host "INFINITY Windows Companion installed and started by explicit request." -ForegroundColor Green
+    Write-Host "Endpoint: https://$($address.ToString()):$Port (mTLS required)"
+    Write-Host "Firewall remote scope: $($validatedRemoteAddresses -join ', ')"
+} else {
+    Write-Host "INFINITY Windows Companion installed but remains STOPPED. No inbound firewall rule was created."
+    Write-Host "After security review, rerun this installer with -StartService to activate it."
 }
-
-Write-Host "INFINITY Windows Companion installed and running." -ForegroundColor Green
-Write-Host "Endpoint: https://$($address.ToString()):$Port (mTLS required)"
 Write-Host "Certificate host: $CertificateHostName"
-Write-Host "Firewall remote scope: $RemoteAddress"
-Write-Host "SCM recovery: restart after 5s, 15s, then 60s."
-Write-Host "Service identity: LocalSystem. Keep the host patched and ProgramData ACL restricted."
+Write-Host "SCM recovery: restart after 5s, 15s, then 60s after an explicitly started service fails."
+Write-Host "Service identity: LocalSystem (pending least-privilege service-account review)."
