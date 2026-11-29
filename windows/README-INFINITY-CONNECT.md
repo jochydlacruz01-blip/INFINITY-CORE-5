@@ -53,8 +53,8 @@ The command above only installs the service and leaves it stopped. After the sec
 
 ```powershell
 .\\windows\\scripts\\Install-INFINITYCompanion.ps1 `
-  -PublishDirectory .\\artifacts\\infinity-windows-companion `
-  -ServerCertificatePfx C:\\Secure\\infinity-server.pfx `
+  -PublishDirectory .\artifacts\infinity-windows-companion `
+  -ServerCertificatePfx C:\Secure\infinity-server.pfx `
   -BindAddress 192.168.1.20 `
   -CertificateHostName 192.168.1.20 `
   -DeviceId 11111111-1111-4111-8111-111111111111 `
