@@ -126,7 +126,7 @@ La revisión estática identifica estos accesos que deben asignarse explícitame
 | Evento global de revocación | Crear/esperar; consola local abre y señala | La ACL del objeto de sincronización debe diseñarse explícitamente para la cuenta del servicio y administradores. |
 | Bind de red y ejecución como servicio | Permisos de servicio y red | Deben verificarse con la identidad candidata en CI Windows, sin instalar el servicio real. |
 
-**Decisión actual:** mantener `LocalSystem` y el inicio manual detenido por defecto. No cambiar a `NT SERVICE\\...` hasta implementar ACLs explícitas para registro de metadatos, transferencias, auditoría y evento de revocación; validar lectura del PFX/configuración y la carga de certificados; y añadir pruebas Windows que comprueben permisos efectivos con la identidad candidata. La clave privada de la CA no se debe conceder al servicio.
+**Decisión actual:** mantener `LocalSystem` y el inicio manual detenido por defecto. Las ACL explícitas para registro, Configuration, Audit, Transfers, Program Files y el evento de revocación ya están provisionadas por el código; lo que falta no es concederlas otra vez, sino demostrar el acceso efectivo con un token SCM real. Antes de cambiar a `NT SERVICE\\...`, añadir pruebas Windows que ejerciten PFX/DPAPI, validación de CA pública sin acceso a su clave privada, límites de registro, creación/lectura/borrado de transferencias, append/rotación de auditoría, señal del evento y red. La clave privada de la CA no se debe conceder al servicio.
 
 **Importante:** el servicio continúa configurado como `LocalSystem` en esta fase. El instalador ya
 habilita el service SID y concede ACLs explícitas a cada recurso, pero eso no restringe los
