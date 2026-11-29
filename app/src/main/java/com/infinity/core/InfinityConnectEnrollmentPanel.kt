@@ -172,6 +172,7 @@ internal fun InfinityConnectEnrollmentPanel(
         if (uri == null) {
             status = "Importación de CA TLS cancelada."
         } else {
+            val confirmedServerCaPin = serverCaPin
             scope.launch {
                 busy = true
                 val result = runCatching {
@@ -190,7 +191,7 @@ internal fun InfinityConnectEnrollmentPanel(
                             output.toByteArray()
                         } ?: error("No se pudo abrir el certificado CA TLS.")
                         try {
-                            InfinityConnectServerCaStore(context).save(bytes, serverCaPin)
+                            InfinityConnectServerCaStore(context).save(bytes, confirmedServerCaPin)
                         } finally {
                             bytes.fill(0)
                         }
