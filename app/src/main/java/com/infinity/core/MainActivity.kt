@@ -4874,7 +4874,24 @@ private fun Infinity08Window(
                         onDragCancel = onGeometryCancel
                     ) { change, drag ->
                         change.consume()
-                        onR/**
+                        onResize(drag.x, drag.y)
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                "⤡",
+                color = accent,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        }
+    }
+}
+
+
+/**
  * Experimental glass menu for INFINITY COSMOS only (workspace 3).
  * The menu is deliberately self-contained; COMMAND and STUDIO are unchanged.
  */
