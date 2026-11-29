@@ -114,17 +114,7 @@ function Test-LocalPortIncludesRdp([object]$LocalPortValue) {
         foreach ($token in ("$value" -split ",")) {
             $candidate = $token.Trim()
             if ($candidate -in @("Any", "*", "3389")) { return $true }
-            if ($candidate -match '^(\d+)-(\d+)
-
-Write-Output "Service installed: $serviceName"
-Write-Output "Executable: $installedExecutable"
-Write-Output "Certificate read ACL: $CertificateDirectory"
-Write-Output "Registry write ACL: $RegistryDirectory"
-Write-Output "Private file storage ACL: $StorageDirectory (LocalService Modify; SYSTEM/Administrators FullControl)"
-Write-Output "Inbound firewall: TCP/$Port restricted to approved LAN/VPN ranges; inbound allow rules for TCP/UDP 3389 disabled."
-Write-Warning "The Companion currently grants identity.read only. Do not open this port on Public profiles or forward it from the Internet."
-Write-Warning "Verify certificate and registry ACLs before starting the service. No service start or network connection was performed by this script."
-) {
+            if ($candidate -match '^(\d+)-(\d+)$') {
                 $first = [int]$Matches[1]
                 $last = [int]$Matches[2]
                 if ($first -le 3389 -and $last -ge 3389) { return $true }
@@ -148,6 +138,7 @@ Write-Output "Service installed: $serviceName"
 Write-Output "Executable: $installedExecutable"
 Write-Output "Certificate read ACL: $CertificateDirectory"
 Write-Output "Registry write ACL: $RegistryDirectory"
+Write-Output "Private file storage ACL: $StorageDirectory (LocalService Modify; SYSTEM/Administrators FullControl)"
 Write-Output "Inbound firewall: TCP/$Port restricted to approved LAN/VPN ranges; inbound allow rules for TCP/UDP 3389 disabled."
 Write-Warning "The Companion currently grants identity.read only. Do not open this port on Public profiles or forward it from the Internet."
 Write-Warning "Verify certificate and registry ACLs before starting the service. No service start or network connection was performed by this script."
