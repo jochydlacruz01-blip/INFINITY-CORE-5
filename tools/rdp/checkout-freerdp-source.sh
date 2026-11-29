@@ -22,7 +22,7 @@ if [[ -d "${checkout_dir}/.git" ]]; then
   existing_head="$(git -C "${checkout_dir}" rev-parse HEAD 2>/dev/null || true)"
   if [[ "${existing_tag}" == "${expected_tag_object}" && "${existing_head}" == "${expected_commit}" ]]; then
     test -f "${checkout_dir}/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/services/LibFreeRDP.java"
-    test -d "${checkout_dir}/client/Android/Studio/freeRDPCore/src/main/jniLibs/arm64-v8a"
+    test -f "${checkout_dir}/client/Android/Studio/freeRDPCore/src/main/cpp/CMakeLists.txt"
     echo "Pinned FreeRDP source is already present and verified."
     exit 0
   fi
@@ -50,6 +50,6 @@ fi
 git -C "${checkout_dir}" checkout --quiet --detach "${expected_commit}"
 test "$(git -C "${checkout_dir}" rev-parse HEAD)" = "${expected_commit}"
 test -f "${checkout_dir}/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/services/LibFreeRDP.java"
-test -d "${checkout_dir}/client/Android/Studio/freeRDPCore/src/main/jniLibs/arm64-v8a"
+test -f "${checkout_dir}/client/Android/Studio/freeRDPCore/src/main/cpp/CMakeLists.txt"
 
 echo "Checked out pinned FreeRDP 3.33.1 source at ${expected_commit}."
