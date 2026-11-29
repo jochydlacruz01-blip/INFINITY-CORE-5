@@ -58,6 +58,26 @@ public sealed class InfinityAuditLogTests
     }
 
     [Fact]
+    public void TryWriteReportsStorageFailureWithoutThrowing()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"infinity-audit-failure-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        var blockingFile = Path.Combine(root, "not-a-directory");
+        File.WriteAllText(blockingFile, "blocker");
+
+        try
+        {
+            var log = new InfinityAuditLog(blockingFile);
+            Assert.False(log.TryWrite("test.audit", null, null, "allowed"));
+            Assert.True(File.Exists(blockingFile));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void WritesAuditFilesOnlyInsideDedicatedAuditDirectory()
     {
         var root = Path.Combine(Path.GetTempPath(), $"infinity-audit-{Guid.NewGuid():N}");
