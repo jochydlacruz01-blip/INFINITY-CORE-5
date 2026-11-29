@@ -340,10 +340,12 @@ fun InfinityConnectPanel() {
                                         }
                                         if (!saveInfinityProfiles(context, updatedProfiles)) {
                                             notifyUser("No se pudo eliminar el perfil; se conservaron sus datos.")
+                                        } else if (!credentialVault.delete(profile.profileId, profile.address)) {
+                                            saveInfinityProfiles(context, previousProfiles)
+                                            notifyUser("No se pudo borrar la credencial; el perfil se conservó.")
                                         } else {
                                             profiles.clear()
                                             profiles.addAll(updatedProfiles)
-                                            credentialVault.delete(profile.profileId, profile.address)
                                             notifyUser("Perfil eliminado")
                                         }
                                     },
@@ -379,10 +381,12 @@ fun InfinityConnectPanel() {
                                         }
                                         if (!saveInfinityProfiles(context, updatedProfiles)) {
                                             notifyUser("No se pudo eliminar el perfil; se conservaron sus datos.")
+                                        } else if (!credentialVault.delete(profile.profileId, profile.address)) {
+                                            saveInfinityProfiles(context, previousProfiles)
+                                            notifyUser("No se pudo borrar la credencial; el perfil se conservó.")
                                         } else {
                                             profiles.clear()
                                             profiles.addAll(updatedProfiles)
-                                            credentialVault.delete(profile.profileId, profile.address)
                                             notifyUser("Perfil eliminado")
                                         }
                                     },
