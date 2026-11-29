@@ -106,7 +106,8 @@ android.sourceSets.getByName("main").java.srcDir(
 )
 
 tasks.configureEach {
-    if (name == "preBuild" || name.startsWith("merge") && name.endsWith("NativeLibs")) {
+    if (name == "preBuild" || name.contains("CMake", ignoreCase = true) ||
+        name.startsWith("merge") && name.endsWith("NativeLibs")) {
         dependsOn(checkoutPinnedFreeRdpSource)
     }
     if (name.startsWith("compile") &&
