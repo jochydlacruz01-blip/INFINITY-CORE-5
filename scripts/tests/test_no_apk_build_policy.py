@@ -401,6 +401,7 @@ jobs:
   push:
     branches:
       - INFINITY-0.11-VIRTUAL-DESKTOPS
+      - security/audit-hardening-2026-11
 
   workflow_dispatch:
     inputs:"""
