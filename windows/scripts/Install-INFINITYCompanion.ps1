@@ -125,8 +125,8 @@ try {
         } else {
             $hostMatches = @($san.EnumerateDnsNames()) -contains $CertificateHostName
         }
-        $ecdsaPublicKey = $certificate.GetECDsaPublicKey()
-        $rsaPublicKey = $certificate.GetRSAPublicKey()
+        $ecdsaPublicKey = [System.Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::GetECDsaPublicKey($certificate)
+        $rsaPublicKey = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($certificate)
         try {
             $strongPublicKey = ($null -ne $ecdsaPublicKey -and $ecdsaPublicKey.KeySize -ge 256) -or
                 ($null -ne $rsaPublicKey -and $rsaPublicKey.KeySize -ge 2048)
