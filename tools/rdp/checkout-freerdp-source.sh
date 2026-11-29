@@ -17,6 +17,17 @@ if [[ -e "${checkout_dir}" && ! -d "${checkout_dir}/.git" ]]; then
   exit 1
 fi
 
+if [[ -d "${checkout_dir}/.git" ]]; then
+  existing_tag="$(git -C "${checkout_dir}" rev-parse "refs/tags/${tag}" 2>/dev/null || true)"
+  existing_head="$(git -C "${checkout_dir}" rev-parse HEAD 2>/dev/null || true)"
+  if [[ "${existing_tag}" == "${expected_tag_object}" && "${existing_head}" == "${expected_commit}" ]]; then
+    test -f "${checkout_dir}/client/Android/Studio/freeRDPCore/src/main/java/com/freerdp/freerdpcore/services/LibFreeRDP.java"
+    test -d "${checkout_dir}/client/Android/Studio/freeRDPCore/src/main/jniLibs/arm64-v8a"
+    echo "Pinned FreeRDP source is already present and verified."
+    exit 0
+  fi
+fi
+
 if [[ ! -d "${checkout_dir}/.git" ]]; then
   git clone --quiet --filter=blob:none --depth=1 --no-checkout "${upstream}" "${checkout_dir}"
 fi
