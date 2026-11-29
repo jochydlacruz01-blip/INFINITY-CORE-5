@@ -252,39 +252,48 @@ public sealed class LocalEnrollmentCertificateAuthority
         if (string.IsNullOrWhiteSpace(uniqueName))
             throw new CryptographicException("The enrollment CA machine key has no stable provider name.");
 
-        using var machineKey = CngKey.Open(
-            uniqueName,
-            CngProvider.MicrosoftSoftwareKeyStorageProvider,
-            CngKeyOpenOptions.MachineKey);
+        // Microsoft Software KSP persists machine keys in this protected directory.
+        // SetAccessControl operates on the backing key file and avoids the KSP
+        // Security Descr property, which can reject SetProperty even for an
+        // elevated local administrator.
+        var keyPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "Microsoft",
+            "Crypto",
+            "Keys",
+            uniqueName);
+        var keyFile = new FileInfo(keyPath);
+        if (!keyFile.Exists)
+            throw new CryptographicException("The enrollment CA CNG machine-key file was not found.");
 
-        var descriptor = new RawSecurityDescriptor(
-            "O:SYG:SYD:P(A;;GA;;;SY)(A;;GA;;;BA)");
-        var descriptorBytes = new byte[descriptor.BinaryLength];
-        descriptor.GetBinaryForm(descriptorBytes, 0);
-        machineKey.SetProperty(new CngProperty(
-            "Security Descr",
-            descriptorBytes,
-            CngPropertyOptions.Persist));
-        CryptographicOperations.ZeroMemory(descriptorBytes);
+        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+        var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var security = new FileSecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.AddAccessRule(new FileSystemAccessRule(
+            system, FileSystemRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new FileSystemAccessRule(
+            administrators, FileSystemRights.FullControl, AccessControlType.Allow));
+        keyFile.SetAccessControl(security);
 
-        var persisted = machineKey.GetProperty("Security Descr", CngPropertyOptions.None).GetValue()
-            ?? throw new CryptographicException("The enrollment CA key security descriptor could not be read.");
-        try
-        {
-            var actual = new RawSecurityDescriptor(persisted, 0);
-            var expected = new RawSecurityDescriptor("O:SYG:SYD:P(A;;GA;;;SY)(A;;GA;;;BA)");
-            if ((actual.ControlFlags & ControlFlags.DiscretionaryAclProtected) == 0 ||
-                !string.Equals(
-                    actual.GetSddlForm(AccessControlSections.Access),
-                    expected.GetSddlForm(AccessControlSections.Access),
-                    StringComparison.Ordinal))
-                throw new CryptographicException(
-                    "The enrollment CA private-key ACL could not be restricted to SYSTEM and Administrators.");
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(persisted);
-        }
+        var persisted = keyFile.GetAccessControl(AccessControlSections.Access);
+        if (!persisted.AreAccessRulesProtected)
+            throw new CryptographicException("The enrollment CA private-key file ACL is not protected.");
+        var rules = persisted.GetAccessRules(true, false, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>()
+            .Where(rule => rule.AccessControlType == AccessControlType.Allow)
+            .ToArray();
+        var hasSystem = rules.Any(rule =>
+            rule.IdentityReference == system &&
+            (rule.FileSystemRights & FileSystemRights.FullControl) == FileSystemRights.FullControl);
+        var hasAdministrators = rules.Any(rule =>
+            rule.IdentityReference == administrators &&
+            (rule.FileSystemRights & FileSystemRights.FullControl) == FileSystemRights.FullControl);
+        var hasUnexpectedPrincipal = rules.Any(rule =>
+            rule.IdentityReference != system && rule.IdentityReference != administrators);
+        if (!hasSystem || !hasAdministrators || hasUnexpectedPrincipal || rules.Length != 2)
+            throw new CryptographicException(
+                "The enrollment CA private-key file ACL could not be restricted to SYSTEM and Administrators.");
     }
 
     private static X509Store OpenMachinePersonalStore(OpenFlags flags)
