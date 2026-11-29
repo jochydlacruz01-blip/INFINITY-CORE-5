@@ -100,10 +100,11 @@ if (args.Length == 2 && args[0] == "--revoke-client-cert")
 }
 if (args.Length == 1 && args[0] == "--list-authorized-devices")
 {
-    var devices = new AuthorizedDeviceStore().ListAuthorizedDevices();
+    var deviceStore = new AuthorizedDeviceStore();
+    var devices = deviceStore.ListAuthorizedDevices();
     Console.WriteLine("STATUS\tDEVICE_ID\tFINGERPRINT\tLAST_SEEN_UTC\tGRANTED_CAPABILITIES");
     foreach (var device in devices)
-        Console.WriteLine($"{device.Status}\t{device.DeviceId}\t{device.Fingerprint}\t{device.LastSeenUtc ?? "never"}\t{string.Join(",", device.GrantedCapabilities ?? Array.Empty<string>())}");
+        Console.WriteLine($"{device.Status}\t{device.DeviceId}\t{device.Fingerprint}\t{device.LastSeenUtc ?? "never"}\t{string.Join(",", deviceStore.GetGrantedCapabilities(device.Fingerprint).OrderBy(value => value, StringComparer.Ordinal))}");
     return;
 }
 if (args.Length == 2 && args[0] == "--block-client-cert")
