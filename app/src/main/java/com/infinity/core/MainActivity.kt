@@ -1211,27 +1211,30 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                 }
             )
 
-            // INFINITY AURORA DESKTOP — profundidad ambiental y anillos orbitales.
-            Box(
-                Modifier.offset(x = maxW * .57f, y = maxH * .12f)
-                    .size(280.dp)
-                    .background(
-                        Brush.radialGradient(listOf(accent.copy(.24f), Color(0x222B6B91), Color.Transparent)),
-                        CircleShape
-                    )
-            )
-            Box(
-                Modifier.align(Alignment.CenterEnd)
-                    .offset(x = 104.dp, y = (-34).dp)
-                    .size(260.dp)
-                    .border(1.dp, accent.copy(alpha = .13f), CircleShape)
-            )
-            Box(
-                Modifier.align(Alignment.CenterEnd)
-                    .offset(x = 70.dp, y = (-34).dp)
-                    .size(190.dp)
-                    .border(1.dp, Color.White.copy(alpha = .07f), CircleShape)
-            )
+            // Command orbital accents belong only to Principal. Work and Personal
+            // keep the distinct scene compositions drawn by InfinityFuturisticScene.
+            if (infinityShowCommandOrbitalAccents(workspace)) {
+                Box(
+                    Modifier.offset(x = maxW * .57f, y = maxH * .12f)
+                        .size(280.dp)
+                        .background(
+                            Brush.radialGradient(listOf(accent.copy(.24f), Color(0x222B6B91), Color.Transparent)),
+                            CircleShape
+                        )
+                )
+                Box(
+                    Modifier.align(Alignment.CenterEnd)
+                        .offset(x = 104.dp, y = (-34).dp)
+                        .size(260.dp)
+                        .border(1.dp, accent.copy(alpha = .13f), CircleShape)
+                )
+                Box(
+                    Modifier.align(Alignment.CenterEnd)
+                        .offset(x = 70.dp, y = (-34).dp)
+                        .size(190.dp)
+                        .border(1.dp, Color.White.copy(alpha = .07f), CircleShape)
+                )
+            }
 
             // Compact workspace branding is suppressed on the reference desktop to preserve its clean composition.
             if (!(maxW >= 600.dp && futuristicDesktop && !dashboardOpen)) {

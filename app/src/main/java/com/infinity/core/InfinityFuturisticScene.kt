@@ -254,6 +254,9 @@ internal fun InfinityFuturisticScene(
 }
 
 
+/** Principal-only orbital chrome; other workspaces retain their own scene identity. */
+internal fun infinityShowCommandOrbitalAccents(workspace: Int): Boolean = workspace == 1
+
 /** Maps each desktop's default preset to a genuinely different scene composition. */
 internal fun infinityWorkspaceSceneKind(preset: String): String = when (preset.lowercase()) {
     "aurora" -> "workstation"

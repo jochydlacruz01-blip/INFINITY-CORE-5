@@ -27,6 +27,13 @@ class InfinityFuturisticSceneTest {
     }
 
     @Test
+    fun commandOrbitalAccentsDoNotFlattenWorkAndPersonalScenes() {
+        assertEquals(true, infinityShowCommandOrbitalAccents(1))
+        assertEquals(false, infinityShowCommandOrbitalAccents(2))
+        assertEquals(false, infinityShowCommandOrbitalAccents(3))
+    }
+
+    @Test
     fun unknownPresetFallsBackToNebulaTint() {
         assertEquals(infinityFuturisticSceneTint("nebula"), infinityFuturisticSceneTint("unknown"))
     }
