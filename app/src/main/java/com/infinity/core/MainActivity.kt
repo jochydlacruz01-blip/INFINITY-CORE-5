@@ -256,7 +256,8 @@ private fun Infinity08App() {
     var iconPack by remember { mutableStateOf(infinityNormalizeDesktopTheme(prefs.getString("icon_pack", "infinity"))) }
     var backgroundPreset by remember {
         val initialWorkspace = infinityNormalizeWorkspace(prefs.getInt("active_workspace", 1))
-        mutableStateOf(prefs.getString("workspace_background_preset_$initialWorkspace", "workspace_default") ?: "workspace_default")
+        val legacyPreset = if (initialWorkspace == 1) prefs.getString("background_preset", "workspace_default") else "workspace_default"
+        mutableStateOf(prefs.getString("workspace_background_preset_$initialWorkspace", legacyPreset) ?: "workspace_default")
     }
     var desktopPreset by remember { mutableStateOf(infinityNormalizeWallpaperPreset(prefs.getString("desktop_wallpaper_preset", "futuristic"))) }
     val futuristicDesktop = desktopPreset == InfinityDesktopWallpaperPreset.FUTURISTIC
@@ -480,7 +481,8 @@ private fun Infinity08App() {
             prefs.getFloat("workspace_icon_size_$normalizedTarget", prefs.getFloat("icon_size", 48f))
         )
         desktopContextState = desktopContextState.copy(iconSizePx = iconSize)
-        backgroundPreset = prefs.getString("workspace_background_preset_$normalizedTarget", "workspace_default") ?: "workspace_default"
+        val fallbackPreset = if (normalizedTarget == 1) prefs.getString("background_preset", "workspace_default") else "workspace_default"
+        backgroundPreset = prefs.getString("workspace_background_preset_$normalizedTarget", fallbackPreset) ?: "workspace_default"
         wallpaperUri = prefs.getString("workspace_wallpaper_uri_$normalizedTarget", null)
             ?.let(Uri::parse)
             ?: if (normalizedTarget == 1) prefs.getString("wallpaper_uri", null)?.let(Uri::parse) else null
