@@ -400,7 +400,7 @@ private fun Infinity08App() {
 
     val windows = remember {
         mutableStateListOf<DeskWindow>().apply {
-            val saved = prefs.getString("saved_windows", null)
+            val saved = infinityRecoverWindowSnapshot(prefs).json
             try {
                 val array = JSONArray(saved ?: "[]")
                 for (i in 0 until array.length()) {
@@ -432,7 +432,6 @@ private fun Infinity08App() {
                 }
             } catch (_: Exception) {
                 clear()
-                prefs.edit().remove("saved_windows").apply()
             }
         }
     }
@@ -450,7 +449,7 @@ private fun Infinity08App() {
                     .put("maximized", win.maximized)
             )
         }
-        prefs.edit().putString("saved_windows", array.toString()).apply()
+        infinityCommitWindowSnapshot(prefs, array.toString())
     }
 
     var focusedWindowId by remember {
