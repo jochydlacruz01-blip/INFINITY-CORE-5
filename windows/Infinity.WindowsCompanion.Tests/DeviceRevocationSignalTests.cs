@@ -20,6 +20,19 @@ public sealed class DeviceRevocationSignalTests
     }
 
     [Fact]
+    public void RefusesToAttachToPreExistingGlobalEvent()
+    {
+        using var preexisting = new EventWaitHandle(
+            false,
+            EventResetMode.AutoReset,
+            DeviceRevocationSignal.EventName,
+            out var createdNew);
+
+        Assert.True(createdNew);
+        Assert.Throws<InvalidOperationException>(() => DeviceRevocationSignal.CreateListener());
+    }
+
+    [Fact]
     public void GlobalRevocationEventAllowsOnlySystemAndAdministrators()
     {
         using var listener = DeviceRevocationSignal.CreateListener();
