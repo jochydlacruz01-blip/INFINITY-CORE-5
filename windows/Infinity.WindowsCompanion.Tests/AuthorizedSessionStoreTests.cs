@@ -97,6 +97,27 @@ public sealed class AuthorizedSessionStoreTests
     }
 
     [Fact]
+    public void ActiveSessionSnapshotExposesGrantedCapabilitiesWithoutExposingBearerTokens()
+    {
+        var store = new AuthorizedSessionStore();
+        var grant = store.Create(
+            DevicePin,
+            true,
+            new[] { "identity.read" },
+            new HashSet<string>(StringComparer.Ordinal)
+            {
+                "identity.read", "remote.display", "remote.input"
+            });
+        var active = Assert.Single(store.ActiveSessions);
+
+        Assert.Equal(DevicePin, active.ClientFingerprint);
+        Assert.Equal(grant.SessionId, active.SessionId);
+        Assert.Contains("identity.read", active.Capabilities);
+        Assert.DoesNotContain("remote.display", active.Capabilities);
+        Assert.DoesNotContain("Token", active.GetType().GetProperties().Select(property => property.Name));
+    }
+
+    [Fact]
     public void RejectsMalformedTokensAndSessionIds()
     {
         var store = new AuthorizedSessionStore();
