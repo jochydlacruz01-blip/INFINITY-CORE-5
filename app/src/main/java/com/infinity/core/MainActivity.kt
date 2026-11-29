@@ -559,9 +559,6 @@ LaunchedEffect(workspace) {
                 .background(
                 Brush.linearGradient(
                     when {
-                        iconPack == "windows11" -> if (lightMode)
-                            listOf(Color(0xFFEAF4FF), Color(0xFFB7D8F7), Color(0xFF6FA9DE))
-                            else listOf(Color(0xFF020B1A), Color(0xFF073A70), Color(0xFF06152B))
                         backgroundPreset == "workspace_default" -> when (workspace) {
                             1 -> listOf(Color(0xFF04152B), Color(0xFF07506B), Color(0xFF182B58), Color(0xFF071321))
                             2 -> listOf(Color(0xFF061D1A), Color(0xFF08765C), Color(0xFF153F4C), Color(0xFF061522))
@@ -570,6 +567,9 @@ LaunchedEffect(workspace) {
                         backgroundPreset == "punk" -> listOf(Color(0xFF24051F), Color(0xFF631B43), Color(0xFF102338))
                         backgroundPreset == "interstellar" -> listOf(Color(0xFF030713), Color(0xFF17265D), Color(0xFF46246A))
                         backgroundPreset == "aurora" -> listOf(Color(0xFF062E36), Color(0xFF174E60), Color(0xFF102238))
+                        iconPack == "windows11" -> if (lightMode)
+                            listOf(Color(0xFFEAF4FF), Color(0xFFB7D8F7), Color(0xFF6FA9DE))
+                            else listOf(Color(0xFF020B1A), Color(0xFF073A70), Color(0xFF06152B))
                         else -> if (lightMode) listOf(Color(0xFFEAF1FA), Color(0xFFD4E2F2), Color(0xFFB9CDE2)) else listOf(Color(0xFF030A17), Color(0xFF102A49), Color(0xFF08111F))
                     }
                 )
@@ -735,8 +735,8 @@ LaunchedEffect(workspace) {
                 )
                 Text(
                     when (iconPack) {
-                        "windows11" -> "DESKTOP  •  ESPACIO $workspace"
-                        else -> "A U R O R A  NEXT  •  WORKSPACE $workspace"
+                        "windows11" -> "DESKTOP  •  ${when (workspace) { 1 -> "AURORA"; 2 -> "NEXUS"; else -> "ORBIT" }}"
+                        else -> "A U R O R A  NEXT  •  ${when (workspace) { 1 -> "AURORA"; 2 -> "NEXUS"; else -> "ORBIT" }}"
                     },
                     color = accent,
                     fontSize = 10.sp,
