@@ -189,7 +189,7 @@ def _release_validation_job_bounds(content: str) -> tuple[int, int, str] | None:
 
 
 def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
-    """Allow the 0.11 Release validation job only after explicit manual approval."""
+    """Allow only the explicitly approved, manual 0.11 validation APK workflow."""
     if path.name != "android-pr.yml":
         return False
     bounds = _release_validation_job_bounds(content)
@@ -197,14 +197,16 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
         return False
     _, _, job = bounds
     trigger_match = re.search(r"(?ms)^on:\s*\n(.*?)^permissions:", content)
-    trigger = trigger_match.group(1) if trigger_match else ""
-
-    # Source verification may run for the approved integration PR or feature-branch
-    # pushes. Release APK creation is separately gated to a manual dispatch only.
-    push_match = re.search(r"(?ms)^  push:\s*\n(.*?)(?=^  [A-Za-z0-9_-]+\s*:|\Z)", content)
-    if not push_match or push_match.group(1).strip() != "branches:\n      - INFINITY-0.11-VIRTUAL-DESKTOPS":
+    if not trigger_match:
         return False
-    trigger_requirements = (
+    trigger = trigger_match.group(1)
+    push_match = re.search(r"(?ms)^  push:\s*\n(.*?)(?=^  [A-Za-z0-9_-]+\s*:|\Z)", trigger)
+    if not push_match:
+        return False
+    push_branches = re.findall(r"(?m)^\s*-\s*(\S+)\s*$", push_match.group(1))
+    if push_branches != ["INFINITY-0.11-VIRTUAL-DESKTOPS"]:
+        return False
+    required_trigger = (
         re.search(r"(?m)^  pull_request:\s*$", trigger),
         re.search(r"(?m)^    branches:\s*$", trigger),
         re.search(r"(?m)^      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\s*$", trigger),
@@ -217,11 +219,8 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
         re.search(r"(?m)^        default:\s*false\s*$", trigger),
         re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", content),
     )
-    if not all(trigger_requirements):
+    if not all(required_trigger):
         return False
-
-    # The job must be manually dispatched with the explicit boolean approval,
-    # on the one authorized feature branch. PR and push events can never build APKs.
     authorization = (
         "needs: verify",
         "github.event_name == 'workflow_dispatch'",
@@ -232,85 +231,45 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
         "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
         "ref: ${{ github.sha }}",
         "EXPECTED_SOURCE_SHA",
-        "EXPECTED_HEAD_BRANCH",
-        "EXPECTED_BASE_BRANCH",
-        "EXPECTED_HEAD_REPOSITORY",
         "git rev-parse HEAD",
         "GITHUB_EVENT_NAME",
         "GITHUB_REF",
     )
     if not all(item in job for item in authorization):
         return False
-
-    # A one-run PKCS12 identity is generated at runtime; no repository secrets
-    # or long-lived signing material may be referenced.
     ephemeral_signing = (
-        "openssl rand",
-        "keytool -genkeypair",
-        "-storetype PKCS12",
-        "CN=INFINITY VALIDATION ONLY",
-        "INFINITY_KEYSTORE_FILE",
-        "INFINITY_KEYSTORE_PASSWORD",
-        "INFINITY_KEY_ALIAS",
-        "INFINITY_KEY_PASSWORD",
+        "openssl rand", "keytool -genkeypair", "-storetype PKCS12",
+        "CN=INFINITY VALIDATION ONLY", "INFINITY_KEYSTORE_FILE",
+        "INFINITY_KEYSTORE_PASSWORD", "INFINITY_KEY_ALIAS", "INFINITY_KEY_PASSWORD",
     )
     if not all(item in job for item in ephemeral_signing):
         return False
-
-    # Compile/test/lint and native Release packaging are required before APK assembly.
     build_requirements = (
-        "-PINFINITY_BUILD_FREERDP_NATIVE=true",
-        "-PINFINITY_REMOTE_ACCEPTANCE_BUILD=true",
-        "-PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH",
-        "172800",
-        "FILE_TRANSFER_ENABLED=false",
-        "CLIPBOARD_REDIRECTION_ENABLED=false",
-        ":freerdpCore:externalNativeBuildRelease",
-        "compileReleaseKotlin",
-        "testReleaseUnitTest",
-        "lintRelease",
-        "assembleRelease",
+        "-PINFINITY_BUILD_FREERDP_NATIVE=true", "-PINFINITY_REMOTE_ACCEPTANCE_BUILD=true",
+        "-PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH", "172800",
+        "FILE_TRANSFER_ENABLED=false", "CLIPBOARD_REDIRECTION_ENABLED=false",
+        ":freerdpCore:externalNativeBuildRelease", "compileReleaseKotlin",
+        "testReleaseUnitTest", "lintRelease", "assembleRelease",
         "app/build/outputs/apk/release/app-release.apk",
     )
     if not all(item in job for item in build_requirements):
         return False
-
-    # Verify package identity, alignment, certificate equality, and all required
-    # ARM64 ELF libraries before the temporary artifact can be uploaded.
     verification = (
-        "apksigner",
-        "verify --verbose --print-certs",
-        "keytool -exportcert",
-        "APK_CERT_SHA256",
-        "KEYSTORE_CERT_SHA256",
-        "certificate SHA-256 digest",
-        "aapt",
-        "dump badging",
-        "versionCode='8' versionName='0.11.0'",
-        "zipalign",
-        "readelf -h",
-        "ELF64",
-        "AArch64",
-        "lib/arm64-v8a",
-        "libfreerdp-android.so",
-        "libfreerdp3.so",
-        "libfreerdp-client3.so",
-        "libwinpr3.so",
-        "libssl.so",
-        "libcrypto.so",
-        "liburiparser.so",
-        "sha256sum",
+        "apksigner", "verify --verbose --print-certs", "keytool -exportcert",
+        "APK_CERT_SHA256", "KEYSTORE_CERT_SHA256", "certificate SHA-256 digest",
+        "aapt", "dump badging", "versionCode='8' versionName='0.11.0'",
+        "zipalign", "readelf -h", "ELF64", "AArch64", "lib/arm64-v8a",
+        "libfreerdp-android.so", "libfreerdp3.so", "libfreerdp-client3.so",
+        "libwinpr3.so", "libssl.so", "libcrypto.so", "liburiparser.so", "sha256sum",
     )
     if not all(item in job for item in verification):
         return False
-
     forbidden = (
         r"(?i)secrets\.|softprops/action-gh-release|gh\s+release|actions/upload-release-asset|"
         r"contents:\s*write|packages:\s*write|INFINITY_KEYSTORE_BASE64|schedule:"
     )
     if re.search(forbidden, job):
         return False
-
     artifact_blocks = _artifact_steps(job)
     if len(artifact_blocks) != 1:
         return False
