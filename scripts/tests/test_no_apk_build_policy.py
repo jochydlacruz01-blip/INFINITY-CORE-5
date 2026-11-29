@@ -579,7 +579,7 @@ jobs:
     def test_checked_in_0_11_workflow_pins_every_action_to_a_full_sha(self):
         workflow = Path(".github/workflows/android-pr.yml")
         content = workflow.read_text(encoding="utf-8")
-        actions = __import__("re").findall(r"(?m)^\\s*uses:\\s*([^\\s#]+)", content)
+        actions = __import__("re").findall(r"(?m)^\s*uses:\s*([^\s#]+)", content)
         self.assertTrue(actions)
         for action in actions:
             with self.subTest(action=action):
