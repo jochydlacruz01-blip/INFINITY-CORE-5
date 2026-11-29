@@ -20,21 +20,19 @@ public static class DeviceRevocationSignal
 
         var security = CreateRestrictedSecurity();
         var listener = EventWaitHandleAcl.Create(
-            false, EventResetMode.AutoReset, EventName, out _, security);
+            false, EventResetMode.AutoReset, EventName, out var createdNew, security);
 
-        try
+        if (!createdNew)
         {
-            // Re-apply the DACL even when the named object already existed. If another
-            // process created it with an incompatible ACL, fail closed instead of
-            // running with an attacker-controlled signal channel.
-            listener.SetAccessControl(security);
-            return listener;
-        }
-        catch
-        {
+            // EventWaitHandleAcl applies the supplied DACL only when it creates the
+            // kernel object. Never attach to a pre-existing name whose creator and
+            // security descriptor have not been established.
             listener.Dispose();
-            throw;
+            throw new InvalidOperationException(
+                "The global revocation event already exists; refusing an untrusted event object.");
         }
+
+        return listener;
     }
 
     public static void NotifyService()
