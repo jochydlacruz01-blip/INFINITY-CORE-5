@@ -5,6 +5,7 @@ on:
     branches:
       - INFINITY-PACK-12-WINDOWS-COMPANION
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+      - INFINITY-0.11-VIRTUAL-DESKTOPS
       - security/companion-installer-hardening
     paths:
       - "windows/**"
