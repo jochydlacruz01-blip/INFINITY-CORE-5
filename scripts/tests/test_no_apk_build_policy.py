@@ -604,6 +604,7 @@ jobs:
                     end += 1
                 block = "\n".join(lines[start:end])
                 with self.subTest(workflow=workflow.name, checkout_line=index + 1):
+                    self.assertEqual(len(re.findall(r"(?m)^\\s+with:\\s*$", block)), 1)
                     self.assertRegex(block, r"(?m)^\s+persist-credentials:\s*false\s*$")
 
     def test_every_checked_in_workflow_pins_external_actions_to_full_shas(self):
