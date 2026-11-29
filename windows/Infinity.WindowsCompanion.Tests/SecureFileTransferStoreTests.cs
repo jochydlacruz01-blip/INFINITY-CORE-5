@@ -8,6 +8,13 @@ namespace Infinity.WindowsCompanion.Tests;
 
 public sealed class SecureFileTransferStoreTests : IDisposable
 {
+    private const string TestServiceSid = "S-1-5-80-123456789-234567890-345678901-456789012-567890123";
+
+    static SecureFileTransferStoreTests()
+    {
+        Environment.SetEnvironmentVariable("INFINITY_SERVICE_SID", TestServiceSid);
+    }
+
     private const string DevicePin = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     private const string OtherDevicePin = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
     private readonly string root = Path.Combine(Path.GetTempPath(), "infinity-transfer-tests-" + Guid.NewGuid().ToString("N"));
@@ -143,7 +150,8 @@ public sealed class SecureFileTransferStoreTests : IDisposable
         var requiredPrincipals = new HashSet<string>(StringComparer.Ordinal)
         {
             new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null).Value,
-            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null).Value
+            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null).Value,
+            new SecurityIdentifier(TestServiceSid).Value
         };
 
         foreach (var directoryPath in new[] { root, Path.Combine(root, DevicePin) })
