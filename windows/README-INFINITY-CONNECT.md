@@ -42,7 +42,7 @@ The GitHub Actions workflow `INFINITY CONNECT Android Unit Tests` runs this task
 Use an elevated PowerShell 7.4+ session. Supply the publish directory and a PFX with a valid TLS server certificate. The installer:
 
 1. Copies binaries to Program Files and separates ProgramData into protected `Configuration`, `Audit` and `Transfers` directories. The PFX and DPAPI ciphertext are stored only under `Configuration`; audit rotation and file transfers never write into that directory.
-2. Protects the PFX password using machine-scope Windows DPAPI; plaintext is not stored in the registry or a configuration file. While the service remains LocalSystem, each data directory is protected to SYSTEM and local Administrators; service-SID grants are a later, separately validated step.
+2. Protects the PFX password using machine-scope Windows DPAPI; plaintext is not stored in the registry or a configuration file. The installer provisions explicit service-SID ACLs: Configuration Read, Audit Modify, Transfers FullControl, Program Files Read/Execute, and shared ProgramData traversal only. **This does not reduce LocalSystem privileges**: the process still runs as LocalSystem, so these ACLs are preparatory boundaries, not proof of least-privilege execution. Effective access must be tested with a real SCM service token before any account migration.
 3. Requires an explicit private/VPN bind address assigned to a local interface and a stable non-empty device GUID.
 4. Installs the service as LocalSystem with manual startup; it remains stopped unless `-StartService` is explicitly supplied.
 5. Configures SCM recovery actions (restart after 5, 15 and 60 seconds) for a service that is explicitly started.
@@ -128,7 +128,8 @@ La revisión estática identifica estos accesos que deben asignarse explícitame
 
 **Decisión actual:** mantener `LocalSystem` y el inicio manual detenido por defecto. No cambiar a `NT SERVICE\\...` hasta implementar ACLs explícitas para registro de metadatos, transferencias, auditoría y evento de revocación; validar lectura del PFX/configuración y la carga de certificados; y añadir pruebas Windows que comprueben permisos efectivos con la identidad candidata. La clave privada de la CA no se debe conceder al servicio.
 
-**Importante:** el servicio continúa configurado como `LocalSystem` en esta fase. No se cambia su
-identidad hasta completar el inventario de acceso a certificados, registro, directorios de
-transferencia y señal de revocación, y probar el modelo de cuenta virtual sin romper el
-enrollment local.
+**Importante:** el servicio continúa configurado como `LocalSystem` en esta fase. El instalador ya
+habilita el service SID y concede ACLs explícitas a cada recurso, pero eso no restringe los
+privilegios heredados de LocalSystem. No se cambia la identidad hasta probar el acceso efectivo
+con un token SCM real (PFX/DPAPI, CA pública sin clave privada, registro, transferencias,
+auditoría, evento y red) y confirmar que el enrollment local sigue funcionando.
