@@ -154,7 +154,7 @@ if ([string]::IsNullOrWhiteSpace($serviceSid)) { throw "Could not resolve the Co
 
 & icacls.exe $installRoot /reset /T /C | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not reset stale installation ACL entries." }
-& icacls.exe $installRoot /inheritance:r /grant:r `
+& icacls.exe $installRoot /inheritance:r /grant `
     "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${serviceSid}:(OI)(CI)RX" /T /C | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion installation directory ACL." }
 
@@ -165,15 +165,16 @@ if ($LASTEXITCODE -ne 0) { throw "Could not reset stale data ACL entries." }
 if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion data directory ACL." }
 
 foreach ($secretFile in @($pfxTarget, $secretPath)) {
-    & icacls.exe $secretFile /inheritance:r /grant:r `
+    & icacls.exe $secretFile /inheritance:r /grant `
         "*S-1-5-18:F" "*S-1-5-32-544:F" "*${serviceSid}:R" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Could not restrict service read access to $secretFile." }
 }
 
-& $exe --initialize-authorization-store
+$sourceExe = Join-Path $PublishDirectory $exeName
+& $sourceExe --initialize-authorization-store
 if ($LASTEXITCODE -ne 0) { throw "Could not initialize the service-scoped authorization registry." }
 
-& $exe --initialize-enrollment-ca
+& $sourceExe --initialize-enrollment-ca
 if ($LASTEXITCODE -ne 0) { throw "Could not initialize or validate the local enrollment CA." }
 
 Invoke-Sc @("description", $serviceName, "Secure INFINITY Companion endpoint; TLS 1.3 mutual authentication required.")
