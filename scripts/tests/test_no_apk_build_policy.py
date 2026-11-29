@@ -417,10 +417,10 @@ jobs:
         )
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
 
-    def test_release_job_rejects_an_additional_push_branch(self):
+    def test_release_job_rejects_any_push_trigger(self):
         content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
-            "  push:\n    branches:\n      - INFINITY-0.11-VIRTUAL-DESKTOPS",
-            "  push:\n    branches:\n      - INFINITY-0.11-VIRTUAL-DESKTOPS\n      - main",
+            "  workflow_dispatch:",
+            "  push:\\n    branches:\\n      - main\\n  workflow_dispatch:",
             1,
         )
         self.assertTrue(audit_named_workflow("android-pr.yml", content))
