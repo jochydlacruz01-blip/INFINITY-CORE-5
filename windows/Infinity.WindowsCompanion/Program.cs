@@ -270,13 +270,22 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.MapGet("/v1/identity", () => Results.Ok(new CompanionIdentity(
-    settings.DeviceId,
-    "INFINITY Windows Companion",
-    "1.0.0",
-    "TLS 1.3 mutual certificate authentication",
-    "Remote capabilities are administrator-policy gated and default-deny",
-    capabilityPolicy.GetAllowedCapabilities().OrderBy(value => value, StringComparer.Ordinal).ToArray())));
+app.MapGet("/v1/identity", async (HttpContext context) =>
+{
+    var clientCertificate = await context.Connection.GetClientCertificateAsync();
+    if (clientCertificate is null) return Results.Unauthorized();
+    var fingerprint = CertificatePinning.ComputeSha256Pin(clientCertificate);
+    var deviceGrants = authorizedDevices.GetGrantedCapabilities(fingerprint);
+    var effectiveCapabilities = RemoteCapabilityPolicy.IntersectForDevice(
+        capabilityPolicy.GetAllowedCapabilities(), deviceGrants);
+    return Results.Ok(new CompanionIdentity(
+        settings.DeviceId,
+        "INFINITY Windows Companion",
+        "1.0.0",
+        "TLS 1.3 mutual certificate authentication",
+        "Remote capabilities require machine policy, per-device administrator grants and Android consent",
+        effectiveCapabilities.OrderBy(value => value, StringComparer.Ordinal).ToArray()));
+});
 
 app.MapGet("/v1/device/self", async (HttpContext context) =>
 {
@@ -316,9 +325,8 @@ app.MapPost("/v1/sessions", async (HttpContext context, SessionCreateRequest req
     try
     {
         var deviceGrants = authorizedDevices.GetGrantedCapabilities(fingerprint);
-        var effectiveCapabilities = capabilityPolicy.GetAllowedCapabilities()
-            .Where(capability => capability == "identity.read" || deviceGrants.Contains(capability))
-            .ToHashSet(StringComparer.Ordinal);
+        var effectiveCapabilities = RemoteCapabilityPolicy.IntersectForDevice(
+            capabilityPolicy.GetAllowedCapabilities(), deviceGrants);
         var grant = authorizedSessions.Create(
             fingerprint,
             request.Consent,
