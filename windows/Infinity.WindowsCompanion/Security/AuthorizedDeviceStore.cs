@@ -197,7 +197,7 @@ public sealed class AuthorizedDeviceStore
         DeviceRevocationSignal.NotifyService();
         new InfinityAuditLog().Write(
             "device.capabilities-updated", pin, null, "allowed",
-            grants.Length == 0 ? "remote-capabilities-cleared" : string.Join(",", grants.OrderBy(value => value, StringComparer.Ordinal)));
+            grants.Length == 0 ? "remote-capabilities-cleared" : string.Join(";", grants.OrderBy(value => value, StringComparer.Ordinal).Select(value => value switch { "remote.display" => "remote-display", "remote.input" => "remote-input", "file.transfer" => "file-transfer", _ => throw new InvalidOperationException("Unexpected capability.") })));
         return true;
     }
 
