@@ -5,9 +5,6 @@ on:
     branches:
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
       - INFINITY-0.11-VIRTUAL-DESKTOPS
-  push:
-    branches:
-      - INFINITY-0.11-VIRTUAL-DESKTOPS
   workflow_dispatch:
     inputs:
       build_validation_apk:
