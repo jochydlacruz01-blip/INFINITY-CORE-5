@@ -96,7 +96,8 @@ try {
             $keyUsage = [System.Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new($keyUsageRaw, $keyUsageRaw.Critical)
             $allowsDigitalSignature = $keyUsage.KeyUsages.HasFlag([System.Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature)
         }
-        $san = [System.Security.Cryptography.X509Certificates.X509SubjectAlternativeNameExtension]::new($sanRaw, $sanRaw.Critical)
+        $san = [System.Security.Cryptography.X509Certificates.X509SubjectAlternativeNameExtension]::new()
+        $san.CopyFrom($sanRaw)
         $expectedIp = $null
         $hostMatches = $false
         if ([System.Net.IPAddress]::TryParse($CertificateHostName, [ref]$expectedIp)) {
