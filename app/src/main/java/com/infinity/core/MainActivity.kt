@@ -1456,13 +1456,31 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                                 contentPadding = PaddingValues(horizontal = 7.dp, vertical = 1.dp),
                                 modifier = Modifier.testTag("infinity-workspace-tool-${tool.id}")
                             ) {
-                                Text(
-                                    "${tool.glyph}  ${tool.label}",
-                                    color = accent,
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = when (tool.id) {
+                                            "files" -> Icons.Default.FolderOpen
+                                            "apps" -> Icons.Default.Apps
+                                            "settings" -> Icons.Default.Palette
+                                            "connect" -> Icons.Default.Computer
+                                            "notes" -> Icons.Default.EditNote
+                                            else -> Icons.Default.Info
+                                        },
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        tool.label,
+                                        color = accent,
+                                        fontSize = 8.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
