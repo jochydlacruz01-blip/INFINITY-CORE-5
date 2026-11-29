@@ -283,9 +283,6 @@ public sealed class AuthorizedDeviceStore
         security.AddAccessRule(new RegistryAccessRule(
             new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
             RegistryRights.FullControl, AccessControlType.Allow));
-        security.AddAccessRule(new RegistryAccessRule(
-            new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
-            RegistryRights.ReadKey, AccessControlType.Allow));
         var serviceSid = CompanionServiceIdentity.GetServiceSid();
         var serviceRights = string.Equals(path, RegistryPath, StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(path, CapabilitiesPath, StringComparison.OrdinalIgnoreCase)
