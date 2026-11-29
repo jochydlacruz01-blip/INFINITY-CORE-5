@@ -86,13 +86,7 @@ if (-not (Test-Path -LiteralPath $sourceExe -PathType Leaf)) { throw "Published 
 $pfxSource = (Resolve-Path -LiteralPath $ServerCertificatePfx).Path
 if (-not (Test-Path -LiteralPath $pfxSource -PathType Leaf)) { throw "PFX file not found." }
 
-New-Item -ItemType Directory -Force -Path $installRoot, $dataRoot | Out-Null
-& icacls.exe $dataRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion data directory ACL." }
-
-Copy-Item -Path (Join-Path $publish "*") -Destination $installRoot -Recurse -Force
 $pfxTarget = Join-Path $dataRoot "server.pfx"
-Copy-Item -LiteralPath $pfxSource -Destination $pfxTarget -Force
 
 # The password is encrypted with machine-scope DPAPI; plaintext is never written to the registry or disk.
 $protectedAssembly = Join-Path $publish "System.Security.Cryptography.ProtectedData.dll"
@@ -106,7 +100,7 @@ try {
     $plainPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
     $passwordBytes = [Text.UTF8Encoding]::new($false, $true).GetBytes($plainPassword)
     $certificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
-        $pfxTarget,
+        $pfxSource,
         $plainPassword,
         [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet)
     try {
@@ -142,6 +136,15 @@ try {
     } finally {
         $certificate.Dispose()
     }
+
+    # Do not persist an unvalidated PFX or install binaries until the supplied certificate
+    # has passed password, private-key, validity, EKU, key-usage and SAN checks.
+    New-Item -ItemType Directory -Force -Path $installRoot, $dataRoot | Out-Null
+    & icacls.exe $dataRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion data directory ACL." }
+    Copy-Item -Path (Join-Path $publish "*") -Destination $installRoot -Recurse -Force
+    Copy-Item -LiteralPath $pfxSource -Destination $pfxTarget -Force
+
     $protectedBytes = [System.Security.Cryptography.ProtectedData]::Protect(
         $passwordBytes, $null, [System.Security.Cryptography.DataProtectionScope]::LocalMachine)
     $secretPath = Join-Path $dataRoot "server-password.dpapi"
