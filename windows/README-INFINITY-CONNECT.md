@@ -34,9 +34,9 @@ Use an elevated PowerShell 7.4+ session. Supply the publish directory and a PFX 
 1. Copies binaries, PFX and configuration to protected Program Files/ProgramData directories.
 2. Protects the PFX password using machine-scope Windows DPAPI; plaintext is not stored in the registry or a configuration file. The password ciphertext and PFX are ACL-restricted to SYSTEM and local Administrators.
 3. Requires an explicit private/VPN bind address assigned to a local interface and a stable non-empty device GUID.
-4. Installs the service as LocalSystem with delayed automatic startup.
-5. Configures SCM recovery actions (restart after 5, 15 and 60 seconds).
-6. Adds a Windows Firewall rule limited to the selected local address, TCP port, Private profile and requested remote subnet (default LocalSubnet).
+4. Installs the service as LocalSystem with manual startup; it remains stopped unless `-StartService` is explicitly supplied.
+5. Configures SCM recovery actions (restart after 5, 15 and 60 seconds) for a service that is explicitly started.
+6. Accepts only `LocalSubnet` or explicit private/VPN IP addresses for the firewall remote scope; broad aliases, DNS names, public, loopback and link-local addresses are rejected. No inbound firewall rule is created unless `-StartService` is supplied.
 
 ```powershell
 .\windows\scripts\Install-INFINITYCompanion.ps1 `
@@ -49,7 +49,23 @@ Use an elevated PowerShell 7.4+ session. Supply the publish directory and a PFX 
   -RemoteAddress LocalSubnet
 ```
 
-The PFX must include a current TLS server-auth certificate with its private key. Its SAN must match the host/IP used by Android; Android still verifies the trusted certificate fingerprint and hostname. The installer does not create router port forwarding or expose TCP/3389. For access across different networks, first establish a separately reviewed private VPN and bind to its private interface. Do not use a public bind address.
+The command above only installs the service and leaves it stopped. After the security review, activate it explicitly with `-StartService` (and use the narrowest private/VPN peer address scope possible):
+
+```powershell
+.\\windows\\scripts\\Install-INFINITYCompanion.ps1 `
+  -PublishDirectory .\\artifacts\\infinity-windows-companion `
+  -ServerCertificatePfx C:\\Secure\\infinity-server.pfx `
+  -BindAddress 192.168.1.20 `
+  -CertificateHostName 192.168.1.20 `
+  -DeviceId 11111111-1111-4111-8111-111111111111 `
+  -Port 7443 `
+  -RemoteAddress 100.64.12.34 `
+  -StartService
+```
+
+`-StartService` is an explicit activation step, not approval to enable remote display, input or file transfer; those capabilities remain disabled by default.
+
+The PFX must include a current TLS server-auth certificate with its private key. Its SAN must match the host/IP used by Android; Android still verifies the trusted certificate fingerprint and hostname. The installer does not create router port forwarding or expose TCP/3389. The Companion endpoint is not activated by default. For access across different networks, first establish a separately reviewed private VPN and bind to its private interface. Do not use a public bind address.
 
 The desktop console is published separately as `INFINITY-WINDOWS-COMPANION-DESKTOP-win-x64`. It requests elevation because approval, blocking, enabling and revocation are local administrator operations.
 
@@ -63,7 +79,7 @@ To additionally delete the protected PFX/password copies, pass `-RemoveProtected
 
 ## Security boundary and remaining acceptance
 
-- LocalSystem is used by this initial service package because the current registry and enrollment CA ACLs are explicitly provisioned for SYSTEM/Administrators. A dedicated virtual service identity is a hardening follow-up before broad production deployment.
+- LocalSystem is still used by this initial service package because the current registry and enrollment CA ACLs are explicitly provisioned for SYSTEM/Administrators. The installer now defaults to manual startup and leaves the service stopped; a dedicated virtual service identity remains a hardening follow-up before broad production deployment.
 - Local administrators and SYSTEM remain trusted principals. Keep the Windows host patched and limit local administrator access.
 - Sessions are in-memory and intentionally not restored after service restart. Android must re-authenticate the pinned Windows identity and create a fresh session after restart; an old bearer token is never replayed.
 - SCM recovery restarts the Windows service after unexpected termination. It does not silently restore desktop-control or file-transfer operations.
