@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -321,8 +322,8 @@ internal fun InfinityConnectRemoteDesktopPanel(
         }
     }
 
-    LaunchedEffect(remoteSessionId, remoteSessionToken, remoteDesktopEnabled, savedRdpCredentials) {
-        if (remoteDesktopEnabled && savedRdpCredentials != null && remoteSessionId.isNotBlank() &&
+    LaunchedEffect(remoteSessionId, remoteSessionToken, remoteDesktopEnabled, savedRdpCredentials, rememberRdpCredentials) {
+        if (remoteDesktopEnabled && rememberRdpCredentials && savedRdpCredentials != null && remoteSessionId.isNotBlank() &&
             remoteSessionToken.isNotBlank() && autoConnectAttemptedSession != remoteSessionId
         ) {
             autoConnectAttemptedSession = remoteSessionId
