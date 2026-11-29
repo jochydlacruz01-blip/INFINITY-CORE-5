@@ -411,8 +411,8 @@ jobs:
 
     def test_release_job_rejects_wrong_head_branch(self):
         content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8").replace(
-            "github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS'",
-            "github.event.pull_request.head.ref == 'main'",
+            'test "${EXPECTED_HEAD_BRANCH}" = "INFINITY-0.11-VIRTUAL-DESKTOPS"',
+            'test "${EXPECTED_HEAD_BRANCH}" = "main"',
             1,
         )
         self.assertTrue(audit_named_workflow("android-source-gate.yml", content))

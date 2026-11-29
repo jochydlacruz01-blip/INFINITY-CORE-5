@@ -189,7 +189,7 @@ def _release_validation_job_bounds(content: str) -> tuple[int, int, str] | None:
 
 
 def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
-    """Allow only the authorized 0.11 PR Release validation job with ephemeral signing."""
+    """Allow only the authorized 0.11 feature-branch Release preview job with ephemeral signing."""
     if path.name != "android-source-gate.yml":
         return False
     bounds = _release_validation_job_bounds(content)
@@ -217,9 +217,6 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
     # Keep the Release job behind the source gate and bind it to the exact commit.
     authorization = (
         "needs: verify",
-        "github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS'",
-        "github.event.pull_request.head.repo.full_name == github.repository",
-        "github.event.pull_request.base.ref == 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE'",
         "github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS'",
         "runs-on: ubuntu-latest",
         "contents: read",
@@ -229,6 +226,10 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
         "EXPECTED_HEAD_BRANCH",
         "EXPECTED_BASE_BRANCH",
         "EXPECTED_HEAD_REPOSITORY",
+        'test "${EXPECTED_HEAD_BRANCH}" = "INFINITY-0.11-VIRTUAL-DESKTOPS"',
+        'test "${EXPECTED_BASE_BRANCH}" = "INFINITY-PACK-14-REMOTE-FRAME-PIPELINE"',
+        'test "${EXPECTED_HEAD_REPOSITORY}" = "${GITHUB_REPOSITORY}"',
+        'test "${GITHUB_REF}" = "refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS"',
         "git rev-parse HEAD",
         "GITHUB_EVENT_NAME",
         "GITHUB_REF",
