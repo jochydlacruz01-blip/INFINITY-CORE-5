@@ -161,67 +161,109 @@ var fileTransferStore = new SecureFileTransferStore();
 var operationRegistry = new DeviceOperationRegistry();
 using var deviceRevocationSignal = DeviceRevocationSignal.CreateListener();
 using var stopRevocationMonitor = app.Lifetime.ApplicationStopping.Register(() => deviceRevocationSignal.Set());
+bool IsFingerprintAuthorizedForMonitor(string fingerprint)
+{
+    try { return authorizedDevices.IsFingerprintAuthorized(fingerprint); }
+    catch (Exception) { return false; }
+}
+
+bool IsFingerprintRevokedForMonitor(string fingerprint)
+{
+    try { return authorizedDevices.IsFingerprintRevoked(fingerprint); }
+    catch (Exception) { return false; }
+}
+
+IReadOnlySet<string> GetDeviceGrantsForMonitor(string fingerprint)
+{
+    try { return authorizedDevices.GetGrantedCapabilities(fingerprint); }
+    catch (Exception) { return new HashSet<string>(StringComparer.Ordinal); }
+}
+
 var revocationMonitor = Task.Run(() =>
 {
     while (!app.Lifetime.ApplicationStopping.IsCancellationRequested)
     {
-        // The named event is the fast path. A short timed audit is the fail-safe if the
-        // local-console process cannot open the global event because of Windows object ACLs.
-        deviceRevocationSignal.WaitOne(TimeSpan.FromSeconds(2));
-        if (app.Lifetime.ApplicationStopping.IsCancellationRequested) break;
-
-        // Expired sessions must revoke their operation leases too; otherwise a WebSocket
-        // established before the 15-minute deadline could outlive its bearer authorization.
-        foreach (var expiredSession in authorizedSessions.DrainExpiredSessions())
+        try
         {
-            var cancelled = operationRegistry.RevokeSession(
-                expiredSession.ClientFingerprint, expiredSession.SessionId);
-            auditLog.Write(
-                "session.expired",
-                expiredSession.ClientFingerprint,
-                expiredSession.SessionId,
-                cancelled ? "active-operations-cancelled" : "expired");
+            // The named event is the fast path. A short timed audit is the fail-safe if the
+            // local-console process cannot open the global event because of Windows object ACLs.
+            deviceRevocationSignal.WaitOne(TimeSpan.FromSeconds(2));
+            if (app.Lifetime.ApplicationStopping.IsCancellationRequested) break;
+
+            // Expired sessions must revoke their operation leases too; otherwise a WebSocket
+            // established before the 15-minute deadline could outlive its bearer authorization.
+            foreach (var expiredSession in authorizedSessions.DrainExpiredSessions())
+            {
+                var cancelled = operationRegistry.RevokeSession(
+                    expiredSession.ClientFingerprint, expiredSession.SessionId);
+                auditLog.TryWrite(
+                    "session.expired",
+                    expiredSession.ClientFingerprint,
+                    expiredSession.SessionId,
+                    cancelled ? "active-operations-cancelled" : "expired");
+            }
+
+            foreach (var activeSession in authorizedSessions.ActiveSessions)
+            {
+                if (!IsFingerprintAuthorizedForMonitor(activeSession.ClientFingerprint)) continue;
+                var deviceGrants = GetDeviceGrantsForMonitor(activeSession.ClientFingerprint);
+                var machineGrants = capabilityPolicy.GetAllowedCapabilities();
+                var lostGrant = activeSession.Capabilities.Any(capability =>
+                    capability != "identity.read" &&
+                    (!deviceGrants.Contains(capability) || !machineGrants.Contains(capability)));
+                if (!lostGrant) continue;
+
+                // A permission change invalidates every session and operation for that device.
+                // This is intentionally stricter than revoking only one capability: no stale
+                // session token can retain a subset of privileges after an admin edit.
+                var revokedSessions = authorizedSessions.RevokeDevice(activeSession.ClientFingerprint);
+                var cancelled = operationRegistry.DeactivateDevice(activeSession.ClientFingerprint);
+                auditLog.TryWrite(
+                    "device.capabilities-revoked",
+                    activeSession.ClientFingerprint,
+                    activeSession.SessionId,
+                    "revoked",
+                    $"sessions={revokedSessions};operations-cancelled={cancelled}");
+            }
+
+            foreach (var deviceFingerprint in authorizedSessions.ActiveDeviceFingerprints
+                         .Concat(operationRegistry.ActiveDeviceFingerprints)
+                         .Distinct(StringComparer.Ordinal))
+            {
+                if (IsFingerprintAuthorizedForMonitor(deviceFingerprint)) continue;
+                var terminalRevocation = IsFingerprintRevokedForMonitor(deviceFingerprint);
+                var revokedSessions = authorizedSessions.RevokeDevice(deviceFingerprint);
+                var cancelled = terminalRevocation
+                    ? operationRegistry.RevokeDevice(deviceFingerprint)
+                    : operationRegistry.DeactivateDevice(deviceFingerprint);
+                auditLog.TryWrite(
+                    terminalRevocation ? "device.revocation-signalled" : "device.block-signalled",
+                    deviceFingerprint,
+                    null,
+                    terminalRevocation ? "revoked" : "denied",
+                    $"sessions={revokedSessions};operations-cancelled={cancelled}");
+            }
         }
-
-        foreach (var activeSession in authorizedSessions.ActiveSessions)
+        catch (Exception)
         {
-            if (!authorizedDevices.IsFingerprintAuthorized(activeSession.ClientFingerprint)) continue;
-            var deviceGrants = authorizedDevices.GetGrantedCapabilities(activeSession.ClientFingerprint);
-            var machineGrants = capabilityPolicy.GetAllowedCapabilities();
-            var lostGrant = activeSession.Capabilities.Any(capability =>
-                capability != "identity.read" &&
-                (!deviceGrants.Contains(capability) || !machineGrants.Contains(capability)));
-            if (!lostGrant) continue;
+            // Any unexpected monitor failure triggers a fail-closed sweep. Audit storage
+            // and Registry reads are best-effort here; neither may terminate this watchdog.
+            var affectedDevices = new HashSet<string>(StringComparer.Ordinal);
+            try { affectedDevices.UnionWith(authorizedSessions.ActiveDeviceFingerprints); }
+            catch (Exception) { }
+            try { affectedDevices.UnionWith(operationRegistry.ActiveDeviceFingerprints); }
+            catch (Exception) { }
 
-            // A permission change invalidates every session and operation for that device.
-            // This is intentionally stricter than revoking only one capability: no stale
-            // session token can retain a subset of privileges after an admin edit.
-            var revokedSessions = authorizedSessions.RevokeDevice(activeSession.ClientFingerprint);
-            var cancelled = operationRegistry.DeactivateDevice(activeSession.ClientFingerprint);
-            auditLog.Write(
-                "device.capabilities-revoked",
-                activeSession.ClientFingerprint,
-                activeSession.SessionId,
-                "revoked",
-                $"sessions={revokedSessions};operations-cancelled={cancelled}");
-        }
+            foreach (var fingerprint in affectedDevices)
+            {
+                try { authorizedSessions.RevokeDevice(fingerprint); }
+                catch (Exception) { }
+                try { operationRegistry.DeactivateDevice(fingerprint); }
+                catch (Exception) { }
+            }
 
-        foreach (var deviceFingerprint in authorizedSessions.ActiveDeviceFingerprints
-                     .Concat(operationRegistry.ActiveDeviceFingerprints)
-                     .Distinct(StringComparer.Ordinal))
-        {
-            if (authorizedDevices.IsFingerprintAuthorized(deviceFingerprint)) continue;
-            var terminalRevocation = authorizedDevices.IsFingerprintRevoked(deviceFingerprint);
-            var revokedSessions = authorizedSessions.RevokeDevice(deviceFingerprint);
-            var cancelled = terminalRevocation
-                ? operationRegistry.RevokeDevice(deviceFingerprint)
-                : operationRegistry.DeactivateDevice(deviceFingerprint);
-            auditLog.Write(
-                terminalRevocation ? "device.revocation-signalled" : "device.block-signalled",
-                deviceFingerprint,
-                null,
-                terminalRevocation ? "revoked" : "denied",
-                $"sessions={revokedSessions};operations-cancelled={cancelled}");
+            auditLog.TryWrite("monitor.fail-closed", null, null, "failed");
+            Thread.Sleep(TimeSpan.FromMilliseconds(500));
         }
     }
 });
