@@ -48,8 +48,7 @@ class InfinityConnectCredentialVault(context: Context) {
     fun save(profileId: String, endpoint: String, secret: String): Boolean {
         if (!isValidIdentity(profileId, endpoint)) return false
         if (secret.isEmpty()) {
-            delete(profileId, endpoint)
-            return true
+            return delete(profileId, endpoint)
         }
 
         val clear = secret.toByteArray(StandardCharsets.UTF_8)
@@ -103,12 +102,16 @@ class InfinityConnectCredentialVault(context: Context) {
         }
     }
 
-    fun delete(profileId: String, endpoint: String) {
-        if (!isValidIdentity(profileId, endpoint)) return
-        prefs.edit()
-            .remove(storageId(profileId))
-            .remove(legacyStorageId(endpoint))
-            .commit()
+    fun delete(profileId: String, endpoint: String): Boolean {
+        if (!isValidIdentity(profileId, endpoint)) return false
+        return try {
+            prefs.edit()
+                .remove(storageId(profileId))
+                .remove(legacyStorageId(endpoint))
+                .commit()
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun decryptV2(profileId: String, endpoint: String, encoded: String): String? {
