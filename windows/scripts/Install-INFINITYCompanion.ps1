@@ -49,9 +49,13 @@ if (-not (Test-Path -LiteralPath $sourceExe -PathType Leaf)) { throw "Published 
 $pfxSource = (Resolve-Path -LiteralPath $ServerCertificatePfx).Path
 if (-not (Test-Path -LiteralPath $pfxSource -PathType Leaf)) { throw "PFX file not found." }
 
+$existing = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+if ($null -ne $existing -and $existing.Status -ne "Stopped") {
+    Stop-Service -Name $serviceName -Force
+    $existing.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+}
+
 New-Item -ItemType Directory -Force -Path $installRoot, $dataRoot | Out-Null
-& icacls.exe $dataRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion data directory ACL." }
 
 Copy-Item -Path (Join-Path $publish "*") -Destination $installRoot -Recurse -Force
 $pfxTarget = Join-Path $dataRoot "server.pfx"
@@ -131,14 +135,33 @@ try {
 $exe = Join-Path $installRoot $exeName
 $existing = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 if ($null -eq $existing) {
-    Invoke-Sc @("create", $serviceName, "binPath=", "`"$exe`"", "start=", "delayed-auto", "obj=", "LocalSystem")
+    Invoke-Sc @("create", $serviceName, "binPath=", "`"$exe`"", "start=", "delayed-auto", "obj=", "NT AUTHORITY\LocalService")
 } else {
-    if ($existing.Status -ne "Stopped") {
-        Stop-Service -Name $serviceName -Force
-        $existing.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
-    }
-    Invoke-Sc @("config", $serviceName, "binPath=", "`"$exe`"", "start=", "delayed-auto", "obj=", "LocalSystem")
+    Invoke-Sc @("config", $serviceName, "binPath=", "`"$exe`"", "start=", "delayed-auto", "obj=", "NT AUTHORITY\LocalService", "password=", "")
 }
+Invoke-Sc @("sidtype", $serviceName, "unrestricted")
+
+$serviceAccount = [System.Security.Principal.NTAccount]::new("NT SERVICE", $serviceName)
+$serviceSid = $serviceAccount.Translate([System.Security.Principal.SecurityIdentifier]).Value
+if ([string]::IsNullOrWhiteSpace($serviceSid)) { throw "Could not resolve the Companion service SID." }
+
+& icacls.exe $installRoot /inheritance:r /grant:r `
+    "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${serviceSid}:(OI)(CI)RX" /T /C | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion installation directory ACL." }
+
+& icacls.exe $dataRoot /inheritance:r /grant:r `
+    "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${serviceSid}:(OI)(CI)M" /T /C | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion data directory ACL." }
+
+foreach ($secretFile in @($pfxTarget, $secretPath)) {
+    & icacls.exe $secretFile /inheritance:r /grant:r `
+        "*S-1-5-18:F" "*S-1-5-32-544:F" "*${serviceSid}:R" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not restrict service read access to $secretFile." }
+}
+
+& $exe --initialize-authorization-store
+if ($LASTEXITCODE -ne 0) { throw "Could not initialize the service-scoped authorization registry." }
+
 Invoke-Sc @("description", $serviceName, "Secure INFINITY Companion endpoint; TLS 1.3 mutual authentication required.")
 Invoke-Sc @("failure", $serviceName, "reset=", "86400", "actions=", "restart/5000/restart/15000/restart/60000")
 Invoke-Sc @("failureflag", $serviceName, "1")
@@ -164,4 +187,4 @@ Write-Host "Endpoint: https://$($address.ToString()):$Port (mTLS required)"
 Write-Host "Certificate host: $CertificateHostName"
 Write-Host "Firewall remote scope: $RemoteAddress"
 Write-Host "SCM recovery: restart after 5s, 15s, then 60s."
-Write-Host "Service identity: LocalSystem. Keep the host patched and ProgramData ACL restricted."
+Write-Host "Service identity: NT AUTHORITY\LocalService with a dedicated service SID."
