@@ -41,6 +41,24 @@ if (-not $installerText.Contains('INFINITY_AUDIT_DIRECTORY') -or
     -not $installerText.Contains('INFINITY_TRANSFER_DIRECTORY')) {
     throw "Audit and transfer stores must use dedicated directories."
 }
+if (-not $installerText.Contains('Invoke-Sc @("sidtype", $serviceName, "unrestricted")') -or
+    -not $installerText.Contains('sc.exe showsid $serviceName') -or
+    -not $installerText.Contains('INFINITY_SERVICE_SID')) {
+    throw "The installer must enable and persist the SCM-assigned service SID."
+}
+foreach ($grant in @(
+    'Grant-ServiceSidAccess -Path $installRoot -Rights "RX"',
+    'Grant-ServiceSidAccess -Path $configRoot -Rights "RX"',
+    'Grant-ServiceSidAccess -Path $auditRoot -Rights "M"',
+    'Grant-ServiceSidAccess -Path $transferRoot -Rights "F"'
+)) {
+    if (-not $installerText.Contains($grant)) {
+        throw "Missing least-privilege service SID ACL grant: $grant"
+    }
+}
+if ($installerText.Contains('Grant-ServiceSidAccess -Path $dataRoot')) {
+    throw "The shared ProgramData parent must not grant service SID write access."
+}
 if (-not $installerText.Contains('foreach ($directory in @($dataRoot, $configRoot, $auditRoot, $transferRoot))')) {
     throw "Each data directory must receive an explicit protected ACL."
 }
