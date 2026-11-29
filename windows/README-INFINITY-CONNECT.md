@@ -27,6 +27,14 @@ dotnet publish .\windows\Infinity.WindowsCompanion\Infinity.WindowsCompanion.csp
 dotnet publish .\windows\Infinity.WindowsCompanion.Desktop\Infinity.WindowsCompanion.Desktop.csproj --configuration Release --runtime win-x64 --self-contained true --output .\artifacts\infinity-windows-companion-desktop
 ```
 
+Android CONNECT JVM unit tests (source validation only; this does not assemble or publish an APK):
+
+```bash
+gradle :app:testDebugUnitTest --stacktrace
+```
+
+The GitHub Actions workflow `INFINITY CONNECT Android Unit Tests` runs this task on the hardening branch and the INFINITY 0.11 pull request. The separate APK workflow remains disabled.
+
 ## Install the Windows service
 
 Use an elevated PowerShell 7.4+ session. Supply the publish directory and a PFX with a valid TLS server certificate. The installer:
