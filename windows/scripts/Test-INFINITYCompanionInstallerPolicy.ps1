@@ -17,8 +17,59 @@ if ($null -eq $policyAst) {
     throw "Resolve-RestrictedRemoteAddress was not found in the installer."
 }
 
-# Load only the real policy function; never execute installer side effects in this test.
+# Load only the real policy functions; never execute installer side effects in this test.
 Invoke-Expression $policyAst.Extent.Text
+
+$script:fakeFirewallRules = @()
+$script:fakeFirewallRemovalMode = "success"
+function Get-NetFirewallRule {
+    [CmdletBinding()]
+    param()
+    return @($script:fakeFirewallRules)
+}
+function Remove-NetFirewallRule {
+    [CmdletBinding()]
+    param([Parameter(ValueFromPipeline = $true)][object]$InputObject)
+    process {
+        if ($script:fakeFirewallRemovalMode -eq "throw") {
+            throw "simulated firewall provider failure"
+        }
+        if ($script:fakeFirewallRemovalMode -eq "no-op") { return }
+        $script:fakeFirewallRules = @($script:fakeFirewallRules | Where-Object { $_.Id -ne $InputObject.Id })
+    }
+}
+Invoke-Expression $firewallCleanupAst.Extent.Text
+$script:fakeFirewallRules = @(
+    [pscustomobject]@{ Id = "stale-infinity-rule"; DisplayName = "INFINITY Windows Companion HTTPS" },
+    [pscustomobject]@{ Id = "unrelated-rule"; DisplayName = "Other application HTTPS" }
+)
+Remove-ExistingFirewallRule -DisplayName "INFINITY Windows Companion HTTPS"
+if (@($script:fakeFirewallRules | Where-Object { $_.DisplayName -ieq "INFINITY Windows Companion HTTPS" }).Count -ne 0) {
+    throw "The firewall cleanup helper left a stale INFINITY rule behind."
+}
+$script:fakeFirewallRules = @(
+    [pscustomobject]@{ Id = "blocked-infinity-rule"; DisplayName = "INFINITY Windows Companion HTTPS" }
+)
+$script:fakeFirewallRemovalMode = "no-op"
+$firewallFailureCaught = $false
+try {
+    Remove-ExistingFirewallRule -DisplayName "INFINITY Windows Companion HTTPS"
+} catch {
+    $firewallFailureCaught = $_.Exception.Message -like "Could not verify/remove inbound firewall rule*"
+}
+if (-not $firewallFailureCaught) {
+    throw "Firewall cleanup must fail if the provider reports success but the stale rule remains."
+}
+$script:fakeFirewallRemovalMode = "throw"
+$firewallFailureCaught = $false
+try {
+    Remove-ExistingFirewallRule -DisplayName "INFINITY Windows Companion HTTPS"
+} catch {
+    $firewallFailureCaught = $_.Exception.Message -like "Could not verify/remove inbound firewall rule*"
+}
+if (-not $firewallFailureCaught) {
+    throw "Firewall provider failures must stop installation."
+}
 
 # Static ordering guards: reject/prompt-check the supplied PFX before persisting it or installing binaries.
 $installerText = Get-Content -LiteralPath $installer -Raw
@@ -33,19 +84,36 @@ if ($installerText.Contains('"start=", "demand"') -or $installerText.Contains('"
 if (-not $installerText.Contains('"start=", "disabled"')) {
     throw "The Companion service must be configured DISABLED before the identity migration is validated."
 }
-$firewallRemoval = $installerText.IndexOf('Remove-NetFirewallRule -DisplayName $firewallRule')
+$firewallCleanupAst = $ast.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq "Remove-ExistingFirewallRule"
+}, $true)
+if ($null -eq $firewallCleanupAst) {
+    throw "Remove-ExistingFirewallRule was not found in the installer."
+}
+$firewallCleanupText = $firewallCleanupAst.Extent.Text
+if (-not $firewallCleanupText.Contains('Get-NetFirewallRule -ErrorAction Stop') -or
+    -not $firewallCleanupText.Contains('Remove-NetFirewallRule -ErrorAction Stop') -or
+    -not $firewallCleanupText.Contains('$remainingRules.Count -gt 0') -or
+    $firewallCleanupText.Contains('SilentlyContinue')) {
+    throw "Firewall cleanup must fail closed and verify that every matching rule was removed."
+}
+
+$firewallCleanupCall = $installerText.IndexOf('Remove-ExistingFirewallRule -DisplayName $firewallRule')
 $existingServiceDisable = $installerText.IndexOf('Invoke-Sc @("config", $serviceName, "start=", "disabled")')
 $existingServiceStop = $installerText.IndexOf('Stop-Service -Name $serviceName -Force')
 $activationGuard = $installerText.IndexOf('if ($StartService)')
 $activationRefusal = $installerText.IndexOf('activation is blocked', [StringComparison]::OrdinalIgnoreCase)
 $firstFilesystemMutation = $installerText.IndexOf('New-Item -ItemType Directory')
-if ($firewallRemoval -lt 0 -or $existingServiceDisable -lt 0 -or $existingServiceStop -lt 0 -or
-    $activationGuard -lt $existingServiceDisable -or $activationGuard -gt $firstFilesystemMutation -or
-    $activationRefusal -lt $activationGuard -or $firewallRemoval -gt $existingServiceDisable) {
-    throw "The installer must remove the inbound rule, disable/stop any existing instance, and reject activation before writing installation files."
+if ($firewallCleanupCall -lt 0 -or $existingServiceDisable -lt 0 -or $existingServiceStop -lt 0 -or
+    $activationGuard -lt $existingServiceStop -or $activationGuard -gt $firstFilesystemMutation -or
+    $activationRefusal -lt $activationGuard -or $firewallCleanupCall -lt $existingServiceStop) {
+    throw "The installer must attempt service disable/stop and verified firewall cleanup before refusing activation or writing files."
 }
-if ($existingServiceDisable -gt $certificateLoad -or $existingServiceStop -gt $certificateLoad) {
-    throw "An older Companion instance must be disabled and stopped before PFX validation or installation work."
+if ($existingServiceDisable -gt $certificateLoad -or $existingServiceStop -gt $certificateLoad -or
+    $firewallCleanupCall -gt $certificateLoad) {
+    throw "An older Companion instance and its inbound firewall rule must be neutralized before PFX validation or installation work."
 }
 if ($installerText.Contains('Invoke-Sc @("start", $serviceName)') -or
     $installerText.Contains('New-NetFirewallRule')) {
@@ -94,11 +162,7 @@ if (-not $installerText.Contains('KeySize -ge 256') -or
     -not $installerText.Contains('1.2.840.113549.1.1.5')) {
     throw "The installer must reject undersized keys and legacy SHA-1 signatures."
 }
-# Service activation remains intentionally absent until the virtual/restricted
-# SCM token integration tests pass. The installer must remove stale firewall rules.
-if (-not $installerText.Contains('Remove-NetFirewallRule -DisplayName $firewallRule')) {
-    throw "The installer must remove any stale inbound firewall rule while activation is blocked."
-}
+# Service activation remains intentionally absent until the virtual/restricted SCM token integration tests pass.
 
 
 function Assert-Accepted([string]$Value, [string]$Expected) {

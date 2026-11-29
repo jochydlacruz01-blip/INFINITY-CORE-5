@@ -1,6 +1,6 @@
 # INFINITY Windows Companion — Service identity access matrix
 
-**Status:** design and source audit only. The service remains `LocalSystem`, configured DISABLED and stopped. The installer rejects `-StartService` before side effects and removes stale inbound firewall rules. This document does not authorize service start, remote capability activation, or a production identity change.
+**Status:** design and source audit only. The service remains `LocalSystem`, configured DISABLED and stopped. The installer attempts to disable/stop any previous instance and verifies removal of its inbound firewall rule before installation; it aborts on cleanup failure. `-StartService` is blocked, and the executable refuses LocalSystem, interactive, administrator, or service-SID-less runtime tokens. This document does not authorize service start, remote capability activation, or a production identity change.
 
 ## Runtime access traced to source
 
@@ -23,7 +23,7 @@
 ## Prerequisites and remaining blockers before changing identity
 
 1. **Remote self-revocation no longer writes the main authorization registry.** The DELETE endpoint now fails closed with HTTP 403 and directs permanent revocation to the elevated local console. This removes the need for the service SID to write the authorization key. A separately brokered remote self-revocation feature would require its own security review.
-2. **Data paths are now separated.** The installer places PFX/DPAPI in Configuration, audit in Audit and transfer payloads in Transfers, protects each directory independently, enables the SCM service SID as an unrestricted supplemental token group, and provisions service-SID ACLs on the dedicated subtrees. The service account remains LocalSystem, startup is DISABLED, `-StartService` is rejected before side effects, and stale inbound firewall rules are removed.
+2. **Data paths are now separated.** The installer places PFX/DPAPI in Configuration, audit in Audit and transfer payloads in Transfers, protects each directory independently, enables the SCM service SID as an unrestricted supplemental token group, and provisions service-SID ACLs on the dedicated subtrees. The service account remains LocalSystem and startup is DISABLED. Installer preflight neutralizes existing instances and verifies firewall cleanup; runtime code rejects LocalSystem/admin/interactive/service-SID-less tokens.
 3. **Named event DACL is now explicit.** `DeviceRevocationSignal` creates the global event with a protected SDDL DACL for SYSTEM, Administrators and the service SID, granting only ModifyState + Synchronize. It rejects an already-existing event rather than trusting an object created by another process.
 4. **Transfer ACL preservation is corrected.** The installer recursively grants the service SID on the Transfers subtree, and `SecureFileTransferStore` includes that SID when it creates protected per-device folders. The shared ProgramData parent remains SYSTEM/Administrators only.
 5. **Machine-scope DPAPI is not a per-account authorization boundary.** Protect the ciphertext file with the service SID Read and SYSTEM/Administrators Modify; never rely on DPAPI LocalMachine alone to isolate the password.
@@ -54,4 +54,4 @@ Target ACLs:
 
 ## Current decision
 
-**Keep LocalSystem unchanged for now and keep the service DISABLED.** The installer enables the unrestricted service SID as a supplemental token group and provisions ACLs, but this does not restrict LocalSystem. `-StartService` is blocked and the installer removes inbound firewall rules until the real SCM-token integration harness proves the candidate virtual/restricted identity. This matrix and the DACL tests are not evidence of successful access under that token.
+**Keep LocalSystem unchanged for now and keep the service DISABLED.** The installer enables the unrestricted service SID as a supplemental token group and provisions ACLs, but this does not restrict LocalSystem. Installer preflight disables/stops an existing instance and verifies its inbound firewall rule is removed; any cleanup failure aborts. `-StartService` is blocked, and runtime code rejects LocalSystem/admin/interactive tokens. A real SCM-token integration harness must still prove the candidate virtual account and restricted service SID before activation. This matrix and the DACL tests are not evidence of successful access under that token.

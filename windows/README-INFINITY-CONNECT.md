@@ -41,22 +41,23 @@ The GitHub Actions workflow `INFINITY CONNECT Android Unit Tests` runs this task
 
 The installer is currently limited to preparing the Companion; it is **not approved for activation**. Use an elevated PowerShell 7.4+ session and supply the publish directory and a valid TLS server certificate PFX. The installer:
 
-1. Validates the PFX (password, private key, validity, serverAuth EKU, key usage, SAN, key strength and signature algorithm) before persisting it or copying binaries.
-2. Separates ProgramData into protected `Configuration`, `Audit` and `Transfers` directories. The PFX and DPAPI ciphertext are stored only under `Configuration`; audit rotation and transfers use separate paths.
-3. Provisions service-SID ACLs for Configuration Read, Audit Modify, Transfers FullControl and Program Files Read/Execute. The shared ProgramData parent receives traversal/read only.
-4. Creates/configures the service as `LocalSystem` with **disabled** startup and removes any existing inbound firewall rule. The service-SID ACLs are only preparatory: an unrestricted service SID does not remove LocalSystem's powerful privileges.
-5. Rejects `-StartService` before any installation side effects. Activation and firewall-rule creation remain blocked until a Windows integration test proves the effective access boundaries under a real virtual/restricted SCM service token.
+1. First attempts to disable and stop any existing Companion service and removes its named inbound firewall rule. It verifies the rule is gone; if service shutdown or firewall cleanup fails, installation aborts before PFX validation or file replacement.
+2. Validates the PFX (password, private key, validity, serverAuth EKU, key usage, SAN, key strength and signature algorithm) before persisting it or copying binaries.
+3. Separates ProgramData into protected `Configuration`, `Audit` and `Transfers` directories. The PFX and DPAPI ciphertext are stored only under `Configuration`; audit rotation and transfers use separate paths.
+4. Provisions service-SID ACLs for Configuration Read, Audit Modify, Transfers FullControl and Program Files Read/Execute. The shared ProgramData parent receives traversal/read only.
+5. Creates/configures the service as `LocalSystem` with **disabled** startup. The service-SID ACLs are only preparatory: an unrestricted service SID does not remove LocalSystem's powerful privileges.
+6. Rejects `-StartService` after neutralizing any previous instance. The executable also refuses to host its network endpoint under LocalSystem, an interactive process, an administrator token, or a token without its service SID. Activation remains blocked until a Windows integration test proves effective access under a real virtual/restricted SCM service token.
 
 Example preparation command (does not start the service or open a firewall port):
 
 ```powershell
-.\\windows\\scripts\\Install-INFINITYCompanion.ps1 \\
-  -PublishDirectory .\\artifacts\\infinity-windows-companion \\
-  -ServerCertificatePfx C:\\Secure\\infinity-server.pfx \\
-  -BindAddress 192.168.1.20 \\
-  -CertificateHostName 192.168.1.20 \\
-  -DeviceId 11111111-1111-4111-8111-111111111111 \\
-  -Port 7443 \\
+.\windows\scripts\Install-INFINITYCompanion.ps1 `
+  -PublishDirectory .\artifacts\infinity-windows-companion `
+  -ServerCertificatePfx C:\Secure\infinity-server.pfx `
+  -BindAddress 192.168.1.20 `
+  -CertificateHostName 192.168.1.20 `
+  -DeviceId 11111111-1111-4111-8111-111111111111 `
+  -Port 7443 `
   -RemoteAddress LocalSubnet
 ```
 
@@ -148,10 +149,4 @@ La siguiente tabla resume las operaciones del servicio. El instalador ya provisi
 | Evento global de revocación | Crear/esperar; consola local abre y señala | DACL SDDL protegida y explícita para SYSTEM, Administrators y service SID, con ModifyState + Synchronize. Falta probar señalización cruzada con token SCM real. |
 | Bind de red y ejecución como servicio | Permisos de servicio y red | Deben verificarse con la identidad candidata en CI Windows, sin instalar el servicio real. |
 
-**Decisión actual:** mantener `LocalSystem` únicamente como identidad temporal y el servicio DISABLED/detenido. El instalador rechaza `-StartService` y elimina reglas de firewall entrantes existentes. Las ACL explícitas no reducen los privilegios de SYSTEM; falta demostrar acceso efectivo con un token SCM virtual/restringido antes de habilitar el servicio. Antes de cambiar a `NT SERVICE\\...`, añadir pruebas Windows que ejerciten PFX/DPAPI, validación de CA pública sin acceso a su clave privada, límites de registro, creación/lectura/borrado de transferencias, append/rotación de auditoría, señal del evento y red. La clave privada de la CA no se debe conceder al servicio.
-
-**Importante:** el servicio continúa configurado como `LocalSystem` en esta fase, pero el inicio está DISABLED. El instalador rechaza la activación y elimina reglas entrantes. Habilitar el SID y conceder ACLs no restringe los privilegios heredados de LocalSystem. No se cambia la identidad ni se permite activar el servicio hasta probar el acceso efectivo con un token SCM real (PFX/DPAPI, CA pública sin clave privada, registro, transferencias, auditoría, evento y red) y confirmar que el enrollment local sigue funcionando.
-habilita el service SID y concede ACLs explícitas a cada recurso, pero eso no restringe los
-privilegios heredados de LocalSystem. No se cambia la identidad hasta probar el acceso efectivo
-con un token SCM real (PFX/DPAPI, CA pública sin clave privada, registro, transferencias,
-auditoría, evento y red) y confirmar que el enrollment local sigue funcionando.
+**Decisión actual:** mantener `LocalSystem` únicamente como identidad temporal y el servicio DISABLED/detenido. El instalador intenta deshabilitar/detener cualquier instancia previa y verifica la eliminación de su regla de firewall antes de validar el PFX; cualquier fallo aborta la instalación. `-StartService` está bloqueado y el propio ejecutable rechaza LocalSystem, procesos interactivos, tokens administradores y tokens sin el service SID. Las ACL explícitas no reducen por sí solas los privilegios de SYSTEM. Falta demostrar acceso efectivo con un token SCM virtual y service SID restringido antes de habilitar el servicio. Las pruebas pendientes deben ejercitar PFX/DPAPI, lectura de CA pública sin acceso a su clave privada, Registro, transferencias, auditoría, evento y red. La clave privada de la CA nunca se concederá al servicio.

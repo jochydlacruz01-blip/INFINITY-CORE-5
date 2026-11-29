@@ -63,24 +63,58 @@ function Invoke-Sc([string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "sc.exe failed ($LASTEXITCODE): $($Arguments -join ' ')" }
 }
 
+function Remove-ExistingFirewallRule([string]$DisplayName) {
+    if ([string]::IsNullOrWhiteSpace($DisplayName)) {
+        throw "A firewall display name is required for safe cleanup."
+    }
+    try {
+        $matchingRules = @(Get-NetFirewallRule -ErrorAction Stop | Where-Object { $_.DisplayName -ieq $DisplayName })
+        if ($matchingRules.Count -gt 0) {
+            $matchingRules | Remove-NetFirewallRule -ErrorAction Stop
+        }
+        $remainingRules = @(Get-NetFirewallRule -ErrorAction Stop | Where-Object { $_.DisplayName -ieq $DisplayName })
+        if ($remainingRules.Count -gt 0) {
+            throw "One or more matching inbound firewall rules remain after removal."
+        }
+    } catch {
+        throw "Could not verify/remove inbound firewall rule '$DisplayName': $($_.Exception.Message)"
+    }
+}
+
 # First neutralize any older installation, before PFX validation or file replacement.
-# Remove the inbound rule, disable SCM startup, and stop an already-running instance.
-Remove-NetFirewallRule -DisplayName $firewallRule -ErrorAction SilentlyContinue
+# Attempt both service shutdown and firewall cleanup even if one operation fails.
+$deactivationFailures = [System.Collections.Generic.List[string]]::new()
 $existingService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 if ($null -ne $existingService) {
-    Invoke-Sc @("config", $serviceName, "start=", "disabled")
-    if ($existingService.Status -eq "StopPending") {
-        $existingService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
-    } elseif ($existingService.Status -ne "Stopped") {
-        Stop-Service -Name $serviceName -Force
-        $existingService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+    try {
+        Invoke-Sc @("config", $serviceName, "start=", "disabled")
+    } catch {
+        $deactivationFailures.Add("disable service: $($_.Exception.Message)")
     }
+    try {
+        if ($existingService.Status -eq "StopPending") {
+            $existingService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+        } elseif ($existingService.Status -ne "Stopped") {
+            Stop-Service -Name $serviceName -Force
+            $existingService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+        }
+    } catch {
+        $deactivationFailures.Add("stop service: $($_.Exception.Message)")
+    }
+}
+try {
+    Remove-ExistingFirewallRule -DisplayName $firewallRule
+} catch {
+    $deactivationFailures.Add("remove inbound firewall rule: $($_.Exception.Message)")
+}
+if ($deactivationFailures.Count -gt 0) {
+    throw "Refusing installation because the previous Companion instance could not be fully neutralized: $($deactivationFailures -join '; ')"
 }
 
 # LocalSystem is not approved for activation. If requested, leave the old instance
 # disabled/stopped with its inbound firewall rule removed, then refuse installation.
 if ($StartService) {
-    throw "INFINITY Companion activation is blocked: the existing service was disabled/stopped and its inbound firewall rule removed. LocalSystem is not an approved runtime identity; complete real SCM-token least-privilege validation before enabling service startup."
+    throw "INFINITY Companion activation is blocked: the existing service was disabled/stopped and its inbound firewall rule was verified removed. LocalSystem is not an approved runtime identity; complete real SCM-token least-privilege validation before enabling service startup."
 }
 
 $validatedRemoteAddresses = Resolve-RestrictedRemoteAddress -Value $RemoteAddress
