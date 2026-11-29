@@ -31,6 +31,7 @@ public sealed class LocalEnrollmentCertificateAuthority
         {
             using var authority = existing[0];
             ValidateAuthority(authority, requirePrivateKey: true);
+            ApplyRestrictedPrivateKeyAcl(authority);
             return authority.Thumbprint ?? throw new InvalidOperationException("The enrollment CA has no thumbprint.");
         }
 
@@ -54,6 +55,7 @@ public sealed class LocalEnrollmentCertificateAuthority
                 X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet);
             ValidateAuthority(machineCertificate, requirePrivateKey: true);
             store.Add(machineCertificate);
+            ApplyRestrictedPrivateKeyAcl(machineCertificate);
             return machineCertificate.Thumbprint
                 ?? throw new InvalidOperationException("The enrollment CA thumbprint could not be read.");
         }
@@ -231,6 +233,55 @@ public sealed class LocalEnrollmentCertificateAuthority
                 CryptographicOperations.ZeroMemory(challenge);
                 CryptographicOperations.ZeroMemory(signature);
             }
+        }
+    }
+
+    /// <summary>
+    /// Restricts the persisted machine CNG key to LocalSystem and elevated Administrators.
+    /// The service currently runs as LocalSystem; local CA administration remains elevated-only.
+    /// </summary>
+    private static void ApplyRestrictedPrivateKeyAcl(X509Certificate2 certificate)
+    {
+        using var privateKey = certificate.GetECDsaPrivateKey()
+            ?? throw new CryptographicException("The enrollment CA private key is unavailable.");
+        if (privateKey is not ECDsaCng cngKey)
+            throw new CryptographicException("The enrollment CA must use the Windows CNG software key provider.");
+
+        var uniqueName = cngKey.Key.UniqueName;
+        if (string.IsNullOrWhiteSpace(uniqueName))
+            throw new CryptographicException("The enrollment CA machine key has no stable provider name.");
+
+        using var machineKey = CngKey.Open(
+            uniqueName,
+            CngProvider.MicrosoftSoftwareKeyStorageProvider,
+            CngKeyOpenOptions.MachineKey);
+
+        var descriptor = new RawSecurityDescriptor(
+            "O:SYG:SYD:P(A;;GA;;;SY)(A;;GA;;;BA)");
+        var descriptorBytes = new byte[descriptor.BinaryLength];
+        descriptor.GetBinaryForm(descriptorBytes, 0);
+        machineKey.SetProperty(new CngProperty(
+            "Security Descr",
+            descriptorBytes,
+            CngPropertyOptions.Persist));
+        CryptographicOperations.ZeroMemory(descriptorBytes);
+
+        var persisted = machineKey.GetProperty("Security Descr", CngPropertyOptions.None).GetValue();
+        try
+        {
+            var actual = new RawSecurityDescriptor(persisted, 0);
+            var expected = new RawSecurityDescriptor("O:SYG:SYD:P(A;;GA;;;SY)(A;;GA;;;BA)");
+            if (!actual.DiscretionaryAclProtected ||
+                !string.Equals(
+                    actual.GetSddlForm(AccessControlSections.Access),
+                    expected.GetSddlForm(AccessControlSections.Access),
+                    StringComparison.Ordinal))
+                throw new CryptographicException(
+                    "The enrollment CA private-key ACL could not be restricted to SYSTEM and Administrators.");
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(persisted);
         }
     }
 
