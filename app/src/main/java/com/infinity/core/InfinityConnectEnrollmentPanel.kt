@@ -285,6 +285,10 @@ internal fun InfinityConnectEnrollmentPanel(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
+            Text(
+                "La huella anterior identifica el certificado TLS del PC. Esta CA raíz es una confianza adicional separada: no sustituye el pin del servidor ni la validación del nombre/IP.",
+                style = MaterialTheme.typography.bodySmall
+            )
             OutlinedButton(
                 enabled = !busy && serverCaPin.replace(":", "").replace(" ", "")
                     .matches(Regex("[A-Fa-f0-9]{64}")),
