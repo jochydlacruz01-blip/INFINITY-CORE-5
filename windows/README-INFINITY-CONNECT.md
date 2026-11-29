@@ -104,6 +104,24 @@ la operación falla cerrada. La prueba Windows
 comprueba el descriptor persistido. Esta medida no sustituye la validación de permisos efectivos
 en un PC Windows real.
 
+### Inventario previo a reducir privilegios del servicio
+
+La revisión estática identifica estos accesos que deben asignarse explícitamente antes de cambiar la identidad del servicio:
+
+| Recurso | Acceso del servicio observado/necesario | Nota de seguridad |
+|---|---|---|
+| PFX TLS y configuración protegida | Lectura | El proceso carga el PFX con DPAPI de ámbito máquina; la cuenta nueva necesitará leer los archivos protegidos. |
+| Certificado público de la CA de enrolamiento en LocalMachine\My | Lectura | La validación de clientes usa la parte pública; el servicio no necesita firmar certificados. |
+| Clave privada de la CA de enrolamiento | No requerido por el flujo del servicio | La emisión y administración de certificados se ejecutan desde consola elevada; la ACL permanece SYSTEM/Administrators. |
+| Registro de dispositivos autorizados | Lectura | El servicio consulta el estado aprobado/bloqueado/revocado. |
+| Registro de metadatos de dispositivos | Lectura y escritura | `TouchLastSeen` actualiza la última conexión; la ACL actual concede escritura a SYSTEM/Administrators. |
+| Directorio ProgramData de transferencias | Control sobre archivos y subdirectorios | El almacén aplica ACL protegida y agrega la identidad que lo inicializa; la migración desde la ACL existente debe ser provisionada por el instalador. |
+| Directorio y archivos de auditoría | Crear, anexar y rotar | Debe fijarse una ACL explícita para la identidad del servicio y Administrators. |
+| Evento global de revocación | Crear/esperar; consola local abre y señala | La ACL del objeto de sincronización debe diseñarse explícitamente para la cuenta del servicio y administradores. |
+| Bind de red y ejecución como servicio | Permisos de servicio y red | Deben verificarse con la identidad candidata en CI Windows, sin instalar el servicio real. |
+
+**Decisión actual:** mantener `LocalSystem` y el inicio manual detenido por defecto. No cambiar a `NT SERVICE\\...` hasta implementar ACLs explícitas para registro de metadatos, transferencias, auditoría y evento de revocación; validar lectura del PFX/configuración y la carga de certificados; y añadir pruebas Windows que comprueben permisos efectivos con la identidad candidata. La clave privada de la CA no se debe conceder al servicio.
+
 **Importante:** el servicio continúa configurado como `LocalSystem` en esta fase. No se cambia su
 identidad hasta completar el inventario de acceso a certificados, registro, directorios de
 transferencia y señal de revocación, y probar el modelo de cuenta virtual sin romper el
