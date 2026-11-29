@@ -11,6 +11,51 @@ namespace Infinity.WindowsCompanion.Tests;
 public sealed class AuthorizedDeviceStoreTests
 {
     [Fact]
+    public void EnrollmentAuthorityPrivateKeyIsRestrictedToSystemAndAdministrators()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        LocalEnrollmentCertificateAuthority.Initialize();
+        using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
+        store.Open(OpenFlags.ReadOnly);
+        var matches = store.Certificates.Find(
+            X509FindType.FindBySubjectDistinguishedName,
+            "CN=INFINITY CONNECT Local Enrollment CA",
+            validOnly: false);
+        try
+        {
+            var authority = Assert.Single(matches.Cast<X509Certificate2>());
+            using var ecdsa = authority.GetECDsaPrivateKey();
+            var cng = Assert.IsType<ECDsaCng>(ecdsa);
+            using var machineKey = CngKey.Open(
+                cng.Key.UniqueName,
+                CngProvider.MicrosoftSoftwareKeyStorageProvider,
+                CngKeyOpenOptions.MachineKey);
+
+            var descriptorBytes = machineKey
+                .GetProperty("Security Descr", CngPropertyOptions.None)
+                .GetValue();
+            try
+            {
+                var descriptor = new RawSecurityDescriptor(descriptorBytes, 0);
+                Assert.NotNull(descriptor.DiscretionaryAcl);
+                Assert.NotEqual(0, descriptor.ControlFlags & ControlFlags.DiscretionaryAclProtected);
+                Assert.Equal(
+                    "D:P(A;;GA;;;SY)(A;;GA;;;BA)",
+                    descriptor.GetSddlForm(AccessControlSections.Access));
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(descriptorBytes);
+            }
+        }
+        finally
+        {
+            foreach (var certificate in matches) certificate.Dispose();
+        }
+    }
+
+    [Fact]
     public void LocalApprovalPersistsAndRevocationBlocksTheNextAuthorizationCheck()
     {
         if (!OperatingSystem.IsWindows()) return;
