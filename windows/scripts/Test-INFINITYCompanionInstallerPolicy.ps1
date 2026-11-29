@@ -43,7 +43,7 @@ if (-not $installerText.Contains('INFINITY_AUDIT_DIRECTORY') -or
 }
 if (-not $installerText.Contains('Invoke-Sc @("sidtype", $serviceName, "unrestricted")') -or
     -not $installerText.Contains('sc.exe showsid $serviceName') -or
-    -not $installerText.Contains('INFINITY_SERVICE_SID')) {
+    -not $installerText.Contains('INFINITY_SERVICE_SID", $null, "Machine')) {
     throw "The installer must enable and persist the SCM-assigned service SID."
 }
 foreach ($grant in @(
