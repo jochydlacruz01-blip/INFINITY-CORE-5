@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - INFINITY-0.9
+      - INFINITY-AURORA-NEXT-INTEGRATED
   workflow_dispatch:
 
 permissions:
