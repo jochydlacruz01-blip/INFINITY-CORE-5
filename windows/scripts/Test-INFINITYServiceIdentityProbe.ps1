@@ -67,7 +67,7 @@ try {
     }
 
     $initialBinPath = '"{0}" --service-name "{1}" --root "{2}" --results "{3}" --service-sid "PENDING" --program-files-test "{4}"' -f $probeExe, $serviceName, $root, $resultsPath, $programFilesTestRoot
-    Invoke-Sc @("create", $serviceName, "binPath=", $initialBinPath, "start=", "demand", "obj=", $accountName, "password=", "")
+    Invoke-Sc @("create", $serviceName, "binPath=", $initialBinPath, "start=", "demand")
     $serviceCreated = $true
     Invoke-Sc @("sidtype", $serviceName, "restricted")
     $serviceSid = ([System.Security.Principal.NTAccount]::new("NT SERVICE", $serviceName)).Translate([System.Security.Principal.SecurityIdentifier])
@@ -98,7 +98,7 @@ try {
     }
 
     $binPath = '"{0}" --service-name "{1}" --root "{2}" --results "{3}" --service-sid "{4}" --program-files-test "{5}"' -f (Join-Path $binRoot "Infinity.ServiceIdentityProbe.exe"), $serviceName, $root, $resultsPath, $serviceSid.Value, $programFilesTestRoot
-    Invoke-Sc @("config", $serviceName, "binPath=", $binPath, "start=", "demand", "obj=", $accountName, "password=", "")
+    Invoke-Sc @("config", $serviceName, "binPath=", $binPath, "start=", "demand", "obj=", $accountName)
     Invoke-Sc @("start", $serviceName)
 
     $service = Get-Service -Name $serviceName
