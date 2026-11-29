@@ -332,6 +332,12 @@ public sealed class AuthorizedDeviceStoreTests
             Assert.Throws<ArgumentException>(() =>
                 AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(pin, new[] { "unknown.capability" }));
 
+            // Blocking clears grants; re-enabling the certificate never restores them.
+            Assert.True(AuthorizedDeviceStore.BlockFromLocalConsole(pin));
+            Assert.Empty(store.GetGrantedCapabilities(pin));
+            Assert.True(AuthorizedDeviceStore.EnableFromLocalConsole(pin));
+            Assert.Empty(store.GetGrantedCapabilities(pin));
+
             Assert.True(AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(pin, Array.Empty<string>()));
             Assert.Empty(store.GetGrantedCapabilities(pin));
         }
