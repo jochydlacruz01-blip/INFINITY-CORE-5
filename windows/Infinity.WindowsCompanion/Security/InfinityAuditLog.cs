@@ -7,6 +7,20 @@ public sealed class InfinityAuditLog
 {
     private const long MaximumLogBytes = 2 * 1024 * 1024;
     private static readonly object Gate = new();
+    private static readonly HashSet<string> AllowedOutcomes = new(StringComparer.Ordinal)
+    {
+        "allowed",
+        "denied",
+        "revoked",
+        "failed",
+        "active-operations-cancelled",
+        "expired",
+        "renewed",
+        "already-inactive",
+        "deleted",
+        "filesystem-delete-failed",
+        "not-found"
+    };
     private readonly string directoryPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
         "INFINITY",
@@ -19,7 +33,7 @@ public sealed class InfinityAuditLog
         if (eventCode.Length is < 1 or > 48 ||
             eventCode.Any(character => !(character is >= 'a' and <= 'z' or '.' or '-')))
             throw new ArgumentException("Audit event code is invalid.", nameof(eventCode));
-        if (outcome is not ("allowed" or "denied" or "revoked" or "failed"))
+        if (!IsValidOutcome(outcome))
             throw new ArgumentException("Audit outcome is invalid.", nameof(outcome));
 
         var normalizedFingerprint = certificateSha256 is null
@@ -62,6 +76,9 @@ public sealed class InfinityAuditLog
             stream.Flush(flushToDisk: true);
         }
     }
+
+    internal static bool IsValidOutcome(string outcome) =>
+        !string.IsNullOrEmpty(outcome) && AllowedOutcomes.Contains(outcome);
 
     private sealed record AuditRecord(
         DateTimeOffset TimestampUtc,
