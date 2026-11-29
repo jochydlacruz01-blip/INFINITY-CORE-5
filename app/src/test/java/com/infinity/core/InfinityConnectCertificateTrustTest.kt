@@ -31,7 +31,9 @@ class InfinityConnectCertificateTrustTest {
     @Test fun acceptsOnlyThePinnedStrongSelfSignedCaAsPrivateServerTrustAnchor() {
         val certificate = testRootCa()
         val pin = InfinityConnectCertificateTrust.sha256Fingerprint(certificate)
-        val result = InfinityConnectCertificateTrust.verifyPrivateServerCa(certificate, pin)
+        val result = InfinityConnectCertificateTrust.verifyPrivateServerCa(
+            certificate, pin, Date.from(java.time.Instant.parse("2030-01-01T00:00:00Z"))
+        )
         assertTrue(result.reason, result.trusted)
         assertEquals("trusted_ca", result.reason)
     }
