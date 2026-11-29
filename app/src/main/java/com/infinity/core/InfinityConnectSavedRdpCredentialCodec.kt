@@ -44,11 +44,12 @@ internal object InfinityConnectSavedRdpCredentialCodec {
         if (encoded.isEmpty() || encoded.toByteArray(StandardCharsets.UTF_8).size > MAX_ENCODED_BYTES) return null
         val parts = encoded.split('\n')
         if (parts.size != 5 || parts[0] != VERSION) return null
-        val values = parts.drop(1).map { part ->
-            if (part.isEmpty() || part.length > 1024 ||
+        val values = parts.drop(1).mapIndexed { index, part ->
+            if ((part.isEmpty() && index != 2) || part.length > 1024 ||
                 part.any { it !in 'A'..'Z' && it !in 'a'..'z' && it !in '0'..'9' && it != '-' && it != '_' }
             ) return null
-            val bytes = runCatching { Base64.getUrlDecoder().decode(part) }.getOrNull() ?: return null
+            val bytes = if (part.isEmpty()) ByteArray(0) else
+                runCatching { Base64.getUrlDecoder().decode(part) }.getOrNull() ?: return null
             try {
                 if (Base64.getUrlEncoder().withoutPadding().encodeToString(bytes) != part) return null
                 if (bytes.size > 512) return null
