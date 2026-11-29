@@ -162,13 +162,13 @@ if ([string]::IsNullOrWhiteSpace($serviceSid)) { throw "Could not resolve the Co
 & icacls.exe $installRoot /reset /T /C | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not reset stale installation ACL entries." }
 & icacls.exe $installRoot /inheritance:r /grant `
-    "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-19:(OI)(CI)RX" "*${serviceSid}:(OI)(CI)RX" /T /C | Out-Null
+    "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-19:(OI)(CI)RX" "*${serviceSid}:(OI)(CI)RX" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion installation directory ACL." }
 
 & icacls.exe $dataRoot /reset /T /C | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not reset stale data ACL entries." }
-& icacls.exe $dataRoot /inheritance:r /grant:r `
-    "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${serviceSid}:(OI)(CI)M" /T /C | Out-Null
+& icacls.exe $dataRoot /inheritance:r /grant `
+    "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${serviceSid}:(OI)(CI)M" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion data directory ACL." }
 
 $transferRoot = Join-Path $dataRoot "Transfers"
@@ -176,7 +176,7 @@ New-Item -ItemType Directory -Force -Path $transferRoot | Out-Null
 & icacls.exe $transferRoot /reset /T /C | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not reset stale transfer-store ACL entries." }
 & icacls.exe $transferRoot /inheritance:r /grant `
-    "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${serviceSid}:(OI)(CI)F" /T /C | Out-Null
+    "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${serviceSid}:(OI)(CI)F" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not grant the service exclusive control of transfer storage." }
 
 foreach ($secretFile in @($pfxTarget, $secretPath)) {
