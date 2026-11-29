@@ -30,6 +30,11 @@ if ($certificateLoad -lt 0 -or $pfxPersist -lt 0 -or $certificateLoad -ge $pfxPe
 if ($installerText.Contains('"start=", "delayed-auto"')) {
     throw "The Companion service must not be configured for automatic startup."
 }
+if (-not $installerText.Contains('KeySize -ge 256') -or
+    -not $installerText.Contains('KeySize -ge 2048') -or
+    -not $installerText.Contains('1.2.840.113549.1.1.5')) {
+    throw "The installer must reject undersized keys and legacy SHA-1 signatures."
+}
 $serviceStart = $installerText.IndexOf('Invoke-Sc @("start", $serviceName)')
 if ($serviceStart -lt 0) { throw "The explicit service start command is missing." }
 $startGuard = $installerText.LastIndexOf('if ($StartService)', $serviceStart)
