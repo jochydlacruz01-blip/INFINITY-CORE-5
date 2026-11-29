@@ -96,7 +96,7 @@ jobs:
           } >> "${GITHUB_ENV}"
 
       - name: Run Debug and Release unit tests
-        run: gradle -PINFINITY_BUILD_FREERDP_NATIVE=true testDebugUnitTest testReleaseUnitTest --no-parallel --max-workers=2 --stacktrace
+        run: gradle -PINFINITY_BUILD_FREERDP_NATIVE=true compileDebugAndroidTestKotlin testDebugUnitTest testReleaseUnitTest --no-parallel --max-workers=2 --stacktrace
 
       - name: Run Android lint for Debug and Release
         run: gradle -PINFINITY_BUILD_FREERDP_NATIVE=true lintDebug lintRelease --no-parallel --max-workers=2 --stacktrace
