@@ -42,6 +42,17 @@ public sealed class DeviceRevocationSignalTests
         }.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         Assert.Equal(expectedSids, allowedSids);
-        Assert.All(rules, rule => Assert.Equal(EventWaitHandleRights.FullControl, rule.EventWaitHandleRights));
+        Assert.Equal(2, rules.Length);
+
+        var systemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null).Value;
+        var administratorsSid = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null).Value;
+        Assert.Equal(
+            EventWaitHandleRights.Modify | EventWaitHandleRights.Synchronize,
+            rules.Single(rule => ((SecurityIdentifier)rule.IdentityReference).Value == systemSid)
+                .EventWaitHandleRights);
+        Assert.Equal(
+            EventWaitHandleRights.Modify,
+            rules.Single(rule => ((SecurityIdentifier)rule.IdentityReference).Value == administratorsSid)
+                .EventWaitHandleRights);
     }
 }
