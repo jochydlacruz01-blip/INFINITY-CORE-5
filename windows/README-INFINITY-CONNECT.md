@@ -39,41 +39,28 @@ The GitHub Actions workflow `INFINITY CONNECT Android Unit Tests` runs this task
 
 ## Install the Windows service
 
-Use an elevated PowerShell 7.4+ session. Supply the publish directory and a PFX with a valid TLS server certificate. The installer:
+The installer is currently limited to preparing the Companion; it is **not approved for activation**. Use an elevated PowerShell 7.4+ session and supply the publish directory and a valid TLS server certificate PFX. The installer:
 
-1. Copies binaries to Program Files and separates ProgramData into protected `Configuration`, `Audit` and `Transfers` directories. The PFX and DPAPI ciphertext are stored only under `Configuration`; audit rotation and file transfers never write into that directory.
-2. Protects the PFX password using machine-scope Windows DPAPI; plaintext is not stored in the registry or a configuration file. The installer provisions explicit service-SID ACLs: Configuration Read, Audit Modify, Transfers FullControl, Program Files Read/Execute, and shared ProgramData traversal only. **This does not reduce LocalSystem privileges**: the process still runs as LocalSystem, so these ACLs are preparatory boundaries, not proof of least-privilege execution. Effective access must be tested with a real SCM service token before any account migration.
-3. Requires an explicit private/VPN bind address assigned to a local interface and a stable non-empty device GUID.
-4. Installs the service as LocalSystem with manual startup; it remains stopped unless `-StartService` is explicitly supplied.
-5. Configures SCM recovery actions (restart after 5, 15 and 60 seconds) for a service that is explicitly started.
-6. Accepts only `LocalSubnet` or explicit private/VPN IP addresses for the firewall remote scope; broad aliases, DNS names, public, loopback and link-local addresses are rejected. No inbound firewall rule is created unless `-StartService` is supplied.
+1. Validates the PFX (password, private key, validity, serverAuth EKU, key usage, SAN, key strength and signature algorithm) before persisting it or copying binaries.
+2. Separates ProgramData into protected `Configuration`, `Audit` and `Transfers` directories. The PFX and DPAPI ciphertext are stored only under `Configuration`; audit rotation and transfers use separate paths.
+3. Provisions service-SID ACLs for Configuration Read, Audit Modify, Transfers FullControl and Program Files Read/Execute. The shared ProgramData parent receives traversal/read only.
+4. Creates/configures the service as `LocalSystem` with **disabled** startup and removes any existing inbound firewall rule. The service-SID ACLs are only preparatory: an unrestricted service SID does not remove LocalSystem's powerful privileges.
+5. Rejects `-StartService` before any installation side effects. Activation and firewall-rule creation remain blocked until a Windows integration test proves the effective access boundaries under a real virtual/restricted SCM service token.
+
+Example preparation command (does not start the service or open a firewall port):
 
 ```powershell
-.\windows\scripts\Install-INFINITYCompanion.ps1 `
-  -PublishDirectory .\artifacts\infinity-windows-companion `
-  -ServerCertificatePfx C:\Secure\infinity-server.pfx `
-  -BindAddress 192.168.1.20 `
-  -CertificateHostName 192.168.1.20 `
-  -DeviceId 11111111-1111-4111-8111-111111111111 `
-  -Port 7443 `
+.\\windows\\scripts\\Install-INFINITYCompanion.ps1 \\
+  -PublishDirectory .\\artifacts\\infinity-windows-companion \\
+  -ServerCertificatePfx C:\\Secure\\infinity-server.pfx \\
+  -BindAddress 192.168.1.20 \\
+  -CertificateHostName 192.168.1.20 \\
+  -DeviceId 11111111-1111-4111-8111-111111111111 \\
+  -Port 7443 \\
   -RemoteAddress LocalSubnet
 ```
 
-The command above only installs the service and leaves it stopped. After the security review, activate it explicitly with `-StartService` (and use the narrowest private/VPN peer address scope possible):
-
-```powershell
-.\windows\scripts\Install-INFINITYCompanion.ps1 `
-  -PublishDirectory .\artifacts\infinity-windows-companion `
-  -ServerCertificatePfx C:\Secure\infinity-server.pfx `
-  -BindAddress 192.168.1.20 `
-  -CertificateHostName 192.168.1.20 `
-  -DeviceId 11111111-1111-4111-8111-111111111111 `
-  -Port 7443 `
-  -RemoteAddress 100.64.12.34 `
-  -StartService
-```
-
-`-StartService` is an explicit activation step, not approval to enable remote display, input or file transfer; those capabilities remain disabled by default.
+Do not attempt to activate the service manually through Services, `sc.exe` or firewall configuration. The service identity migration is still pending and activation remains an explicit security release gate. Remote display, input and file transfer stay disabled by default.
 
 ## Puerta de autorización administrativa obligatoria
 
