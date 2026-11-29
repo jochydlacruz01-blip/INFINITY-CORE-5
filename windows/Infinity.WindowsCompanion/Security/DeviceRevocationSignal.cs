@@ -41,8 +41,18 @@ public static class DeviceRevocationSignal
     {
         if (!OperatingSystem.IsWindows()) return;
 
-        using var signal = EventWaitHandle.OpenExisting(EventName);
-        signal.Set();
+        try
+        {
+            // The console client needs only the modify right to signal the service.
+            using var signal = EventWaitHandleAcl.OpenExisting(
+                EventName, EventWaitHandleRights.Modify);
+            signal.Set();
+        }
+        catch (WaitHandleCannotBeOpenedException)
+        {
+            // The service is stopped; its periodic authorization check is not running,
+            // and there is no active service listener to wake.
+        }
     }
 
     internal static EventWaitHandleSecurity CreateRestrictedSecurity()
