@@ -60,11 +60,11 @@ public static class DeviceRevocationSignal
         var security = new EventWaitHandleSecurity();
         security.SetAccessRule(new EventWaitHandleAccessRule(
             new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
-            EventWaitHandleRights.FullControl,
+            EventWaitHandleRights.Modify | EventWaitHandleRights.Synchronize,
             AccessControlType.Allow));
         security.SetAccessRule(new EventWaitHandleAccessRule(
             new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
-            EventWaitHandleRights.FullControl,
+            EventWaitHandleRights.Modify,
             AccessControlType.Allow));
         return security;
     }
