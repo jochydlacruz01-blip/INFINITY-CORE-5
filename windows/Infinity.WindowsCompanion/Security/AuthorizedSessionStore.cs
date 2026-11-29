@@ -332,7 +332,9 @@ public sealed class AuthorizedSessionStore
 
     public enum SessionRevocationResult { Revoked, AlreadyInactive, Unauthorized }
 
-    public sealed record ExpiredSession(string SessionId, string ClientFingerprint);\n\n    public sealed record ActiveSession(string ClientFingerprint, string SessionId, IReadOnlyCollection<string> Capabilities);
+    public sealed record ExpiredSession(string SessionId, string ClientFingerprint);
+
+    public sealed record ActiveSession(string ClientFingerprint, string SessionId, IReadOnlyCollection<string> Capabilities);
 
     public sealed record SessionGrant(
         string SessionId,
