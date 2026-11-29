@@ -52,7 +52,7 @@ Use an elevated PowerShell 7.4+ session. Supply the publish directory and a PFX 
 The command above only installs the service and leaves it stopped. After the security review, activate it explicitly with `-StartService` (and use the narrowest private/VPN peer address scope possible):
 
 ```powershell
-.\\windows\\scripts\\Install-INFINITYCompanion.ps1 `
+.\windows\scripts\Install-INFINITYCompanion.ps1 `
   -PublishDirectory .\artifacts\infinity-windows-companion `
   -ServerCertificatePfx C:\Secure\infinity-server.pfx `
   -BindAddress 192.168.1.20 `
