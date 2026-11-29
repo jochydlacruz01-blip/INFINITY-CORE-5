@@ -1083,7 +1083,14 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
             if (workspace == 3) {
                 InfinityCosmosMenu(
                     modifier = Modifier.align(Alignment.TopStart)
-                        .padding(start = 22.dp, top = 58.dp)
+                        .padding(
+                            start = 18.dp,
+                            top = if (dockVisible && dockPosition == InfinityDockPosition.TOP) {
+                                (dockSafeTop + 12f).dp
+                            } else {
+                                18.dp
+                            }
+                        )
                         .zIndex(30f),
                     onHome = {
                         dashboardOpen = true
@@ -4891,6 +4898,7 @@ private fun InfinityCosmosMenu(
                 .background(Brush.linearGradient(listOf(Color(0xFF24243C), Color(0xFF111827))))
                 .border(1.dp, Color.White.copy(alpha = .20f), RoundedCornerShape(14.dp))
                 .clickable { expanded = !expanded }
+                .semantics { contentDescription = "Abrir o cerrar el menú INFINITY COSMOS" }
                 .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)
