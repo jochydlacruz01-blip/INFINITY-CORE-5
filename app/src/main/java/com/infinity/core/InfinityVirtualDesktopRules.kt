@@ -2,6 +2,57 @@ package com.infinity.core
 
 internal const val INFINITY_VIRTUAL_DESKTOP_COUNT = 3
 
+internal data class InfinityWorkspaceTool(
+    val id: String,
+    val label: String,
+    val glyph: String
+)
+
+internal data class InfinityWorkspaceExperience(
+    val title: String,
+    val eyebrow: String,
+    val purpose: String,
+    val tools: List<InfinityWorkspaceTool>
+)
+
+/** Purpose-built starter toolsets; each shortcut opens a native INFINITY module. */
+internal fun infinityVirtualDesktopExperience(workspace: Int): InfinityWorkspaceExperience = when (infinityNormalizeWorkspace(workspace)) {
+    1 -> InfinityWorkspaceExperience(
+        title = "COMMAND CENTER",
+        eyebrow = "CONTROL • SISTEMA • CONEXIÓN",
+        purpose = "Tu centro de mando para coordinar el dispositivo y tus sesiones",
+        tools = listOf(
+            InfinityWorkspaceTool("files", "Archivos", "▣"),
+            InfinityWorkspaceTool("apps", "Aplicaciones", "▤"),
+            InfinityWorkspaceTool("settings", "Sistema", "⬡"),
+            InfinityWorkspaceTool("connect", "Conectar PC", "◉")
+        )
+    )
+    2 -> InfinityWorkspaceExperience(
+        title = "WORKSTATION",
+        eyebrow = "PRODUCTIVIDAD • PROYECTOS • DOCUMENTOS",
+        purpose = "Un entorno enfocado en crear, organizar y completar trabajo",
+        tools = listOf(
+            InfinityWorkspaceTool("notes", "Notas", "✎"),
+            InfinityWorkspaceTool("files", "Documentos", "▣"),
+            InfinityWorkspaceTool("apps", "Herramientas", "▤"),
+            InfinityWorkspaceTool("connect", "Escritorio PC", "◉")
+        )
+    )
+    else -> InfinityWorkspaceExperience(
+        title = "PERSONAL HUB",
+        eyebrow = "PERSONAL • ORGANIZACIÓN • EXPERIENCIA",
+        purpose = "Tu espacio privado para organizar aplicaciones y contenido personal",
+        tools = listOf(
+            InfinityWorkspaceTool("apps", "Mis apps", "▤"),
+            InfinityWorkspaceTool("notes", "Ideas", "✎"),
+            InfinityWorkspaceTool("files", "Mis archivos", "▣"),
+            InfinityWorkspaceTool("settings", "Preferencias", "⬡")
+        )
+    )
+}
+
+
 internal data class InfinityVirtualDesktopProfile(
     val id: Int,
     val name: String,
