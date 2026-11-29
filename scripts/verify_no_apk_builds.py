@@ -204,7 +204,7 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
     if not push_match:
         return False
     push_branches = re.findall(r"(?m)^\s*-\s*(\S+)\s*$", push_match.group(1))
-    if push_branches != ["INFINITY-0.11-VIRTUAL-DESKTOPS"]:
+    if push_branches != ["INFINITY-0.11-VIRTUAL-DESKTOPS", "security/audit-hardening-2026-11"]:
         return False
     required_trigger = (
         re.search(r"(?m)^  pull_request:\s*$", trigger),
