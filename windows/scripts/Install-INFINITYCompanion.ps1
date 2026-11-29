@@ -148,6 +148,13 @@ if ($null -eq $existing) {
 }
 Invoke-Sc @("sidtype", $serviceName, "unrestricted")
 
+$installParent = Split-Path -Parent $installRoot
+$dataParent = Split-Path -Parent $dataRoot
+& icacls.exe $installParent /grant "*S-1-5-19:(X)" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not grant LocalService path traversal to the install parent." }
+& icacls.exe $dataParent /grant "*S-1-5-19:(X)" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not grant LocalService path traversal to the data parent." }
+
 $serviceAccount = [System.Security.Principal.NTAccount]::new("NT SERVICE\$serviceName")
 $serviceSid = $serviceAccount.Translate([System.Security.Principal.SecurityIdentifier]).Value
 if ([string]::IsNullOrWhiteSpace($serviceSid)) { throw "Could not resolve the Companion service SID." }
@@ -185,6 +192,11 @@ Remove-NetFirewallRule -DisplayName $firewallRule -ErrorAction SilentlyContinue
 New-NetFirewallRule -DisplayName $firewallRule -Direction Inbound -Action Allow `
     -Program $exe -Protocol TCP -LocalAddress $BindAddress -LocalPort $Port `
     -RemoteAddress $RemoteAddress -Profile Private | Out-Null
+
+Write-Host "Checking SCM service configuration and executable access before start."
+& sc.exe qc $serviceName
+& icacls.exe $installRoot
+& icacls.exe $exe
 
 Invoke-Sc @("start", $serviceName)
 $deadline = (Get-Date).AddSeconds(30)
