@@ -93,6 +93,28 @@ public sealed class InfinityAuditLog
         }
     }
 
+    /// <summary>
+    /// Best-effort audit write for security watchdogs. A storage failure must never
+    /// interrupt revocation, cancellation, or other fail-closed enforcement.
+    /// </summary>
+    public bool TryWrite(
+        string eventCode,
+        string? certificateSha256,
+        string? sessionId,
+        string outcome,
+        string? details = null)
+    {
+        try
+        {
+            Write(eventCode, certificateSha256, sessionId, outcome, details);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
     internal static bool IsValidOutcome(string outcome) =>
         !string.IsNullOrEmpty(outcome) && AllowedOutcomes.Contains(outcome);
 
