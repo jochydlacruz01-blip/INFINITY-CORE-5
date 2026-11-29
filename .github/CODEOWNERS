@@ -1,0 +1,7 @@
+# Require the repository owner to review all proposed changes.
+* @jochydlacruz01-blip
+/.github/ @jochydlacruz01-blip
+/scripts/ @jochydlacruz01-blip
+/windows/ @jochydlacruz01-blip
+/app/ @jochydlacruz01-blip
+/freerdp-core/ @jochydlacruz01-blip

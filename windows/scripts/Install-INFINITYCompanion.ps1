@@ -8,7 +8,8 @@ param(
     [Parameter(Mandatory)][guid]$DeviceId,
     [ValidateRange(1024, 65535)][int]$Port = 7443,
     [string]$CertificateHostName,
-    [string]$RemoteAddress = "LocalSubnet"
+    # Keep inbound access restricted to the local subnet until explicit CIDR allow-list support is tested.
+    [ValidateSet("LocalSubnet", IgnoreCase = $true)][string]$RemoteAddress = "LocalSubnet"
 )
 
 $ErrorActionPreference = "Stop"
