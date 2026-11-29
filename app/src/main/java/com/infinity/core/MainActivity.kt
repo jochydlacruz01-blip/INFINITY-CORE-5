@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -1082,6 +1083,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
             // COSMOS-only visual trial: COMMAND and STUDIO retain their existing UI.
             if (workspace == 3) {
                 InfinityCosmosMenu(
+                    maxMenuHeight = (maxH.value - dockSafeTop - 32f).coerceAtLeast(160f).dp,
                     modifier = Modifier.align(Alignment.TopStart)
                         .padding(
                             start = 18.dp,
@@ -4897,6 +4899,7 @@ private fun Infinity08Window(
  */
 @Composable
 private fun InfinityCosmosMenu(
+    maxMenuHeight: Dp,
     modifier: Modifier = Modifier,
     onHome: () -> Unit,
     onProjects: () -> Unit,
@@ -4914,9 +4917,12 @@ private fun InfinityCosmosMenu(
                 .clip(RoundedCornerShape(14.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFF24243C), Color(0xFF111827))))
                 .border(1.dp, Color.White.copy(alpha = .20f), RoundedCornerShape(14.dp))
-                .clickable { expanded = !expanded }
-                .semantics { contentDescription = "Abrir o cerrar el menú INFINITY COSMOS" }
-                .padding(horizontal = 12.dp, vertical = 9.dp),
+                .clickable(role = Role.Button) { expanded = !expanded }
+                .semantics {
+                    contentDescription = "Menú INFINITY COSMOS"
+                    stateDescription = if (expanded) "Expandido" else "Contraído"
+                }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
@@ -4934,7 +4940,7 @@ private fun InfinityCosmosMenu(
                 modifier = Modifier
                     .padding(top = 8.dp)
                     .width(254.dp)
-                    .heightIn(max = 520.dp)
+                    .heightIn(max = maxMenuHeight)
                     .verticalScroll(rememberScrollState())
                     .clip(RoundedCornerShape(20.dp))
                     .background(Brush.verticalGradient(listOf(Color(0xF2242B45), Color(0xF5111728))))
@@ -4996,7 +5002,8 @@ private fun InfinityCosmosMenuRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(11.dp))
-            .clickable(onClick = onClick)
+            .clickable(onClick = onClick, role = Role.Button)
+            .semantics(mergeDescendants = true) { }
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(11.dp)
