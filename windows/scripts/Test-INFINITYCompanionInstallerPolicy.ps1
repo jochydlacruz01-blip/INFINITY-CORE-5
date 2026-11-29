@@ -27,8 +27,25 @@ $pfxPersist = $installerText.IndexOf('Copy-Item -LiteralPath $pfxSource -Destina
 if ($certificateLoad -lt 0 -or $pfxPersist -lt 0 -or $certificateLoad -ge $pfxPersist) {
     throw "The installer must validate the source PFX before copying it into ProgramData."
 }
-if ($installerText.Contains('"start=", "delayed-auto"')) {
-    throw "The Companion service must not be configured for automatic startup."
+if ($installerText.Contains('"start=", "demand"') -or $installerText.Contains('"start=", "delayed-auto"')) {
+    throw "The Companion service must remain disabled until least-privilege service-token validation passes."
+}
+if (-not $installerText.Contains('"start=", "disabled"')) {
+    throw "The Companion service must be configured DISABLED before the identity migration is validated."
+}
+$activationGuard = $installerText.IndexOf('if ($StartService)')
+$activationRefusal = $installerText.IndexOf('Activation is blocked', [StringComparison]::OrdinalIgnoreCase)
+$firstFilesystemMutation = $installerText.IndexOf('New-Item -ItemType Directory')
+if ($activationGuard -lt 0 -or $activationRefusal -lt $activationGuard -or
+    $firstFilesystemMutation -lt 0 -or $activationGuard -gt $firstFilesystemMutation) {
+    throw "The -StartService refusal must execute before any installer filesystem mutation."
+}
+if ($installerText.Contains('Invoke-Sc @("start", $serviceName)') -or
+    $installerText.Contains('New-NetFirewallRule')) {
+    throw "The installer must not start the LocalSystem service or create an inbound firewall rule."
+}
+if ($installerText.Contains('/T /C')) {
+    throw "Recursive service-SID ACL provisioning must fail on the first icacls error; /C is not permitted."
 }
 if (-not $installerText.Contains('$configRoot = Join-Path $dataRoot "Configuration"') -or
     -not $installerText.Contains('$auditRoot = Join-Path $dataRoot "Audit"') -or
@@ -70,12 +87,10 @@ if (-not $installerText.Contains('KeySize -ge 256') -or
     -not $installerText.Contains('1.2.840.113549.1.1.5')) {
     throw "The installer must reject undersized keys and legacy SHA-1 signatures."
 }
-$serviceStart = $installerText.IndexOf('Invoke-Sc @("start", $serviceName)')
-if ($serviceStart -lt 0) { throw "The explicit service start command is missing." }
-$startGuard = $installerText.LastIndexOf('if ($StartService)', $serviceStart)
-$startElse = if ($startGuard -ge 0) { $installerText.IndexOf('} else {', $startGuard) } else { -1 }
-if ($startGuard -lt 0 -or $startElse -lt 0 -or $serviceStart -gt $startElse) {
-    throw "The service start command must remain inside the explicit -StartService branch."
+# Service activation remains intentionally absent until the virtual/restricted
+# SCM token integration tests pass. The installer must remove stale firewall rules.
+if (-not $installerText.Contains('Remove-NetFirewallRule -DisplayName $firewallRule')) {
+    throw "The installer must remove any stale inbound firewall rule while activation is blocked."
 }
 
 
