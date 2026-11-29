@@ -2250,7 +2250,8 @@ Row(
                 ) {
                     InfinityAdvancedPanel(
                         onClose = { advancedOpen = false },
-                        desktopTheme = iconPack
+                        desktopTheme = iconPack,
+                        themeId = themeChoice
                     )
                 }
             }
