@@ -110,7 +110,7 @@ To additionally delete the protected PFX/password copies, pass `-RemoveProtected
 
 ## Security boundary and remaining acceptance
 
-- LocalSystem is still used by this initial service package because the current registry and enrollment CA ACLs are explicitly provisioned for SYSTEM/Administrators. The installer now defaults to manual startup and leaves the service stopped; a dedicated virtual service identity remains a hardening follow-up before broad production deployment.
+- LocalSystem is still the temporary service account, but the installer now configures startup as DISABLED, rejects `-StartService` before side effects, and removes stale inbound firewall rules. The unrestricted service SID and its ACLs do not reduce LocalSystem privileges; the virtual/restricted identity migration remains a hard release gate.
 - Local administrators and SYSTEM remain trusted principals. Keep the Windows host patched and limit local administrator access.
 - Sessions are in-memory and intentionally not restored after service restart. Android must re-authenticate the pinned Windows identity and create a fresh session after restart; an old bearer token is never replayed.
 - SCM recovery restarts the Windows service after unexpected termination. It does not silently restore desktop-control or file-transfer operations.
@@ -148,9 +148,9 @@ La siguiente tabla resume las operaciones del servicio. El instalador ya provisi
 | Evento global de revocación | Crear/esperar; consola local abre y señala | DACL SDDL protegida y explícita para SYSTEM, Administrators y service SID, con ModifyState + Synchronize. Falta probar señalización cruzada con token SCM real. |
 | Bind de red y ejecución como servicio | Permisos de servicio y red | Deben verificarse con la identidad candidata en CI Windows, sin instalar el servicio real. |
 
-**Decisión actual:** mantener `LocalSystem` y el inicio manual detenido por defecto. Las ACL explícitas para registro, Configuration, Audit, Transfers, Program Files y el evento de revocación ya están provisionadas por el código; lo que falta no es concederlas otra vez, sino demostrar el acceso efectivo con un token SCM real. Antes de cambiar a `NT SERVICE\\...`, añadir pruebas Windows que ejerciten PFX/DPAPI, validación de CA pública sin acceso a su clave privada, límites de registro, creación/lectura/borrado de transferencias, append/rotación de auditoría, señal del evento y red. La clave privada de la CA no se debe conceder al servicio.
+**Decisión actual:** mantener `LocalSystem` únicamente como identidad temporal y el servicio DISABLED/detenido. El instalador rechaza `-StartService` y elimina reglas de firewall entrantes existentes. Las ACL explícitas no reducen los privilegios de SYSTEM; falta demostrar acceso efectivo con un token SCM virtual/restringido antes de habilitar el servicio. Antes de cambiar a `NT SERVICE\\...`, añadir pruebas Windows que ejerciten PFX/DPAPI, validación de CA pública sin acceso a su clave privada, límites de registro, creación/lectura/borrado de transferencias, append/rotación de auditoría, señal del evento y red. La clave privada de la CA no se debe conceder al servicio.
 
-**Importante:** el servicio continúa configurado como `LocalSystem` en esta fase. El instalador ya
+**Importante:** el servicio continúa configurado como `LocalSystem` en esta fase, pero el inicio está DISABLED. El instalador rechaza la activación y elimina reglas entrantes. Habilitar el SID y conceder ACLs no restringe los privilegios heredados de LocalSystem. No se cambia la identidad ni se permite activar el servicio hasta probar el acceso efectivo con un token SCM real (PFX/DPAPI, CA pública sin clave privada, registro, transferencias, auditoría, evento y red) y confirmar que el enrollment local sigue funcionando.
 habilita el service SID y concede ACLs explícitas a cada recurso, pero eso no restringe los
 privilegios heredados de LocalSystem. No se cambia la identidad hasta probar el acceso efectivo
 con un token SCM real (PFX/DPAPI, CA pública sin clave privada, registro, transferencias,
