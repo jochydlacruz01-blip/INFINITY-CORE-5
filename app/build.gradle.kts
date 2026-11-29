@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "com.infinity.core"
     compileSdk = 35
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
         val remoteAcceptanceBuild =
@@ -32,7 +33,6 @@ android {
         versionCode = 8
         versionName = "0.11.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndkVersion = "27.0.12077973"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
