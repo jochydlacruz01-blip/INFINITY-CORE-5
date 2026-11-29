@@ -160,6 +160,11 @@ jobs:
             )) {
               if (-not (Test-Path $keyPath)) { throw "Missing runtime registry key: $keyPath" }
             }
+            $dataAcl = (Get-Acl $dataRoot).Access
+            if ($dataAcl | Where-Object { $_.IdentityReference.Value -eq "NT AUTHORITY\\LOCAL SERVICE" }) {
+              throw "Shared LocalService must not receive access to the protected data root."
+            }
+
             $transferRoot = Join-Path $dataRoot "Transfers"
             if (-not (Test-Path $transferRoot)) { throw "Transfer directory was not initialized." }
             $transferAcl = (Get-Acl $transferRoot).Access

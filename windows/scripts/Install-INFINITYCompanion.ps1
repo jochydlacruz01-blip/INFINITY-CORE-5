@@ -155,7 +155,7 @@ if ([string]::IsNullOrWhiteSpace($serviceSid)) { throw "Could not resolve the Co
 & icacls.exe $installRoot /reset /T /C | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not reset stale installation ACL entries." }
 & icacls.exe $installRoot /inheritance:r /grant `
-    "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${serviceSid}:(OI)(CI)RX" /T /C | Out-Null
+    "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-19:(OI)(CI)RX" "*${serviceSid}:(OI)(CI)RX" /T /C | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion installation directory ACL." }
 
 & icacls.exe $dataRoot /reset /T /C | Out-Null
