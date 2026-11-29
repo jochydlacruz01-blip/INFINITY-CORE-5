@@ -29,6 +29,7 @@ internal sealed record ProbeOptions(
     string ServiceName,
     string RootDirectory,
     string ResultsPath,
+    string EventName,
     string ServiceSid,
     string ProgramFilesTestDirectory)
 {
@@ -46,6 +47,7 @@ internal sealed record ProbeOptions(
             Read("--service-name"),
             Read("--root"),
             Read("--results"),
+            Read("--event-name"),
             Read("--service-sid"),
             Read("--program-files-test"));
     }
@@ -150,6 +152,11 @@ internal sealed class ProbeService : ServiceBase
                 listener.Stop();
                 return true;
             }, checks, details);
+
+            var resultsDirectory = Path.GetDirectoryName(_options.ResultsPath)
+                ?? throw new InvalidOperationException("Results path has no directory.");
+            Check("global_event_create_and_admin_signal", () =>
+                CreateGlobalEventAndWait(_options.EventName, serviceSid, resultsDirectory), checks, details);
         }
         catch (Exception error)
         {
@@ -228,6 +235,47 @@ internal sealed class ProbeService : ServiceBase
         }
     }
 
+    private const int ErrorAlreadyExists = 183;
+    private const uint WaitObject0 = 0;
+    private const uint WaitFailed = 0xFFFFFFFF;
+
+    private static bool CreateGlobalEventAndWait(string eventName, SecurityIdentifier serviceSid, string resultsDirectory)
+    {
+        const uint sddlRevision = 1;
+        const uint waitMilliseconds = 15000;
+        var sddl = $"D:P(A;;0x00100002;;;SY)(A;;0x00100002;;;BA)(A;;0x00100002;;;{serviceSid.Value})";
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptor(sddl, sddlRevision, out var descriptor, out _))
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not build the global event DACL.");
+
+        IntPtr eventHandle = IntPtr.Zero;
+        try
+        {
+            var attributes = new SecurityAttributes
+            {
+                Length = Marshal.SizeOf<SecurityAttributes>(),
+                SecurityDescriptor = descriptor,
+                InheritHandle = false
+            };
+            eventHandle = CreateEvent(ref attributes, false, false, eventName);
+            var createError = Marshal.GetLastWin32Error();
+            if (eventHandle == IntPtr.Zero)
+                throw new Win32Exception(createError, "The restricted service token could not create a Global event.");
+            if (createError == ErrorAlreadyExists)
+                throw new InvalidOperationException("A Global event with the probe name already existed.");
+
+            File.WriteAllText(Path.Combine(resultsDirectory, "ready.flag"), "ready");
+            var waitResult = WaitForSingleObject(eventHandle, waitMilliseconds);
+            if (waitResult == WaitFailed)
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "The restricted service token could not wait on its Global event.");
+            return waitResult == WaitObject0;
+        }
+        finally
+        {
+            if (eventHandle != IntPtr.Zero) _ = CloseHandle(eventHandle);
+            _ = LocalFree(descriptor);
+        }
+    }
+
     private static HashSet<string> ReadRestrictedSids(IntPtr token)
     {
         _ = GetTokenInformation(token, TokenRestrictedSids, IntPtr.Zero, 0, out var requiredLength);
@@ -260,6 +308,15 @@ internal sealed class ProbeService : ServiceBase
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct SecurityAttributes
+    {
+        public int Length;
+        public IntPtr SecurityDescriptor;
+        [MarshalAs(UnmanagedType.Bool)]
+        public bool InheritHandle;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct SidAndAttributes
     {
         public IntPtr Sid;
@@ -277,4 +334,24 @@ internal sealed class ProbeService : ServiceBase
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetTokenInformation(IntPtr tokenHandle, int tokenInformationClass,
         IntPtr tokenInformation, int tokenInformationLength, out int returnLength);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true,
+        EntryPoint = "ConvertStringSecurityDescriptorToSecurityDescriptorW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(
+        string stringSecurityDescriptor, uint stringSDRevision, out IntPtr securityDescriptor, out uint securityDescriptorSize);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateEventW")]
+    private static extern IntPtr CreateEvent(ref SecurityAttributes eventAttributes,
+        [MarshalAs(UnmanagedType.Bool)] bool manualReset, [MarshalAs(UnmanagedType.Bool)] bool initialState, string name);
+
+    [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "WaitForSingleObject")]
+    private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "CloseHandle")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    [DllImport("kernel32.dll", EntryPoint = "LocalFree")]
+    private static extern IntPtr LocalFree(IntPtr memory);
 }

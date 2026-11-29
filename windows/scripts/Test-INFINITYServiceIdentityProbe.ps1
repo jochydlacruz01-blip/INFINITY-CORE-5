@@ -23,6 +23,8 @@ $privateRoot = Join-Path $root "Private"
 $resultsRoot = Join-Path $root "Results"
 $programFilesTestRoot = Join-Path $root "ProgramFilesTest"
 $resultsPath = Join-Path $resultsRoot "results.json"
+$readyPath = Join-Path $resultsRoot "ready.flag"
+$eventName = "Global\INFINITY.ServiceIdentityProbe.$probeId"
 $serviceCreated = $false
 
 function Invoke-Sc([string[]]$Arguments) {
@@ -66,7 +68,7 @@ try {
         throw "The self-contained service identity probe executable is missing: $probeExe"
     }
 
-    $initialBinPath = '"{0}" --service-name "{1}" --root "{2}" --results "{3}" --service-sid "PENDING" --program-files-test "{4}"' -f $probeExe, $serviceName, $root, $resultsPath, $programFilesTestRoot
+    $initialBinPath = '"{0}" --service-name "{1}" --root "{2}" --results "{3}" --event-name "{4}" --service-sid "PENDING" --program-files-test "{5}"' -f $probeExe, $serviceName, $root, $resultsPath, $eventName, $programFilesTestRoot
     Invoke-Sc @("create", $serviceName, "binPath=", $initialBinPath, "start=", "demand")
     $serviceCreated = $true
     Invoke-Sc @("sidtype", $serviceName, "restricted")
@@ -97,12 +99,52 @@ try {
         throw "SCM did not return the expected service SID: $showsidOutput"
     }
 
-    $binPath = '"{0}" --service-name "{1}" --root "{2}" --results "{3}" --service-sid "{4}" --program-files-test "{5}"' -f (Join-Path $binRoot "Infinity.ServiceIdentityProbe.exe"), $serviceName, $root, $resultsPath, $serviceSid.Value, $programFilesTestRoot
+    $binPath = '"{0}" --service-name "{1}" --root "{2}" --results "{3}" --event-name "{4}" --service-sid "{5}" --program-files-test "{6}"' -f (Join-Path $binRoot "Infinity.ServiceIdentityProbe.exe"), $serviceName, $root, $resultsPath, $eventName, $serviceSid.Value, $programFilesTestRoot
     Invoke-Sc @("config", $serviceName, "binPath=", $binPath, "start=", "demand", "obj=", $accountName)
     Invoke-Sc @("start", $serviceName)
 
-    $service = Get-Service -Name $serviceName
-    $service.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(60))
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class InfinityProbeEventNative {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "OpenEventW")]
+    public static extern IntPtr OpenEvent(uint desiredAccess, bool inheritHandle, string name);
+    [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "SetEvent")]
+    public static extern bool SetEvent(IntPtr handle);
+    [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "CloseHandle")]
+    public static extern bool CloseHandle(IntPtr handle);
+}
+"@
+
+    $deadline = (Get-Date).AddSeconds(60)
+    $eventSignalled = $false
+    do {
+        if ((Test-Path -LiteralPath $readyPath) -and -not $eventSignalled) {
+            $handle = [InfinityProbeEventNative]::OpenEvent(0x00100002, $false, $eventName)
+            if ($handle -eq [IntPtr]::Zero) {
+                $errorCode = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+                throw "Administrator could not open the probe global event (Win32 $errorCode)."
+            }
+            try {
+                if (-not [InfinityProbeEventNative]::SetEvent($handle)) {
+                    $errorCode = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+                    throw "Administrator could not signal the probe global event (Win32 $errorCode)."
+                }
+                $eventSignalled = $true
+            } finally {
+                [void][InfinityProbeEventNative]::CloseHandle($handle)
+            }
+        }
+
+        $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+        if ($null -ne $service -and $service.Status -eq "Stopped") { break }
+        Start-Sleep -Milliseconds 250
+    } while ((Get-Date) -lt $deadline)
+
+    $service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+    if ($null -eq $service -or $service.Status -ne "Stopped") {
+        throw "The restricted virtual-account probe service did not stop within 60 seconds."
+    }
     if (-not (Test-Path -LiteralPath $resultsPath -PathType Leaf)) {
         throw "The probe service stopped without writing its results report."
     }
@@ -113,7 +155,8 @@ try {
         "restricted_service_sid_present", "write_restricted_sid_present", "config_read",
         "config_write_denied", "audit_modify", "transfer_full_control", "private_key_denied",
         "shared_parent_write_denied", "program_files_read", "program_files_write_denied",
-        "binary_directory_read", "binary_directory_write_denied", "loopback_network_bind"
+        "binary_directory_read", "binary_directory_write_denied", "loopback_network_bind",
+        "global_event_create_and_admin_signal"
     )
     $failedChecks = @($requiredChecks | Where-Object { -not $report.checks[$_] })
     if ($failedChecks.Count -gt 0) {
