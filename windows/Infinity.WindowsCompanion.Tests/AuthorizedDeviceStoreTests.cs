@@ -34,7 +34,8 @@ public sealed class AuthorizedDeviceStoreTests
 
             var descriptorBytes = machineKey
                 .GetProperty("Security Descr", CngPropertyOptions.None)
-                .GetValue();
+                .GetValue()
+                ?? throw new CryptographicException("The enrollment CA key security descriptor could not be read.");
             try
             {
                 var descriptor = new RawSecurityDescriptor(descriptorBytes, 0);
