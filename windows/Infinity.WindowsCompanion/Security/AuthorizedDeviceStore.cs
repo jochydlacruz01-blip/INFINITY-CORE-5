@@ -197,6 +197,12 @@ public sealed class AuthorizedDeviceStore
         security.AddAccessRule(new RegistryAccessRule(
             new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
             RegistryRights.ReadKey, AccessControlType.Allow));
+        var serviceSid = CompanionServiceIdentity.GetServiceSid();
+        var serviceRights = string.Equals(path, RegistryPath, StringComparison.OrdinalIgnoreCase)
+            ? RegistryRights.ReadKey
+            : RegistryRights.ReadKey | RegistryRights.SetValue;
+        security.AddAccessRule(new RegistryAccessRule(
+            serviceSid, serviceRights, AccessControlType.Allow));
         var key = Registry.LocalMachine.CreateSubKey(
             path, RegistryKeyPermissionCheck.ReadWriteSubTree, RegistryOptions.None, security)
             ?? throw new InvalidOperationException("Could not open the machine device registry.");
