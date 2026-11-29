@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - INFINITY-0.11-VIRTUAL-DESKTOPS
+      - security/audit-hardening-2026-11
   pull_request:
     branches:
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
