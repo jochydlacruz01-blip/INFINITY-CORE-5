@@ -365,6 +365,12 @@ public sealed class SecureFileTransferStore
         var currentUser = WindowsIdentity.GetCurrent().User;
         if (currentUser is not null) principals[currentUser.Value] = currentUser;
 
+        // The service SID is a group in the service token. Preserve it explicitly when
+        // creating protected per-device directories so this code cannot erase the
+        // installer-provisioned runtime grant.
+        var serviceSid = CompanionServiceIdentity.GetServiceSid();
+        principals[serviceSid.Value] = serviceSid;
+
         foreach (var principal in principals.Values)
         {
             security.AddAccessRule(new FileSystemAccessRule(
