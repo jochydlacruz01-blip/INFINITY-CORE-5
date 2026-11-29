@@ -391,15 +391,9 @@ jobs:
 
     def test_release_job_allows_blank_line_before_workflow_dispatch(self):
         needle = """      - INFINITY-0.11-VIRTUAL-DESKTOPS
-  push:
-    branches:
-      - INFINITY-0.11-VIRTUAL-DESKTOPS
   workflow_dispatch:
     inputs:"""
         replacement = """      - INFINITY-0.11-VIRTUAL-DESKTOPS
-  push:
-    branches:
-      - INFINITY-0.11-VIRTUAL-DESKTOPS
 
   workflow_dispatch:
     inputs:"""
