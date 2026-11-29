@@ -1015,12 +1015,14 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                 .background(
                 Brush.linearGradient(
                     when {
-                        iconPack == "windows11" -> if (lightMode)
-                            infinityThemeBackgroundStops(themeChoice, lightMode = true)
-                            else listOf(Color(0xFF020B1A), accent.copy(alpha = .42f), Color(0xFF06152B))
+                        // The selected workspace wallpaper defines desktop identity.
+                        // Icon packs may style controls, but must never replace its background.
                         backgroundPreset == "punk" -> listOf(Color(0xFF24051F), Color(0xFF631B43), Color(0xFF102338))
                         backgroundPreset == "interstellar" -> listOf(Color(0xFF030713), Color(0xFF17265D), Color(0xFF46246A))
                         backgroundPreset == "aurora" -> listOf(Color(0xFF062E36), Color(0xFF174E60), Color(0xFF102238))
+                        iconPack == "windows11" -> if (lightMode)
+                            infinityThemeBackgroundStops(themeChoice, lightMode = true)
+                            else listOf(Color(0xFF020B1A), accent.copy(alpha = .42f), Color(0xFF06152B))
                         else -> infinityThemeBackgroundStops(themeChoice, lightMode)
                     }
                 )
