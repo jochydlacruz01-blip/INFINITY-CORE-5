@@ -85,3 +85,18 @@ To additionally delete the protected PFX/password copies, pass `-RemoveProtected
 - SCM recovery restarts the Windows service after unexpected termination. It does not silently restore desktop-control or file-transfer operations.
 - Android reconnect policy is bounded (1, 2, 4, 8, 16 seconds) and must not retry authentication, user-cancelled or invalid-configuration failures. The policy is not a substitute for the physical reconnect acceptance test.
 - The native RDP engine and tablet/PC physical handshake still require the documented device acceptance gate. Remote display/input/file transfer remain default-deny.
+
+### Protección de la clave privada de la CA local
+
+La inicialización de la CA local aplica una ACL protegida a la clave CNG de máquina: únicamente
+`NT AUTHORITY\SYSTEM` y `BUILTIN\Administrators` reciben control total. La inicialización vuelve a aplicar y verificar
+esa ACL cuando la CA ya existe; si el proveedor de claves no permite confirmar la restricción,
+la operación falla cerrada. La prueba Windows
+`EnrollmentAuthorityPrivateKeyIsRestrictedToSystemAndAdministrators`
+comprueba el descriptor persistido. Esta medida no sustituye la validación de permisos efectivos
+en un PC Windows real.
+
+**Importante:** el servicio continúa configurado como `LocalSystem` en esta fase. No se cambia su
+identidad hasta completar el inventario de acceso a certificados, registro, directorios de
+transferencia y señal de revocación, y probar el modelo de cuenta virtual sin romper el
+enrollment local.
