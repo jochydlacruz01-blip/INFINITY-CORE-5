@@ -1906,6 +1906,34 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                         // INFINITY 0.11 — MOVIMIENTO CON LÍMITES
                         onGeometryStart = { beginWindowGeometryTransaction(win.id) },
                         onGeometryCommit = {
+                            val movingIndex = windows.indexOfFirst { it.id == win.id }
+                            if (movingIndex >= 0) {
+                                val moving = windows[movingIndex]
+                                val snapped = infinityResolveWindowEdgeSnap(
+                                    x = moving.x,
+                                    y = moving.y,
+                                    width = moving.width,
+                                    height = moving.height,
+                                    viewportWidth = maxW.value,
+                                    viewportHeight = maxH.value,
+                                    safeBottom = dockSafeBottom,
+                                    safeTop = dockSafeTop
+                                )
+                                if (snapped != null) {
+                                    windows[movingIndex] = moving.copy(
+                                        x = snapped.x,
+                                        y = snapped.y,
+                                        width = snapped.width,
+                                        height = snapped.height
+                                    )
+                                    geometryTransactions[win.id]?.let { transaction ->
+                                        geometryTransactions[win.id] = infinityUpdateDeskWindowGeometryTransaction(
+                                            transaction,
+                                            InfinityDeskWindowGeometry(snapped.x, snapped.y, snapped.width, snapped.height)
+                                        )
+                                    }
+                                }
+                            }
                             commitWindowGeometryTransaction(win.id, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
                         },
                         onGeometryCancel = { cancelWindowGeometryTransaction(win.id) },
