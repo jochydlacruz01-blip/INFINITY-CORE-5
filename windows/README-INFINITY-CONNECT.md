@@ -110,9 +110,9 @@ la operación falla cerrada. La prueba Windows
 comprueba el descriptor persistido. Esta medida no sustituye la validación de permisos efectivos
 en un PC Windows real.
 
-### Inventario previo a reducir privilegios del servicio
+### Inventario de accesos y validación pendiente para reducir privilegios
 
-La revisión estática identifica estos accesos que deben asignarse explícitamente antes de cambiar la identidad del servicio:
+La siguiente tabla resume las operaciones del servicio. El instalador ya provisiona las ACL indicadas para el service SID; la validación pendiente es demostrar el acceso efectivo bajo un token SCM real antes de cambiar la identidad:
 
 | Recurso | Acceso del servicio observado/necesario | Nota de seguridad |
 |---|---|---|
@@ -121,9 +121,9 @@ La revisión estática identifica estos accesos que deben asignarse explícitame
 | Clave privada de la CA de enrolamiento | No requerido por el flujo del servicio | La emisión y administración de certificados se ejecutan desde consola elevada; la ACL permanece SYSTEM/Administrators. |
 | Registro de dispositivos autorizados | Lectura | El servicio consulta el estado aprobado/bloqueado/revocado. |
 | Registro de metadatos de dispositivos | Lectura y SetValue | `TouchLastSeen` abre una clave existente; no crea subclaves ni reescribe la ACL. La provisión de ACL permanece en la consola local elevada. |
-| Directorio ProgramData Transfers | Control sobre archivos y subdirectorios | Está separado de Configuration; el instalador aplica DACL protegida. La concesión del service SID aún requiere una fase específica. |
-| Directorio Audit | Crear, anexar y rotar | Está separado de Configuration; el instalador aplica DACL protegida. La concesión del service SID aún requiere una fase específica. |
-| Evento global de revocación | Crear/esperar; consola local abre y señala | La ACL del objeto de sincronización debe diseñarse explícitamente para la cuenta del servicio y administradores. |
+| Directorio ProgramData Transfers | Control sobre archivos y subdirectorios | Está separado de Configuration; DACL protegida y FullControl para el service SID en Transfers. Falta probar create/read/delete con token SCM real. |
+| Directorio Audit | Crear, anexar y rotar | DACL protegida y Modify para el service SID en Audit. Falta probar append/rotation con token SCM real. |
+| Evento global de revocación | Crear/esperar; consola local abre y señala | DACL SDDL protegida y explícita para SYSTEM, Administrators y service SID, con ModifyState + Synchronize. Falta probar señalización cruzada con token SCM real. |
 | Bind de red y ejecución como servicio | Permisos de servicio y red | Deben verificarse con la identidad candidata en CI Windows, sin instalar el servicio real. |
 
 **Decisión actual:** mantener `LocalSystem` y el inicio manual detenido por defecto. Las ACL explícitas para registro, Configuration, Audit, Transfers, Program Files y el evento de revocación ya están provisionadas por el código; lo que falta no es concederlas otra vez, sino demostrar el acceso efectivo con un token SCM real. Antes de cambiar a `NT SERVICE\\...`, añadir pruebas Windows que ejerciten PFX/DPAPI, validación de CA pública sin acceso a su clave privada, límites de registro, creación/lectura/borrado de transferencias, append/rotación de auditoría, señal del evento y red. La clave privada de la CA no se debe conceder al servicio.
