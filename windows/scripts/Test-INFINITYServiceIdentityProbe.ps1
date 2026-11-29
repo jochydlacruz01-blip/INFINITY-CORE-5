@@ -12,9 +12,9 @@ if (-not $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Adm
 
 $probeId = [guid]::NewGuid().ToString("N")
 $serviceName = "INFINITYIdentityProbe$probeId"
-$accountName = "NT SERVICE\\$serviceName"
-$parentRoot = Join-Path $env:ProgramData "INFINITYIdentityProbe"
-$root = Join-Path $parentRoot $probeId
+$accountName = "NT SERVICE\$serviceName"
+$parentRoot = Join-Path $env:ProgramData "INFINITYIdentityProbe-$probeId"
+$root = Join-Path $parentRoot "Data"
 $binRoot = Join-Path $root "Bin"
 $configRoot = Join-Path $root "Configuration"
 $auditRoot = Join-Path $root "Audit"
@@ -138,7 +138,7 @@ finally {
     }
     if (Test-Path -LiteralPath $parentRoot) {
         try { Remove-Item -LiteralPath $parentRoot -Recurse -Force -ErrorAction Stop } catch {
-            Write-Warning "Could not remove probe directory $parentRoot: $($_.Exception.Message)"
+            Write-Warning "Could not remove probe directory ${parentRoot}: $($_.Exception.Message)"
         }
     }
 }
