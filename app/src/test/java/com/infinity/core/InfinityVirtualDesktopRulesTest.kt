@@ -83,6 +83,15 @@ class InfinityVirtualDesktopRulesTest {
         assertEquals("infinity", infinityNormalizeDesktopTheme("unsupported"))
     }
 
+    @Test fun legacyVisualPreferencesMigrateOnlyIntoPrimaryWorkspace() {
+        assertEquals("legacy-theme", infinityResolveWorkspacePreference(1, null, "legacy-theme", "midnight"))
+        assertEquals("saved-theme", infinityResolveWorkspacePreference(1, "saved-theme", "legacy-theme", "midnight"))
+        assertEquals("ocean", infinityResolveWorkspacePreference(2, null, "legacy-theme", "ocean"))
+        assertEquals("violet", infinityResolveWorkspacePreference(3, null, "legacy-theme", "violet"))
+        assertEquals("midnight", infinityResolveWorkspacePreference(1, null, null, "midnight"))
+        assertEquals("midnight", infinityResolveWorkspacePreference(0, null, "legacy-theme", "midnight"))
+    }
+
     @Test fun legacyWallpaperMigratesOnlyIntoWorkspaceOne() {
         assertEquals("content://legacy", infinityResolveLegacyWorkspaceOneWallpaper(1, null, "content://legacy"))
         assertEquals("content://new", infinityResolveLegacyWorkspaceOneWallpaper(1, "content://new", "content://legacy"))

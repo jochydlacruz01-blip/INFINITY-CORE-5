@@ -410,7 +410,7 @@ private fun Infinity08App(resumeSignal: Int) {
         if (workspace == 1 && saved == null && legacy != null) {
             prefs.edit().putString(key, legacy).remove("theme_choice").apply()
         }
-        mutableStateOf(infinityNormalizeThemeChoice(saved ?: legacy ?: infinityVirtualDesktopDefaultTheme(workspace)))
+        mutableStateOf(infinityNormalizeThemeChoice(infinityResolveWorkspacePreference(workspace, saved, legacy, infinityVirtualDesktopDefaultTheme(workspace))))
     }
     // The taskbar presentation is independent from the desktop color theme and icon pack.
     var taskbarStyle by remember {
@@ -465,7 +465,7 @@ private fun Infinity08App(resumeSignal: Int) {
         if (workspace == 1 && saved == null && legacy != null) {
             prefs.edit().putString(key, legacy).remove("icon_pack").apply()
         }
-        mutableStateOf(infinityNormalizeDesktopTheme(saved ?: legacy ?: infinityVirtualDesktopDefaultIconPack(workspace)))
+        mutableStateOf(infinityNormalizeDesktopTheme(infinityResolveWorkspacePreference(workspace, saved, legacy, infinityVirtualDesktopDefaultIconPack(workspace))))
     }
     var backgroundPreset by remember(workspace) {
         val workspaceKey = infinityVirtualDesktopBackgroundPresetKey(workspace)
@@ -474,7 +474,7 @@ private fun Infinity08App(resumeSignal: Int) {
         if (workspace == 1 && savedPreset == null && legacyPreset != null) {
             prefs.edit().putString(workspaceKey, legacyPreset).remove("background_preset").apply()
         }
-        mutableStateOf(savedPreset ?: legacyPreset ?: infinityVirtualDesktopDefaultBackground(workspace))
+        mutableStateOf(infinityResolveWorkspacePreference(workspace, savedPreset, legacyPreset, infinityVirtualDesktopDefaultBackground(workspace)))
     }
     var desktopPreset by remember { mutableStateOf(infinityNormalizeWallpaperPreset(prefs.getString("desktop_wallpaper_preset", "futuristic"))) }
     val futuristicDesktop = desktopPreset == InfinityDesktopWallpaperPreset.FUTURISTIC
@@ -485,7 +485,7 @@ private fun Infinity08App(resumeSignal: Int) {
         if (workspace == 1 && saved == null && legacy != null) {
             prefs.edit().putString(key, legacy).remove("appearance").apply()
         }
-        mutableStateOf(infinityNormalizeAppearance(saved ?: legacy ?: infinityVirtualDesktopDefaultAppearance(workspace)))
+        mutableStateOf(infinityNormalizeAppearance(infinityResolveWorkspacePreference(workspace, saved, legacy, infinityVirtualDesktopDefaultAppearance(workspace))))
     }
     val lightMode = appearance == "light"
     val accent = infinityThemeAccentColor(themeChoice, lightMode)

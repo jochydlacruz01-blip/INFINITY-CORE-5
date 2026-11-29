@@ -113,6 +113,18 @@ internal fun infinityVirtualDesktopDefaultBackground(workspace: Int): String = w
     else -> "punk"
 }
 
+/** Resolve a workspace-scoped setting, migrating legacy global values only into the primary desktop. */
+internal fun infinityResolveWorkspacePreference(
+    workspace: Int,
+    workspaceValue: String?,
+    legacyGlobalValue: String?,
+    defaultValue: String
+): String = workspaceValue ?: if (infinityNormalizeWorkspace(workspace) == 1) {
+    legacyGlobalValue ?: defaultValue
+} else {
+    defaultValue
+}
+
 internal fun infinityResolveLegacyWorkspaceOneWallpaper(
     workspace: Int,
     workspaceWallpaper: String?,
