@@ -33,12 +33,19 @@ if ($installerText.Contains('"start=", "demand"') -or $installerText.Contains('"
 if (-not $installerText.Contains('"start=", "disabled"')) {
     throw "The Companion service must be configured DISABLED before the identity migration is validated."
 }
+$firewallRemoval = $installerText.IndexOf('Remove-NetFirewallRule -DisplayName $firewallRule')
+$existingServiceDisable = $installerText.IndexOf('Invoke-Sc @("config", $serviceName, "start=", "disabled")')
+$existingServiceStop = $installerText.IndexOf('Stop-Service -Name $serviceName -Force')
 $activationGuard = $installerText.IndexOf('if ($StartService)')
-$activationRefusal = $installerText.IndexOf('Activation is blocked', [StringComparison]::OrdinalIgnoreCase)
+$activationRefusal = $installerText.IndexOf('activation is blocked', [StringComparison]::OrdinalIgnoreCase)
 $firstFilesystemMutation = $installerText.IndexOf('New-Item -ItemType Directory')
-if ($activationGuard -lt 0 -or $activationRefusal -lt $activationGuard -or
-    $firstFilesystemMutation -lt 0 -or $activationGuard -gt $firstFilesystemMutation) {
-    throw "The -StartService refusal must execute before any installer filesystem mutation."
+if ($firewallRemoval -lt 0 -or $existingServiceDisable -lt 0 -or $existingServiceStop -lt 0 -or
+    $activationGuard -lt $existingServiceDisable -or $activationGuard -gt $firstFilesystemMutation -or
+    $activationRefusal -lt $activationGuard -or $firewallRemoval -gt $existingServiceDisable) {
+    throw "The installer must remove the inbound rule, disable/stop any existing instance, and reject activation before writing installation files."
+}
+if ($existingServiceDisable -gt $certificateLoad -or $existingServiceStop -gt $certificateLoad) {
+    throw "An older Companion instance must be disabled and stopped before PFX validation or installation work."
 }
 if ($installerText.Contains('Invoke-Sc @("start", $serviceName)') -or
     $installerText.Contains('New-NetFirewallRule')) {
