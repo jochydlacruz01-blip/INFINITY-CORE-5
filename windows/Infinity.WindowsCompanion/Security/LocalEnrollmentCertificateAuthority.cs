@@ -267,7 +267,8 @@ public sealed class LocalEnrollmentCertificateAuthority
             CngPropertyOptions.Persist));
         CryptographicOperations.ZeroMemory(descriptorBytes);
 
-        var persisted = machineKey.GetProperty("Security Descr", CngPropertyOptions.None).GetValue();
+        var persisted = machineKey.GetProperty("Security Descr", CngPropertyOptions.None).GetValue()
+            ?? throw new CryptographicException("The enrollment CA key security descriptor could not be read.");
         try
         {
             var actual = new RawSecurityDescriptor(persisted, 0);
