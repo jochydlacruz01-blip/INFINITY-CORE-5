@@ -14,7 +14,7 @@ public sealed class AuthorizedDeviceStoreTests
 
     static AuthorizedDeviceStoreTests()
     {
-        Environment.SetEnvironmentVariable("INFINITY_SERVICE_SID", TestServiceSid);
+        AppContext.SetData("INFINITY_TEST_SERVICE_SID", TestServiceSid);
     }
 
     [Fact]
