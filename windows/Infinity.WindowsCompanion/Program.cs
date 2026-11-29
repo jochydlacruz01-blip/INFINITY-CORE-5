@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
+using System.Security.Principal;
 using Infinity.WindowsCompanion.Security;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 using System.Runtime.Versioning;
@@ -119,6 +120,15 @@ if (args.Length == 2 && args[0] == "--enable-client-cert")
     Console.WriteLine(enabled ? "Previously blocked device re-enabled." : "No blocked device matched this fingerprint. Revoked certificates cannot be re-enabled.");
     return;
 }
+
+using var runtimeIdentity = WindowsIdentity.GetCurrent();
+var runtimePrincipal = new WindowsPrincipal(runtimeIdentity);
+CompanionServiceIdentity.EnsureLeastPrivilegeRuntimeIdentity(
+    runtimeIdentity.User,
+    runtimeIdentity.Groups?.OfType<SecurityIdentifier>(),
+    Environment.UserInteractive,
+    runtimePrincipal.IsInRole(WindowsBuiltInRole.Administrator),
+    CompanionServiceIdentity.GetServiceSid());
 
 var settings = CompanionSettings.LoadFromEnvironment();
 var authorizedDevices = new AuthorizedDeviceStore();
