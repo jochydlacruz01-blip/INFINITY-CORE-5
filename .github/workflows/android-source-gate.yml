@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+      - INFINITY-0.11-VIRTUAL-DESKTOPS
   workflow_dispatch:
 
 permissions:
