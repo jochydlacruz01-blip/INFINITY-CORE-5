@@ -40,6 +40,7 @@ internal fun InfinityConnectEnrollmentPanel(
     onRemoteAuthorizationChanged: (InfinityConnectRemoteAuthorization?) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val credentialVault = remember(context) { InfinityConnectCredentialVault(context) }
     val prefs = remember(context) {
         context.getSharedPreferences(CONNECT_ENROLLMENT_PREFS, Context.MODE_PRIVATE)
     }
