@@ -281,17 +281,19 @@ public sealed class LocalEnrollmentCertificateAuthority
             throw new CryptographicException("The enrollment CA private-key file ACL is not protected.");
         var rules = persisted.GetAccessRules(true, false, typeof(SecurityIdentifier))
             .Cast<FileSystemAccessRule>()
-            .Where(rule => rule.AccessControlType == AccessControlType.Allow)
             .ToArray();
         var hasSystem = rules.Any(rule =>
+            rule.AccessControlType == AccessControlType.Allow &&
             rule.IdentityReference == system &&
             (rule.FileSystemRights & FileSystemRights.FullControl) == FileSystemRights.FullControl);
         var hasAdministrators = rules.Any(rule =>
+            rule.AccessControlType == AccessControlType.Allow &&
             rule.IdentityReference == administrators &&
             (rule.FileSystemRights & FileSystemRights.FullControl) == FileSystemRights.FullControl);
-        var hasUnexpectedPrincipal = rules.Any(rule =>
-            rule.IdentityReference != system && rule.IdentityReference != administrators);
-        if (!hasSystem || !hasAdministrators || hasUnexpectedPrincipal || rules.Length != 2)
+        var hasUnexpectedRule = rules.Any(rule =>
+            rule.AccessControlType != AccessControlType.Allow ||
+            (rule.IdentityReference != system && rule.IdentityReference != administrators));
+        if (!hasSystem || !hasAdministrators || hasUnexpectedRule || rules.Length != 2)
             throw new CryptographicException(
                 "The enrollment CA private-key file ACL could not be restricted to SYSTEM and Administrators.");
     }
