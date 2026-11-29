@@ -48,7 +48,7 @@ if (-not $installerText.Contains('Invoke-Sc @("sidtype", $serviceName, "unrestri
 }
 foreach ($grant in @(
     'Grant-ServiceSidAccess -Path $installRoot -Rights "RX"',
-    'Grant-ServiceSidAccess -Path $configRoot -Rights "RX"',
+    'Grant-ServiceSidAccess -Path $configRoot -Rights "R"',
     'Grant-ServiceSidAccess -Path $auditRoot -Rights "M"',
     'Grant-ServiceSidAccess -Path $transferRoot -Rights "F"'
 )) {
