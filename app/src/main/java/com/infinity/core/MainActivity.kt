@@ -1,4 +1,11 @@
 package com.infinity.core
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.foundation.Canvas
+import androidx.activity.compose.BackHandler
 
 import android.content.ComponentName
 import android.content.ActivityNotFoundException
@@ -4860,26 +4867,9 @@ private fun Infinity08Window(
                         onDragCancel = onGeometryCancel
                     ) { change, drag ->
                         change.consume()
-                        onResize(drag.x, drag.y)
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "⤡",
-                color = accent,
-                fontSize = 25.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        }
-    }
-}
-
-
-/**
+                        onR/**
  * Experimental glass menu for INFINITY COSMOS only (workspace 3).
- * Entries are wired to existing system destinations; no placeholder actions.
+ * The menu is deliberately self-contained; COMMAND and STUDIO are unchanged.
  */
 @Composable
 private fun InfinityCosmosMenu(
@@ -4892,78 +4882,161 @@ private fun InfinityCosmosMenu(
     onConnect: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    BackHandler(enabled = expanded) { expanded = false }
+
     Column(modifier = modifier.zIndex(30f)) {
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(14.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFF24243C), Color(0xFF111827))))
-                .border(1.dp, Color.White.copy(alpha = .18f), RoundedCornerShape(14.dp))
+                .border(1.dp, Color.White.copy(alpha = .20f), RoundedCornerShape(14.dp))
                 .clickable { expanded = !expanded }
                 .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Box(
-                modifier = Modifier.size(27.dp).clip(RoundedCornerShape(8.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFFFF7A59), Color(0xFF9B6BFF), Color(0xFF38D9FF)))),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("∞", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
-            }
+            InfinityCosmosLogo(28.dp)
             Text("MENÚ INFINITY", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
             Text(if (expanded) "⌃" else "⌄", color = Color(0xFF80DFFF), fontSize = 16.sp)
         }
+
         AnimatedVisibility(
             visible = expanded,
             enter = fadeIn() + scaleIn(initialScale = .94f),
             exit = fadeOut() + scaleOut(targetScale = .94f)
         ) {
             Column(
-                modifier = Modifier.padding(top = 8.dp).width(246.dp)
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .width(254.dp)
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState())
                     .clip(RoundedCornerShape(20.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xF2222940), Color(0xF5111728))))
-                    .border(1.dp, Color.White.copy(alpha = .17f), RoundedCornerShape(20.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xF2242B45), Color(0xF5111728))))
+                    .border(1.dp, Color.White.copy(alpha = .19f), RoundedCornerShape(20.dp))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("∞", color = Color(0xFF80DFFF), fontSize = 22.sp, fontWeight = FontWeight.Black)
-                    Text("  COSMOS  /  ACCESOS", color = Color(0xFFD8E6FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    InfinityCosmosLogo(24.dp)
+                    Column {
+                        Text("INFINITY COSMOS", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
+                        Text("ESPACIO PERSONAL", color = Color(0xFF9CB6D6), fontSize = 9.sp, letterSpacing = 1.sp)
+                    }
                 }
-                InfinityCosmosMenuRow("Inicio", "⌂", Color(0xFF60A5FA), onHome) { expanded = false }
-                InfinityCosmosMenuRow("Proyectos", "▦", Color(0xFFFBBF24), onProjects) { expanded = false }
-                InfinityCosmosMenuRow("Componentes", "▣", Color(0xFF34D399), onComponents) { expanded = false }
-                InfinityCosmosMenuRow("Configuración", "⚙", Color(0xFFF472B6), onSettings) { expanded = false }
-                InfinityCosmosMenuRow("Dynamic Insights", "⌁", Color(0xFF38BDF8), onInsights) { expanded = false }
-                InfinityCosmosMenuRow("INFINITY CONNECT", "◉", Color(0xFF67E8F9), onConnect) { expanded = false }
+                HorizontalDivider(color = Color.White.copy(alpha = .12f))
+                InfinityCosmosMenuRow("Inicio", "home", Color(0xFF60A5FA)) { expanded = false; onHome() }
+                InfinityCosmosMenuRow("Proyectos", "projects", Color(0xFFFBBF24)) { expanded = false; onProjects() }
+                InfinityCosmosMenuRow("Componentes", "components", Color(0xFF34D399)) { expanded = false; onComponents() }
+                InfinityCosmosMenuRow("Configuración", "settings", Color(0xFFF472B6)) { expanded = false; onSettings() }
+                InfinityCosmosMenuRow("Dynamic Insights", "insights", Color(0xFF38BDF8)) { expanded = false; onInsights() }
+                InfinityCosmosMenuRow("INFINITY CONNECT", "connect", Color(0xFF67E8F9)) { expanded = false; onConnect() }
             }
         }
     }
 }
 
 @Composable
+private fun InfinityCosmosLogo(size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        drawRoundRect(
+            brush = Brush.linearGradient(listOf(Color(0xFFFF7A59), Color(0xFF9B6BFF), Color(0xFF38D9FF))),
+            cornerRadius = CornerRadius(w * .27f, h * .27f)
+        )
+        val path = Path().apply {
+            moveTo(w * .5f, h * .5f)
+            cubicTo(w * .34f, h * .18f, w * .12f, h * .22f, w * .16f, h * .5f)
+            cubicTo(w * .20f, h * .78f, w * .36f, h * .78f, w * .5f, h * .5f)
+            cubicTo(w * .64f, h * .22f, w * .88f, h * .22f, w * .84f, h * .5f)
+            cubicTo(w * .80f, h * .78f, w * .64f, h * .78f, w * .5f, h * .5f)
+        }
+        drawPath(path, Color.White, style = Stroke(width = w * .105f, cap = StrokeCap.Round))
+    }
+}
+
+@Composable
 private fun InfinityCosmosMenuRow(
     label: String,
-    glyph: String,
+    icon: String,
     tint: Color,
-    action: () -> Unit,
-    close: () -> Unit
+    onClick: () -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
-            .clickable { close(); action() }
-            .padding(horizontal = 9.dp, vertical = 9.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(11.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(11.dp)
     ) {
         Box(
-            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(9.dp))
-                .background(Brush.linearGradient(listOf(tint.copy(alpha = .28f), Color(0xFF18243C))))
-                .border(1.dp, tint.copy(alpha = .42f), RoundedCornerShape(9.dp)),
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Brush.linearGradient(listOf(tint.copy(alpha = .25f), Color(0xFF18243C))))
+                .border(1.dp, tint.copy(alpha = .45f), RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Text(glyph, color = tint, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            InfinityCosmosVectorIcon(icon, tint, Modifier.size(21.dp))
         }
         Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun InfinityCosmosVectorIcon(
+    type: String,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = w * .09f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        val p = Path()
+        when (type) {
+            "home" -> {
+                p.moveTo(w*.12f,h*.48f); p.lineTo(w*.5f,h*.15f); p.lineTo(w*.88f,h*.48f)
+                p.moveTo(w*.25f,h*.43f); p.lineTo(w*.25f,h*.86f); p.lineTo(w*.75f,h*.86f); p.lineTo(w*.75f,h*.43f)
+                drawPath(p,tint,style=stroke)
+            }
+            "projects" -> {
+                p.moveTo(w*.12f,h*.30f); p.lineTo(w*.42f,h*.30f); p.lineTo(w*.5f,h*.41f)
+                p.lineTo(w*.88f,h*.41f); p.lineTo(w*.88f,h*.82f); p.lineTo(w*.12f,h*.82f); p.close()
+                drawPath(p,tint,style=stroke)
+            }
+            "components" -> {
+                val cell=w*.31f
+                listOf(Offset(w*.12f,h*.12f),Offset(w*.57f,h*.12f),Offset(w*.12f,h*.57f),Offset(w*.57f,h*.57f)).forEach {
+                    drawRoundRect(tint,it,Size(cell,cell),CornerRadius(w*.05f),style=stroke)
+                }
+            }
+            "settings" -> {
+                val c=Offset(w*.5f,h*.5f)
+                drawCircle(tint,w*.19f,c,style=stroke)
+                for(i in 0 until 8) {
+                    val a=Math.toRadians(i*45.0)
+                    drawLine(tint,Offset(c.x+kotlin.math.cos(a).toFloat()*w*.27f,c.y+kotlin.math.sin(a).toFloat()*w*.27f),
+                        Offset(c.x+kotlin.math.cos(a).toFloat()*w*.40f,c.y+kotlin.math.sin(a).toFloat()*w*.40f),w*.085f,cap=StrokeCap.Round)
+                }
+            }
+            "insights" -> {
+                p.moveTo(w*.08f,h*.55f); p.lineTo(w*.28f,h*.55f); p.lineTo(w*.42f,h*.22f)
+                p.lineTo(w*.57f,h*.79f); p.lineTo(w*.70f,h*.40f); p.lineTo(w*.92f,h*.40f)
+                drawPath(p,tint,style=stroke)
+            }
+            else -> {
+                drawRoundRect(tint,Offset(w*.12f,h*.18f),Size(w*.76f,h*.64f),CornerRadius(w*.12f),style=stroke)
+                drawCircle(tint,w*.12f,Offset(w*.5f,h*.5f),style=stroke)
+                drawLine(tint,Offset(w*.5f,h*.31f),Offset(w*.5f,h*.69f),w*.08f,cap=StrokeCap.Round)
+            }
+        }
     }
 }
