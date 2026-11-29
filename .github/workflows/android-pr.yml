@@ -23,6 +23,9 @@ jobs:
       - name: Checkout pull request
         uses: actions/checkout@v4
 
+      - name: Checkout pinned FreeRDP Android source
+        run: bash tools/rdp/checkout-freerdp-source.sh
+
       - name: Configure Java 17
         uses: actions/setup-java@v4
         with:
