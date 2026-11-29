@@ -155,6 +155,52 @@ public sealed class AuthorizedDeviceStore
         return true;
     }
 
+    /// <summary>Returns only explicitly granted per-device remote capabilities. Missing legacy metadata denies all remote access.</summary>
+    public IReadOnlySet<string> GetGrantedCapabilities(string fingerprint)
+    {
+        var pin = CertificatePinning.NormalizeSha256Pin(fingerprint);
+        if (pin is null || !IsFingerprintAuthorized(pin)) return new HashSet<string>(StringComparer.Ordinal);
+        var metadata = ReadMetadata(pin);
+        return new HashSet<string>(metadata?.GrantedCapabilities ?? Array.Empty<string>(), StringComparer.Ordinal);
+    }
+
+    /// <summary>Changes per-device grants from the elevated local administrator console only.</summary>
+    public static bool SetCapabilitiesFromLocalConsole(string fingerprint, IEnumerable<string> capabilities)
+    {
+        EnsureElevatedWindowsAdministrator();
+        ArgumentNullException.ThrowIfNull(capabilities);
+        var pin = CertificatePinning.NormalizeSha256Pin(fingerprint)
+            ?? throw new ArgumentException("A SHA-256 certificate fingerprint is required.", nameof(fingerprint));
+        var grants = capabilities.ToArray();
+        var allowed = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "remote.display", "remote.input", "file.transfer"
+        };
+        if (grants.Distinct(StringComparer.Ordinal).Count() != grants.Length ||
+            grants.Any(value => !allowed.Contains(value)))
+            throw new ArgumentException("Only remote.display, remote.input and file.transfer may be granted.", nameof(capabilities));
+        var hasDisplay = grants.Contains("remote.display", StringComparer.Ordinal);
+        var hasInput = grants.Contains("remote.input", StringComparer.Ordinal);
+        if (hasDisplay != hasInput)
+            throw new ArgumentException("remote.display and remote.input must be granted together.", nameof(capabilities));
+
+        using (var authorization = Registry.LocalMachine.OpenSubKey(RegistryPath, writable: false))
+        {
+            if (!string.Equals(authorization?.GetValue(pin) as string, "approved", StringComparison.Ordinal))
+                return false;
+        }
+        var metadata = ReadMetadata(pin);
+        if (metadata is null)
+            throw new InvalidOperationException("Device metadata is missing; re-enroll and approve the device before granting capabilities.");
+
+        WriteMetadataFromLocalConsole(pin, metadata with { GrantedCapabilities = grants });
+        DeviceRevocationSignal.NotifyService();
+        new InfinityAuditLog().Write(
+            "device.capabilities-updated", pin, null, "allowed",
+            grants.Length == 0 ? "remote-capabilities-cleared" : string.Join(",", grants.OrderBy(value => value, StringComparer.Ordinal)));
+        return true;
+    }
+
     private static void ValidateClientCertificate(X509Certificate2 certificate)
     {
         if (!CertificatePinning.HasEnhancedKeyUsage(certificate, CertificatePinning.ClientAuthenticationOid) ||
@@ -228,5 +274,6 @@ public sealed class AuthorizedDeviceStore
         string NotAfterUtc,
         string ApprovedAtUtc,
         string? LastSeenUtc,
-        string Status);
+        string Status,
+        string[]? GrantedCapabilities = null);
 }
