@@ -90,7 +90,7 @@ public sealed class InfinityAuditLog
 
     internal static bool IsValidDetails(string? details) =>
         details is null ||
-        (details.Length <= 128 &&
+        (details.Length is > 0 and <= 128 &&
          details.All(character =>
              char.IsAsciiLetterOrDigit(character) || character is '=' or ';' or '-' or '_'));
 

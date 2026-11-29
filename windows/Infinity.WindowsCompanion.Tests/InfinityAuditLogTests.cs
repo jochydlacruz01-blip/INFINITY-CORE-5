@@ -42,14 +42,17 @@ public sealed class InfinityAuditLogTests
     }
 
     [Theory]
-    [InlineData("")]
     [InlineData("contains spaces")]
     [InlineData("line1\nline2")]
-    [InlineData("x")]
-    public void RejectsMalformedOrUnboundedAuditDetails(string details)
+    public void RejectsMalformedAuditDetails(string details)
     {
-        var candidate = details == "x" ? new string('a', 129) : details;
-        Assert.False(InfinityAuditLog.IsValidDetails(candidate));
+        Assert.False(InfinityAuditLog.IsValidDetails(details));
     }
 
+    [Fact]
+    public void RejectsEmptyAndOverlongAuditDetails()
+    {
+        Assert.False(InfinityAuditLog.IsValidDetails(""));
+        Assert.False(InfinityAuditLog.IsValidDetails(new string('a', 129)));
+    }
 }
