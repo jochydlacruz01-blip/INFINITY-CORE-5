@@ -12,6 +12,8 @@ namespace Infinity.WindowsCompanion.Desktop;
 public sealed class MainWindow : Window
 {
     private const string ServiceName = "INFINITY Windows Companion";
+    private static readonly string ServiceControlExecutable = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.System), "sc.exe");
     private readonly DataGrid devices = new()
     {
         AutoGenerateColumns = true,
@@ -30,6 +32,7 @@ public sealed class MainWindow : Window
     private readonly TextBlock feedback = new() { Foreground = Brushes.LightGray, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(8) };
     private bool refreshing;
+    private bool adminActionRunning;
 
     public MainWindow()
     {
@@ -170,7 +173,7 @@ public sealed class MainWindow : Window
         {
             StartInfo = new ProcessStartInfo
             {
-                FileName = "sc.exe",
+                FileName = ServiceControlExecutable,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -178,6 +181,8 @@ public sealed class MainWindow : Window
             }
         };
         foreach (var argument in arguments) process.StartInfo.ArgumentList.Add(argument);
+        if (!File.Exists(ServiceControlExecutable))
+            throw new FileNotFoundException("No se encontró el ejecutable legítimo de Service Control Manager.", ServiceControlExecutable);
         if (!process.Start()) throw new InvalidOperationException("No se pudo iniciar Service Control Manager.");
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
@@ -255,16 +260,22 @@ public sealed class MainWindow : Window
 
     private async Task RunAdminActionAsync(string success, Func<Task> action)
     {
+        if (adminActionRunning) return;
+        adminActionRunning = true;
         try
         {
             await action();
-            feedback.Text = success;
             await RefreshAsync();
+            feedback.Text = success;
         }
         catch (Exception error)
         {
             feedback.Text = $"Operación no completada: {error.Message}";
             MessageBox.Show(this, error.Message, "INFINITY Windows Companion", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            adminActionRunning = false;
         }
     }
 
@@ -290,16 +301,22 @@ public sealed class MainWindow : Window
         if (device is null) { feedback.Text = "Selecciona un dispositivo."; return Task.CompletedTask; }
         if (MessageBox.Show(this, $"¿Bloquear temporalmente {device.DeviceId}?", "Confirmar bloqueo", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return Task.CompletedTask;
-        return RunAdminActionAsync("Dispositivo bloqueado; las sesiones activas se cancelan.", () =>
-            Task.Run(() => AuthorizedDeviceStore.BlockFromLocalConsole(device.Fingerprint)));
+        return RunAdminActionAsync("Dispositivo bloqueado; las sesiones activas se cancelan.", async () =>
+        {
+            if (!await Task.Run(() => AuthorizedDeviceStore.BlockFromLocalConsole(device.Fingerprint)))
+                throw new InvalidOperationException("El dispositivo ya no estaba aprobado; no se modificó su estado.");
+        });
     }
 
     private Task EnableAsync()
     {
         var device = SelectedDevice();
         if (device is null) { feedback.Text = "Selecciona un dispositivo."; return Task.CompletedTask; }
-        return RunAdminActionAsync("Dispositivo habilitado. Los certificados revocados no se pueden reactivar.", () =>
-            Task.Run(() => AuthorizedDeviceStore.EnableFromLocalConsole(device.Fingerprint)));
+        return RunAdminActionAsync("Dispositivo habilitado. Los certificados revocados no se pueden reactivar.", async () =>
+        {
+            if (!await Task.Run(() => AuthorizedDeviceStore.EnableFromLocalConsole(device.Fingerprint)))
+                throw new InvalidOperationException("El dispositivo no está bloqueado o su certificado fue revocado definitivamente.");
+        });
     }
 
     private Task RevokeAsync()
@@ -308,8 +325,11 @@ public sealed class MainWindow : Window
         if (device is null) { feedback.Text = "Selecciona un dispositivo."; return Task.CompletedTask; }
         if (MessageBox.Show(this, $"La revocación es definitiva para este certificado. ¿Revocar {device.DeviceId}?", "Confirmar revocación", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return Task.CompletedTask;
-        return RunAdminActionAsync("Certificado revocado; las sesiones y operaciones activas se cancelan.", () =>
-            Task.Run(() => AuthorizedDeviceStore.RevokeFromLocalConsole(device.Fingerprint)));
+        return RunAdminActionAsync("Certificado revocado; las sesiones y operaciones activas se cancelan.", async () =>
+        {
+            if (!await Task.Run(() => AuthorizedDeviceStore.RevokeFromLocalConsole(device.Fingerprint)))
+                throw new InvalidOperationException("El certificado ya no está en un estado que permita revocarlo.");
+        });
     }
 
     private Task StartServiceAsync() => RunAdminActionAsync(
