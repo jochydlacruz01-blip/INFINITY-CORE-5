@@ -227,9 +227,9 @@ function Grant-ServiceSidAccess([string]$Path, [string]$Rights) {
 }
 
 # Keep the shared ProgramData parent non-writable. Grant only the exact runtime subtree:
-# binaries RX, PFX/DPAPI RX, audit Modify (rotation), transfers FullControl.
+# binaries RX, PFX/DPAPI Read, audit Modify (rotation), transfers FullControl.
 Grant-ServiceSidAccess -Path $installRoot -Rights "RX"
-Grant-ServiceSidAccess -Path $configRoot -Rights "RX"
+Grant-ServiceSidAccess -Path $configRoot -Rights "R"
 Grant-ServiceSidAccess -Path $auditRoot -Rights "M"
 Grant-ServiceSidAccess -Path $transferRoot -Rights "F"
 
