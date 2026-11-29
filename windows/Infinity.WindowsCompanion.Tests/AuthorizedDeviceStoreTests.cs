@@ -28,7 +28,7 @@ public sealed class AuthorizedDeviceStoreTests
             using var ecdsa = authority.GetECDsaPrivateKey();
             var cng = Assert.IsType<ECDsaCng>(ecdsa);
             using var machineKey = CngKey.Open(
-                cng.Key.UniqueName,
+                cng.Key.UniqueName ?? throw new CryptographicException("The enrollment CA machine key has no stable provider name."),
                 CngProvider.MicrosoftSoftwareKeyStorageProvider,
                 CngKeyOpenOptions.MachineKey);
 
