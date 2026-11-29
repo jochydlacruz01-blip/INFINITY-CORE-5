@@ -22,10 +22,10 @@ android {
     }
     namespace = "com.freerdp.freerdpcore"
     compileSdk = 35
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
         minSdk = 26
-        ndkVersion = "27.0.12077973"
         externalNativeBuild {
             cmake {
             }
