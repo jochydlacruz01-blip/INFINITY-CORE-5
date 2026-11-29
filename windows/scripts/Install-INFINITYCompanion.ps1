@@ -260,4 +260,4 @@ if ($StartService) {
 }
 Write-Host "Certificate host: $CertificateHostName"
 Write-Host "SCM recovery: restart after 5s, 15s, then 60s after an explicitly started service fails."
-Write-Host "Service identity: LocalSystem (pending least-privilege service-account review)."
+Write-Host "Service identity: LocalSystem with unrestricted service SID enabled; account unchanged."
