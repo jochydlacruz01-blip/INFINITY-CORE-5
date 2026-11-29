@@ -90,6 +90,17 @@ public sealed class LocalEnrollmentCertificateAuthority
         return authority.Export(X509ContentType.Cert);
     }
 
+    /// <summary>
+    /// Confirms that the service identity can read the public enrollment CA certificate.
+    /// This deliberately does not open or use the CA private signing key.
+    /// </summary>
+    public static string ValidatePublicAuthorityAccess()
+    {
+        using var authority = LoadAuthorityPublicCertificate();
+        return authority.Thumbprint
+            ?? throw new CryptographicException("The enrollment CA public certificate has no thumbprint.");
+    }
+
     public static IssuedClientCertificate IssueClientCertificate(
         ReadOnlyMemory<byte> encodedCsr,
         string deviceId)

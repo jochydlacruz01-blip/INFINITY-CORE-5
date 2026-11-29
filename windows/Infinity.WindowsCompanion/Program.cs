@@ -108,9 +108,11 @@ if (args.Length == 1 && args[0] == "--initialize-authorization-store")
 }
 
 WindowsServiceSecurity.EnsureRestrictedServiceIdentity();
+_ = LocalEnrollmentCertificateAuthority.ValidatePublicAuthorityAccess();
 
 var settings = CompanionSettings.LoadFromEnvironment();
 var authorizedDevices = new AuthorizedDeviceStore();
+authorizedDevices.ValidateRuntimeAccess();
 using var serverCertificate = new X509Certificate2(
     settings.ServerCertificatePath,
     settings.ServerCertificatePassword,
@@ -661,6 +663,7 @@ app.MapGet("/v1/tunnel/rdp", async (HttpContext context) =>
 
 });
 
+auditLog.Write("service.started", null, null, "allowed");
 await app.RunAsync();
 await revocationMonitor;
 

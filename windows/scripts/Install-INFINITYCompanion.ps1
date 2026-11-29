@@ -8,6 +8,7 @@ param(
     [Parameter(Mandatory)][guid]$DeviceId,
     [ValidateRange(1024, 65535)][int]$Port = 7443,
     [string]$CertificateHostName,
+    [System.Security.SecureString]$PfxPassword,
     # Keep inbound access restricted to the local subnet until explicit CIDR allow-list support is tested.
     [ValidateSet("LocalSubnet", IgnoreCase = $true)][string]$RemoteAddress = "LocalSubnet"
 )
@@ -64,7 +65,11 @@ Copy-Item -LiteralPath $pfxSource -Destination $pfxTarget -Force
 # The password is encrypted with machine-scope DPAPI; plaintext is never written to the registry or disk.
 $protectedAssembly = Join-Path $publish "System.Security.Cryptography.ProtectedData.dll"
 if (Test-Path -LiteralPath $protectedAssembly) { Add-Type -Path $protectedAssembly }
-$securePassword = Read-Host "PFX password (stored only as machine-DPAPI ciphertext)" -AsSecureString
+$securePassword = if ($null -ne $PfxPassword) {
+    $PfxPassword
+} else {
+    Read-Host "PFX password (stored only as machine-DPAPI ciphertext)" -AsSecureString
+}
 $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePassword)
 $passwordBytes = $null
 $protectedBytes = $null
@@ -165,6 +170,9 @@ foreach ($secretFile in @($pfxTarget, $secretPath)) {
 
 & $exe --initialize-authorization-store
 if ($LASTEXITCODE -ne 0) { throw "Could not initialize the service-scoped authorization registry." }
+
+& $exe --initialize-enrollment-ca
+if ($LASTEXITCODE -ne 0) { throw "Could not initialize or validate the local enrollment CA." }
 
 Invoke-Sc @("description", $serviceName, "Secure INFINITY Companion endpoint; TLS 1.3 mutual authentication required.")
 Invoke-Sc @("failure", $serviceName, "reset=", "86400", "actions=", "restart/5000/restart/15000/restart/60000")

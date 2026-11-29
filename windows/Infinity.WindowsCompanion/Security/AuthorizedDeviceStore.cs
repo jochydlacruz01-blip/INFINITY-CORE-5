@@ -33,6 +33,23 @@ public sealed class AuthorizedDeviceStore
         return IsFingerprintAuthorized(CertificatePinning.ComputeSha256Pin(owned));
     }
 
+    public void ValidateRuntimeAccess()
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("The authorization registry is Windows-only.");
+
+        using var authorization = Registry.LocalMachine.OpenSubKey(RegistryPath, writable: false)
+            ?? throw new UnauthorizedAccessException("The Companion service cannot read the authorization registry.");
+        using var metadata = Registry.LocalMachine.OpenSubKey(MetadataPath, writable: false)
+            ?? throw new UnauthorizedAccessException("The Companion service cannot read device metadata.");
+        using var revocations = Registry.LocalMachine.OpenSubKey(RevocationPath, writable: false)
+            ?? throw new UnauthorizedAccessException("The Companion service cannot read device revocations.");
+
+        _ = authorization.GetValueNames().Length;
+        _ = metadata.GetValueNames().Length;
+        _ = revocations.GetValueNames().Length;
+    }
+
     public bool IsFingerprintAuthorized(string fingerprint)
     {
         if (!OperatingSystem.IsWindows()) return false;
