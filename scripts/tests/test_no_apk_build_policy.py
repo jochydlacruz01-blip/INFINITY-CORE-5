@@ -371,6 +371,14 @@ jobs:
     def test_authorized_pr_release_job_is_allowed_only_after_source_verification(self):
         self.assertEqual(audit_named_workflow("android-pr.yml", Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8")), [])
 
+    def test_release_job_must_remain_disabled_without_explicit_apk_authorization(self):
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
+            "    if: false # DISABLED: user has not authorized APK generation; source-only validation remains active.\\n",
+            "",
+            1,
+        )
+        self.assertTrue(audit_named_workflow("android-pr.yml", content))
+
     def test_release_job_rejects_missing_aapt_badging_verification(self):
         content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
             '''          "${AAPT}" dump badging "${APK}" | grep -Fq "versionCode='8' versionName='0.11.0'"''',
@@ -454,6 +462,7 @@ jobs:
     steps:
       - run: gradle testDebugUnitTest
   build-release-validation:
+    if: false # DISABLED: user has not authorized APK generation; source-only validation remains active.
     needs: verify
     permissions:
       contents: read
