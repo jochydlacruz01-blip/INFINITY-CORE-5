@@ -10,6 +10,13 @@ namespace Infinity.WindowsCompanion.Tests;
 
 public sealed class AuthorizedDeviceStoreTests
 {
+    private const string TestServiceSid = "S-1-5-80-123456789-234567890-345678901-456789012-567890123";
+
+    static AuthorizedDeviceStoreTests()
+    {
+        Environment.SetEnvironmentVariable("INFINITY_SERVICE_SID", TestServiceSid);
+    }
+
     [Fact]
     public void EnrollmentAuthorityPrivateKeyIsRestrictedToSystemAndAdministrators()
     {
@@ -93,14 +100,14 @@ public sealed class AuthorizedDeviceStoreTests
                 @"SOFTWARE\\INFINITY\\WindowsCompanion\\AuthorizedDevices", writable: false))
             {
                 Assert.NotNull(registryKey);
-                AssertRegistryAcl(registryKey!);
+                AssertRegistryAcl(registryKey!, RegistryRights.ReadKey);
             }
 
             using (var metadataKey = Registry.LocalMachine.OpenSubKey(
                 @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceMetadata", writable: false))
             {
                 Assert.NotNull(metadataKey);
-                AssertRegistryAcl(metadataKey!);
+                AssertRegistryAcl(metadataKey!, RegistryRights.ReadKey | RegistryRights.SetValue);
             }
 
             Assert.True(AuthorizedDeviceStore.RevokeFromLocalConsole(pin));
@@ -189,7 +196,7 @@ public sealed class AuthorizedDeviceStoreTests
         }
     }
 
-    private static void AssertRegistryAcl(RegistryKey key)
+    private static void AssertRegistryAcl(RegistryKey key, RegistryRights serviceRights)
     {
         var security = key.GetAccessControl(AccessControlSections.Access);
         Assert.True(security.AreAccessRulesProtected);
@@ -200,18 +207,18 @@ public sealed class AuthorizedDeviceStoreTests
         var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
         var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
         var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+        var serviceSid = new SecurityIdentifier(TestServiceSid);
         var expected = new HashSet<string>(StringComparer.Ordinal)
         {
-            system.Value, administrators.Value, users.Value
+            system.Value, administrators.Value, users.Value, serviceSid.Value
         };
         var actual = rules
             .Select(rule => ((SecurityIdentifier)rule.IdentityReference).Value)
             .ToHashSet(StringComparer.Ordinal);
 
-        // Exact principal set and Allow-only rules prevent hidden Deny entries or
-        // accidental grants to service accounts, interactive users, or other groups.
+        // Exact principal set and Allow-only rules reject unexpected grants and Deny ACEs.
         Assert.True(expected.SetEquals(actual));
-        Assert.Equal(3, rules.Length);
+        Assert.Equal(4, rules.Length);
         Assert.All(rules, rule => Assert.Equal(AccessControlType.Allow, rule.AccessControlType));
         Assert.Contains(rules, rule => rule.IdentityReference == system &&
             rule.RegistryRights == RegistryRights.FullControl);
@@ -219,6 +226,8 @@ public sealed class AuthorizedDeviceStoreTests
             rule.RegistryRights == RegistryRights.FullControl);
         Assert.Contains(rules, rule => rule.IdentityReference == users &&
             rule.RegistryRights == RegistryRights.ReadKey);
+        Assert.Contains(rules, rule => rule.IdentityReference == serviceSid &&
+            rule.RegistryRights == serviceRights);
     }
 
     private static X509Certificate2 CreateIssuedClientCertificate()
