@@ -54,7 +54,7 @@ public sealed class DeviceRevocationSignalTests
             new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null).Value
         }.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        Assert.Equal(expectedSids, allowedSids);
+        Assert.True(expectedSids.SetEquals(allowedSids));
         Assert.Equal(2, rules.Length);
 
         var systemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null).Value;
