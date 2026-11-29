@@ -58,6 +58,7 @@ public sealed class InfinityAuditLogTests
 }
 
 
+
     [Fact]
     public void WritesAuditFilesOnlyInsideDedicatedAuditDirectory()
     {
@@ -81,3 +82,4 @@ public sealed class InfinityAuditLogTests
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
     }
+}
