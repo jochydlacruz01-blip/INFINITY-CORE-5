@@ -84,7 +84,28 @@ INFINITY CONNECT aplica una política de **denegar por defecto**. La emisión de
 3. **Comprobación continua:** el Companion vuelve a comprobar la autorización en cada petición HTTP. Los dispositivos bloqueados o revocados pierden el acceso; sus sesiones y operaciones activas se desactivan/cancelan mediante el monitor de revocación.
 4. **Permisos remotos separados:** `remote.display` y `remote.input` requieren que el administrador habilite conjuntamente `INFINITY_ENABLE_REMOTE_DISPLAY=true` y `INFINITY_ENABLE_REMOTE_INPUT=true`. `file.transfer` requiere por separado `INFINITY_ENABLE_FILE_TRANSFER=true`. Los valores ausentes o distintos de `true` se interpretan como deshabilitados.
 5. **Consentimiento adicional:** Android también debe solicitar consentimiento explícito para crear una sesión. Ese consentimiento no puede ampliar los permisos que Windows haya habilitado.
-6. **Revocación administrativa:** bloquear o revocar un certificado se hace desde la consola elevada. La revocación terminal no se puede revertir: se debe emitir un certificado nuevo y aprobarlo de nuevo.
+6. **Concesión individual por dispositivo:** después de aprobar el certificado, el administrador concede los permisos de ese equipo desde una consola Windows elevada. Los dispositivos ya registrados y los metadatos antiguos no reciben permisos remotos automáticamente.
+7. **Revocación administrativa:** bloquear o revocar un certificado se hace desde la consola elevada. La revocación terminal no se puede revertir: se debe emitir un certificado nuevo y aprobarlo de nuevo.
+
+### Administrar permisos por dispositivo
+
+Ejecuta estos comandos desde PowerShell elevado, en el directorio donde está publicado `Infinity.WindowsCompanion.exe`. Usa la huella SHA-256 completa mostrada por `--list-authorized-devices`:
+
+```powershell
+# Ver dispositivos y permisos actuales
+.\Infinity.WindowsCompanion.exe --list-authorized-devices
+
+# Conceder pantalla remota + entrada, y transferencia de archivos
+.\Infinity.WindowsCompanion.exe --set-device-capabilities <SHA256> remote.display,remote.input,file.transfer
+
+# Conceder solamente transferencia de archivos
+.\Infinity.WindowsCompanion.exe --set-device-capabilities <SHA256> file.transfer
+
+# Retirar todos los permisos remotos de ese dispositivo
+.\Infinity.WindowsCompanion.exe --clear-device-capabilities <SHA256>
+```
+
+Solo se aceptan `remote.display`, `remote.input` y `file.transfer`; pantalla y entrada son inseparables. `identity.read` es la capacidad básica y no se incluye en la lista de permisos configurables. El permiso efectivo es la intersección entre el límite global de la máquina y la concesión del dispositivo. El endpoint de identidad informa las capacidades efectivas de ese certificado, no las de otros dispositivos. Al retirar un permiso, el servicio recibe una señal local y también revisa el estado periódicamente; invalida las sesiones del dispositivo y cancela sus operaciones activas para evitar que un token anterior conserve permisos. Una nueva sesión requiere consentimiento Android y vuelve a comprobar las concesiones actuales.
 
 **Regla de seguridad:** un certificado emitido pero no aprobado no obtiene acceso; un dispositivo aprobado sin capacidades remotas solo puede usar la identidad básica; ninguna capacidad remota se concede por una petición del cliente. Las variables de política son configuración administrativa de la máquina y se cargan al iniciar el Companion; después de cambiarlas, reinicia el servicio de forma controlada para aplicar la nueva política. Mantén el servicio detenido hasta completar las pruebas de aceptación y no configures exposición pública ni reenvío de puertos RDP.
 
