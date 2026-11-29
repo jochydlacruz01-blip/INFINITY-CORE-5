@@ -3693,7 +3693,8 @@ Spacer(Modifier.height(14.dp))
                     InfinityAdvancedPanel(
                         onClose = { advancedOpen = false },
                         desktopTheme = iconPack,
-                        themeId = themeChoice
+                        themeId = themeChoice,
+                        workspace = workspace
                     )
                 }
             }

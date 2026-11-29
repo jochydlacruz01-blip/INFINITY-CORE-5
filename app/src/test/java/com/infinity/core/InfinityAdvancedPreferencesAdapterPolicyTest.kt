@@ -2,6 +2,7 @@ package com.infinity.core
 
 import com.infinity.core.advanced.data.capabilities.infinityIsSafeAdvancedPreferenceKey
 import com.infinity.core.advanced.data.capabilities.infinityNormalizeAdvancedThemeId
+import com.infinity.core.advanced.data.capabilities.infinityAdvancedThemePreferenceKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,6 +14,13 @@ class InfinityAdvancedPreferencesAdapterPolicyTest {
     fun supportedThemeIdsAreNormalized() {
         assertEquals("ocean", infinityNormalizeAdvancedThemeId(" OCEAN "))
         assertEquals("midnight", infinityNormalizeAdvancedThemeId("unknown"))
+    }
+
+    @Test
+    fun advancedThemePreferenceFollowsTheActiveWorkspace() {
+        assertEquals("workspace_1_theme_choice", infinityAdvancedThemePreferenceKey(1))
+        assertEquals("workspace_2_theme_choice", infinityAdvancedThemePreferenceKey(2))
+        assertEquals("workspace_3_theme_choice", infinityAdvancedThemePreferenceKey(3))
     }
 
     @Test
