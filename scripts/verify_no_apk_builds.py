@@ -200,11 +200,9 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
     if not trigger_match:
         return False
     trigger = trigger_match.group(1)
-    push_match = re.search(r"(?ms)^  push:\s*\n(.*?)(?=^  [A-Za-z0-9_-]+\s*:|\Z)", trigger)
-    if not push_match:
-        return False
-    push_branches = re.findall(r"(?m)^\s*-\s*(\S+)\s*$", push_match.group(1))
-    if push_branches != ["INFINITY-0.11-VIRTUAL-DESKTOPS"]:
+    # Release validation must not be triggered by pushes. Source-only push
+    # verification is handled by the isolated Android Source Gate workflow.
+    if re.search(r"(?m)^  push\s*:", trigger):
         return False
     required_trigger = (
         re.search(r"(?m)^  pull_request:\s*$", trigger),
