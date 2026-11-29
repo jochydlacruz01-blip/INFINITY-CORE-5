@@ -219,7 +219,7 @@ public sealed class AuthorizedDeviceStoreTests
         var serviceSid = new SecurityIdentifier(TestServiceSid);
         var expected = new HashSet<string>(StringComparer.Ordinal)
         {
-            system.Value, administrators.Value, users.Value, serviceSid.Value
+            system.Value, administrators.Value, serviceSid.Value
         };
         var actual = rules
             .Select(rule => ((SecurityIdentifier)rule.IdentityReference).Value)
@@ -227,14 +227,13 @@ public sealed class AuthorizedDeviceStoreTests
 
         // Exact principal set and Allow-only rules reject unexpected grants and Deny ACEs.
         Assert.True(expected.SetEquals(actual));
-        Assert.Equal(4, rules.Length);
+        Assert.Equal(3, rules.Length);
         Assert.All(rules, rule => Assert.Equal(AccessControlType.Allow, rule.AccessControlType));
         Assert.Contains(rules, rule => rule.IdentityReference == system &&
             rule.RegistryRights == RegistryRights.FullControl);
         Assert.Contains(rules, rule => rule.IdentityReference == administrators &&
             rule.RegistryRights == RegistryRights.FullControl);
-        Assert.Contains(rules, rule => rule.IdentityReference == users &&
-            rule.RegistryRights == RegistryRights.ReadKey);
+        Assert.DoesNotContain(rules, rule => rule.IdentityReference == users);
         Assert.Contains(rules, rule => rule.IdentityReference == serviceSid &&
             rule.RegistryRights == serviceRights);
     }
