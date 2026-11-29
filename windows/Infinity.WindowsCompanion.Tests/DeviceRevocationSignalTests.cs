@@ -36,7 +36,7 @@ public sealed class DeviceRevocationSignalTests
     public void GlobalRevocationEventAllowsOnlySystemAndAdministrators()
     {
         using var listener = DeviceRevocationSignal.CreateListener();
-        var security = EventWaitHandleAcl.GetAccessControl(listener);
+        var security = listener.GetAccessControl();
         var rules = security.GetAccessRules(
             includeExplicit: true,
             includeInherited: true,
