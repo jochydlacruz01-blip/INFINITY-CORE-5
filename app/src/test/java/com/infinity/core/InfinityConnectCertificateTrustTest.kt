@@ -53,13 +53,45 @@ class InfinityConnectCertificateTrustTest {
         assertEquals("certificate.expired_or_not_yet_valid", result.reason)
     }
 
+    @Test fun acceptsServerChainValidatedByExplicitPrivateCaAndLeafPin() {
+        val root = testRootCa()
+        val leaf = testServerLeaf()
+        val pin = InfinityConnectCertificateTrust.sha256Fingerprint(leaf)
+        val manager = InfinityConnectMtlsTransport.PinnedServerTrustManager(pin, root)
+        manager.checkServerTrusted(arrayOf(leaf, root), "RSA")
+    }
+
+    @Test fun rejectsPrivateCaChainWhenLeafPinDoesNotMatch() {
+        val root = testRootCa()
+        val leaf = testServerLeaf()
+        val manager = InfinityConnectMtlsTransport.PinnedServerTrustManager("A".repeat(64), root)
+        val result = runCatching { manager.checkServerTrusted(arrayOf(leaf, root), "RSA") }
+        assertTrue("A valid PKIX chain with the wrong leaf pin must be rejected.", result.isFailure)
+    }
+
+    @Test fun rejectsPrivateCaChainWhenNoExplicitCaWasImported() {
+        val leaf = testServerLeaf()
+        val manager = InfinityConnectMtlsTransport.PinnedServerTrustManager(
+            InfinityConnectCertificateTrust.sha256Fingerprint(leaf), null
+        )
+        val result = runCatching { manager.checkServerTrusted(arrayOf(leaf), "RSA") }
+        assertTrue("An untrusted private CA must not be accepted.", result.isFailure)
+    }
+
     private fun testRootCa() = requireNotNull(
         InfinityConnectCertificateTrust.parseDer(Base64.getDecoder().decode(TEST_ROOT_CA_DER_BASE64))
+    )
+
+    private fun testServerLeaf() = requireNotNull(
+        InfinityConnectCertificateTrust.parseDer(Base64.getDecoder().decode(TEST_SERVER_LEAF_DER_BASE64))
     )
 
     companion object {
         // Public-only test fixture: self-signed RSA-2048 CA, CA:TRUE, keyCertSign+cRLSign, SHA-256.
         private const val TEST_ROOT_CA_DER_BASE64 =
-            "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"
+            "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"
+
+        private const val TEST_SERVER_LEAF_DER_BASE64 =
+            "MIIDWjCCAkKgAwIBAgIUHt0PmPLqmyZPCy5XHV9uaOLnjTwwDQYJKoZIhvcNAQELBQAwLTErMCkGA1UEAwwiSU5GSU5JVFkgQ09OTkVDVCBVbml0IFRlc3QgUm9vdCBDQTAeFw0yNjExMjkxNTA1NTZaFw0zMTExMjgxNTA1NTZaMBcxFTATBgNVBAMMDDE5Mi4xNjguMS4xMDCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALrWIywiZH+AEA12yRMNDoi3k1VvtnUOn5ozSLuYATItSH0LMXS+LCf9Xor/P6otVy4XZF3neZOUYtdaDeYgbZiI89Jt7ua+B51VLrzDf5F3ncWBs313Hl/EhVgGM84vAiyS4zfvl/OQebSI9/KRpyY3ePfClpmYa/a+vpL/bkGuHS6As03oMl2PTz6wLYC+OQIGFda7wL7P2k232rbujj5Ie1unLJtd2lADq5yyAASzZbOc8x9YlAFamMIW9HDm/bsP/n+knNPVLi22GGybISqpk1QMmPioAO81oC3rkzFnW97cp6wlxYRA+FiSvuoLstQ62yJd+Tv4PNHttqAsmLMCAwEAAaOBhzCBhDAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIFoDATBgNVHSUEDDAKBggrBgEFBQcDATAPBgNVHREECDAGhwTAqAEKMB0GA1UdDgQWBBSOSsT5+V+IHys+Zo1qIJD+h3YzxzAfBgNVHSMEGDAWgBR/Kbg2rob4tqQYuj3xkijpjCgbfDANBgkqhkiG9w0BAQsFAAOCAQEAY7pPx0XKtrFfgQ4HMrnKMAt0xDy2TuKCSbPTerZE9tpyETKh7G5cYc6NFA/zxHdaj9W60AXgmDRdN1q0WyN3qh+I9Fh4DHgbypCpOQnpkwRqP1xjA8KivFiVMEQHlkgd1ltlyAuEXMgjX0iastnwMI/VvULcVXCjcWAfqNebV/BySmy/kT7lnW7vw6urxwCeqqYoHYI+gIqo90hOdolsf6M384WHig/iQR64V8uXE+qsRPXwUVzUc/GhjxEQdVLIZUeOXbL6kVDp4VH3Iva9QZgkk784X+W32LMzW+T6B3YNP9Jq/uXKEEvhq0pNS2YHj+2rlBtFKV94VBSruUSMyA=="
     }
 }
