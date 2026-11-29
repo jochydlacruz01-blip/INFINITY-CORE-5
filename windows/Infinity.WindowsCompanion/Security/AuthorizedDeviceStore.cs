@@ -108,7 +108,7 @@ public sealed class AuthorizedDeviceStore
         using var key = OpenWritableAuthorizationKey();
         var existing = key.GetValue(pin) as string;
         if (string.Equals(existing, "revoked", StringComparison.Ordinal) ||
-            IsFingerprintRevoked(pin))
+            new AuthorizedDeviceStore().IsFingerprintRevoked(pin))
             throw new InvalidOperationException("A revoked certificate cannot be re-enabled; issue a new certificate.");
         var now = DateTimeOffset.UtcNow.ToString("O");
         WriteMetadata(pin, new AuthorizedDeviceInfo(

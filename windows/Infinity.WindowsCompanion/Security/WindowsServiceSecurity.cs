@@ -30,7 +30,7 @@ internal static class WindowsServiceSecurity
 
         using var identity = WindowsIdentity.GetCurrent();
         var localServiceSid = new SecurityIdentifier(WellKnownSidType.LocalServiceSid, null);
-        if (!localServiceSid.Equals(identity.User))
+        if (identity.User is null || !localServiceSid.Equals(identity.User))
             throw new UnauthorizedAccessException(
                 "INFINITY Companion service must run as NT AUTHORITY\\LocalService.");
 
