@@ -39,7 +39,7 @@ public sealed class AuthorizedDeviceStoreTests
             {
                 var descriptor = new RawSecurityDescriptor(descriptorBytes, 0);
                 Assert.NotNull(descriptor.DiscretionaryAcl);
-                Assert.NotEqual(0, descriptor.ControlFlags & ControlFlags.DiscretionaryAclProtected);
+                Assert.True((descriptor.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0);
                 Assert.Equal(
                     "D:P(A;;GA;;;SY)(A;;GA;;;BA)",
                     descriptor.GetSddlForm(AccessControlSections.Access));
