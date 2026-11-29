@@ -6,6 +6,7 @@ on:
       - INFINITY-PACK-12-WINDOWS-COMPANION
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
       - INFINITY-0.11-VIRTUAL-DESKTOPS
+      - security/companion-installer-hardening
     paths:
       - "windows/**"
       - "app/src/main/**"
@@ -28,8 +29,8 @@ permissions:
   contents: read
 
 concurrency:
-  # Keep every independent source verification run; do not replace queued runs for this branch.
-  group: infinity-windows-${{ github.run_id }}
+  # Serialize push and pull-request validation; do not run duplicate Windows jobs concurrently.
+  group: infinity-windows-companion
   cancel-in-progress: false
 
 jobs:
