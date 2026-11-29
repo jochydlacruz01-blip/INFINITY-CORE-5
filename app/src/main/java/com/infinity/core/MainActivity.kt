@@ -18,6 +18,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.focusable
@@ -1042,6 +1047,42 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
             val maxW = maxWidth
             val maxH = maxHeight
             val density = LocalDensity.current
+
+            // COSMOS-only visual trial: COMMAND and STUDIO retain their existing UI.
+            if (workspace == 3) {
+                InfinityCosmosMenu(
+                    modifier = Modifier.align(Alignment.TopStart)
+                        .padding(start = 22.dp, top = 58.dp)
+                        .zIndex(30f),
+                    onHome = {
+                        dashboardOpen = true
+                        startOpen = false
+                        orbitOpen = false
+                        controlOpen = false
+                        advancedOpen = false
+                    },
+                    onProjects = {
+                        focusedWindowId = openInfinityWindow("apps", windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
+                        dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
+                    },
+                    onComponents = {
+                        focusedWindowId = openInfinityWindow("files", windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
+                        dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
+                    },
+                    onSettings = {
+                        controlOpen = true; controlMode = "personalization"
+                        dashboardOpen = false; startOpen = false; orbitOpen = false; advancedOpen = false
+                    },
+                    onInsights = {
+                        orbitOpen = true
+                        dashboardOpen = false; startOpen = false; controlOpen = false; advancedOpen = false
+                    },
+                    onConnect = {
+                        focusedWindowId = openInfinityWindow("connect", windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
+                        dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
+                    }
+                )
+            }
             // The measured Dock top is authoritative; use a conservative estimate for frame one.
             var dockSafeBottom by remember(maxW, maxH, futuristicDesktop, iconPack, taskbarStyle, dockVisible, dockPosition) {
                 val reservedHeight = if (fluentTaskbar) 88f
@@ -4832,5 +4873,97 @@ private fun Infinity08Window(
             )
         }
         }
+    }
+}
+
+
+/**
+ * Experimental glass menu for INFINITY COSMOS only (workspace 3).
+ * Entries are wired to existing system destinations; no placeholder actions.
+ */
+@Composable
+private fun InfinityCosmosMenu(
+    modifier: Modifier = Modifier,
+    onHome: () -> Unit,
+    onProjects: () -> Unit,
+    onComponents: () -> Unit,
+    onSettings: () -> Unit,
+    onInsights: () -> Unit,
+    onConnect: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(modifier = modifier.zIndex(30f)) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF24243C), Color(0xFF111827))))
+                .border(1.dp, Color.White.copy(alpha = .18f), RoundedCornerShape(14.dp))
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(27.dp).clip(RoundedCornerShape(8.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFFFF7A59), Color(0xFF9B6BFF), Color(0xFF38D9FF)))),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("∞", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            }
+            Text("MENÚ INFINITY", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
+            Text(if (expanded) "⌃" else "⌄", color = Color(0xFF80DFFF), fontSize = 16.sp)
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + scaleIn(initialScale = .94f),
+            exit = fadeOut() + scaleOut(targetScale = .94f)
+        ) {
+            Column(
+                modifier = Modifier.padding(top = 8.dp).width(246.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xF2222940), Color(0xF5111728))))
+                    .border(1.dp, Color.White.copy(alpha = .17f), RoundedCornerShape(20.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("∞", color = Color(0xFF80DFFF), fontSize = 22.sp, fontWeight = FontWeight.Black)
+                    Text("  COSMOS  /  ACCESOS", color = Color(0xFFD8E6FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                }
+                InfinityCosmosMenuRow("Inicio", "⌂", Color(0xFF60A5FA), onHome) { expanded = false }
+                InfinityCosmosMenuRow("Proyectos", "▦", Color(0xFFFBBF24), onProjects) { expanded = false }
+                InfinityCosmosMenuRow("Componentes", "▣", Color(0xFF34D399), onComponents) { expanded = false }
+                InfinityCosmosMenuRow("Configuración", "⚙", Color(0xFFF472B6), onSettings) { expanded = false }
+                InfinityCosmosMenuRow("Dynamic Insights", "⌁", Color(0xFF38BDF8), onInsights) { expanded = false }
+                InfinityCosmosMenuRow("INFINITY CONNECT", "◉", Color(0xFF67E8F9), onConnect) { expanded = false }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfinityCosmosMenuRow(
+    label: String,
+    glyph: String,
+    tint: Color,
+    action: () -> Unit,
+    close: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
+            .clickable { close(); action() }
+            .padding(horizontal = 9.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(9.dp))
+                .background(Brush.linearGradient(listOf(tint.copy(alpha = .28f), Color(0xFF18243C))))
+                .border(1.dp, tint.copy(alpha = .42f), RoundedCornerShape(9.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(glyph, color = tint, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
