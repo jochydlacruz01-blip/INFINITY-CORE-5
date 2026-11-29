@@ -32,7 +32,23 @@ class InfinityVirtualDesktopRulesTest {
         assertEquals("workspace_1_name", infinityVirtualDesktopNameKey(1))
         assertEquals("workspace_2_wallpaper_uri", infinityVirtualDesktopWallpaperKey(2))
         assertEquals("workspace_3_background_preset", infinityVirtualDesktopBackgroundPresetKey(3))
+        assertEquals("workspace_1_theme_choice", infinityVirtualDesktopThemeKey(1))
+        assertEquals("workspace_2_icon_pack", infinityVirtualDesktopIconPackKey(2))
+        assertEquals("workspace_3_appearance", infinityVirtualDesktopAppearanceKey(3))
         assertNotEquals(infinityVirtualDesktopWallpaperKey(1), infinityVirtualDesktopWallpaperKey(2))
+        assertNotEquals(infinityVirtualDesktopThemeKey(1), infinityVirtualDesktopThemeKey(2))
+    }
+
+    @Test fun eachWorkspaceHasItsOwnDistinctVisualDefaults() {
+        assertEquals("midnight", infinityVirtualDesktopDefaultTheme(1))
+        assertEquals("ocean", infinityVirtualDesktopDefaultTheme(2))
+        assertEquals("violet", infinityVirtualDesktopDefaultTheme(3))
+        assertEquals("interstellar", infinityVirtualDesktopDefaultBackground(1))
+        assertEquals("aurora", infinityVirtualDesktopDefaultBackground(2))
+        assertEquals("punk", infinityVirtualDesktopDefaultBackground(3))
+        assertEquals("infinity", infinityVirtualDesktopDefaultIconPack(1))
+        assertEquals("windows11", infinityVirtualDesktopDefaultIconPack(2))
+        assertEquals("infinity", infinityVirtualDesktopDefaultIconPack(3))
     }
 
     @Test fun legacyWallpaperMigratesOnlyIntoWorkspaceOne() {

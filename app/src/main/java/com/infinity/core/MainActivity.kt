@@ -406,8 +406,14 @@ private fun Infinity08App(resumeSignal: Int) {
     var iconSize by remember {
         mutableFloatStateOf(infinityNormalizeIconSize(prefs.getFloat("icon_size", 48f)))
     }
-    var themeChoice by remember {
-        mutableStateOf(infinityNormalizeThemeChoice(prefs.getString("theme_choice", "midnight")))
+    var themeChoice by remember(workspace) {
+        val key = infinityVirtualDesktopThemeKey(workspace)
+        val saved = prefs.getString(key, null)
+        val legacy = if (workspace == 1) prefs.getString("theme_choice", null) else null
+        if (workspace == 1 && saved == null && legacy != null) {
+            prefs.edit().putString(key, legacy).remove("theme_choice").apply()
+        }
+        mutableStateOf(infinityNormalizeThemeChoice(saved ?: legacy ?: infinityVirtualDesktopDefaultTheme(workspace)))
     }
     // The taskbar presentation is independent from the desktop color theme and icon pack.
     var taskbarStyle by remember {
@@ -445,16 +451,25 @@ private fun Infinity08App(resumeSignal: Int) {
 
     // Keep the desktop's live Compose theme synchronized with preference changes
     // made by ADVANCED and other modules, not only changes made inside this screen.
-    DisposableEffect(prefs) {
+    DisposableEffect(prefs, workspace) {
+        val themeKey = infinityVirtualDesktopThemeKey(workspace)
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { source, key ->
-            if (key == "theme_choice") {
-                themeChoice = infinityNormalizeThemeChoice(source.getString(key, "midnight"))
+            if (key == themeKey) {
+                themeChoice = infinityNormalizeThemeChoice(source.getString(key, infinityVirtualDesktopDefaultTheme(workspace)))
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    var iconPack by remember { mutableStateOf(infinityNormalizeDesktopTheme(prefs.getString("icon_pack", "infinity"))) }
+    var iconPack by remember(workspace) {
+        val key = infinityVirtualDesktopIconPackKey(workspace)
+        val saved = prefs.getString(key, null)
+        val legacy = if (workspace == 1) prefs.getString("icon_pack", null) else null
+        if (workspace == 1 && saved == null && legacy != null) {
+            prefs.edit().putString(key, legacy).remove("icon_pack").apply()
+        }
+        mutableStateOf(infinityNormalizeDesktopTheme(saved ?: legacy ?: infinityVirtualDesktopDefaultIconPack(workspace)))
+    }
     var backgroundPreset by remember(workspace) {
         val workspaceKey = infinityVirtualDesktopBackgroundPresetKey(workspace)
         val savedPreset = prefs.getString(workspaceKey, null)
@@ -462,12 +477,18 @@ private fun Infinity08App(resumeSignal: Int) {
         if (workspace == 1 && savedPreset == null && legacyPreset != null) {
             prefs.edit().putString(workspaceKey, legacyPreset).remove("background_preset").apply()
         }
-        mutableStateOf(savedPreset ?: legacyPreset ?: "interstellar")
+        mutableStateOf(savedPreset ?: legacyPreset ?: infinityVirtualDesktopDefaultBackground(workspace))
     }
     var desktopPreset by remember { mutableStateOf(infinityNormalizeWallpaperPreset(prefs.getString("desktop_wallpaper_preset", "futuristic"))) }
     val futuristicDesktop = desktopPreset == InfinityDesktopWallpaperPreset.FUTURISTIC
-    var appearance by remember {
-        mutableStateOf(infinityNormalizeAppearance(prefs.getString("appearance", "dark")))
+    var appearance by remember(workspace) {
+        val key = infinityVirtualDesktopAppearanceKey(workspace)
+        val saved = prefs.getString(key, null)
+        val legacy = if (workspace == 1) prefs.getString("appearance", null) else null
+        if (workspace == 1 && saved == null && legacy != null) {
+            prefs.edit().putString(key, legacy).remove("appearance").apply()
+        }
+        mutableStateOf(infinityNormalizeAppearance(saved ?: legacy ?: infinityVirtualDesktopDefaultAppearance(workspace)))
     }
     val lightMode = appearance == "light"
     val accent = infinityThemeAccentColor(themeChoice, lightMode)
@@ -1248,48 +1269,12 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     letterSpacing = 1.2.sp
                 )
                 Spacer(Modifier.height(9.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    (1..3).forEach { targetWorkspace ->
-                        val selected = workspace == targetWorkspace
-                        Box(
-                            Modifier
-                                .widthIn(min = 48.dp)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (selected) accent.copy(alpha = .20f)
-                                    else Color(0x55101D30)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (selected) accent.copy(alpha = .72f)
-                                    else Color.White.copy(alpha = .14f),
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .selectable(selected = selected, role = Role.RadioButton) {
-                                    switchWorkspace(targetWorkspace)
-                                }
-                                .semantics { contentDescription = "Espacio $targetWorkspace, ${infinityVirtualDesktopDisplayName(workspaceNames[targetWorkspace], targetWorkspace)}" }
-                                .padding(horizontal = 11.dp, vertical = 7.dp)
-                        ) {
-                            Text(
-                                "0$targetWorkspace",
-                                color = if (selected) accent else Color.White.copy(alpha = .76f),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    Text(
-                        "ESPACIOS",
-                        color = InfinityMuted,
-                        fontSize = 8.sp,
-                        letterSpacing = 1.sp
-                    )
-                }
+                Text(
+                    "DESLIZA A IZQUIERDA O DERECHA PARA CAMBIAR DE ESCRITORIO",
+                    color = InfinityMuted,
+                    fontSize = 8.sp,
+                    letterSpacing = .7.sp
+                )
                 TextButton(
                     onClick = {
                         workspaceNameDraft = workspaceNames[workspace] ?: infinityDefaultVirtualDesktopName(workspace)
@@ -1910,13 +1895,13 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                         onThemeChange = {
                             val normalized = infinityNormalizeThemeChoice(it)
                             themeChoice = normalized
-                            prefs.edit().putString("theme_choice", normalized).apply()
+                            prefs.edit().putString(infinityVirtualDesktopThemeKey(workspace), normalized).apply()
                         },
                         appearance = appearance,
                         onAppearanceChange = {
                             val normalized = infinityNormalizeAppearance(it)
                             appearance = normalized
-                            prefs.edit().putString("appearance", normalized).apply()
+                            prefs.edit().putString(infinityVirtualDesktopAppearanceKey(workspace), normalized).apply()
                         },
                         iconSize = iconSize,
                         onIconSizeChange = {
@@ -2760,86 +2745,22 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                             }
                         }
 
-                        // SELECTOR ORBIT 0.10 — ESPACIOS DE TRABAJO
-Text(
-    "◈  ESPACIOS DE TRABAJO",
-    color = accent,
-    fontSize = 11.sp,
-    fontWeight = FontWeight.Bold,
-    modifier = Modifier.align(Alignment.Start)
-)
-
-Spacer(Modifier.height(10.dp))
-
-Row(
-    Modifier.fillMaxWidth(),
-    horizontalArrangement = Arrangement.spacedBy(8.dp)
-) {
-    (1..3).forEach { number ->
-        val selected = workspace == number
-        val buttonShape = RoundedCornerShape(14.dp)
-
-        Button(
-            onClick = {
-                // Apply the workspace transition, then dismiss ORBIT so the
-                // selected desktop is immediately visible instead of remaining
-                // covered by the launcher overlay.
-                switchWorkspace(number)
-                orbitOpen = false
-            },
-            modifier = Modifier
-                .weight(1f)
-                .height(58.dp)
-                .testTag("infinity-orbit-workspace-$number")
-                .semantics(mergeDescendants = true) {
-                    contentDescription = "Espacio $number, ${infinityVirtualDesktopDisplayName(workspaceNames[number], number)}"
-                }
-                .border(
-                    1.5.dp,
-                    if (selected) accent else Color(0xFF52789C),
-                    buttonShape
-                ),
-            shape = buttonShape,
-            contentPadding = PaddingValues(3.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (selected)
-                    accent.copy(alpha = 0.24f)
-                else
-                    Color(0xFF13263D)
-            ),
-            elevation = ButtonDefaults.buttonElevation(
-                defaultElevation = if (selected) 5.dp else 1.dp
-            )
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    "ESCRITORIO $number",
-                    color = if (selected) accent else Color.White,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    infinityVirtualDesktopDisplayName(workspaceNames[number], number),
-                    color = if (selected) accent else InfinityMuted,
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    if (selected) "EN USO" else "DISPONIBLE",
-                    color = if (selected) accent else InfinityMuted,
-                    fontSize = 7.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-        }
-    }
-}
-
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF13263D))
+                        ) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("ESCRITORIO ACTIVO", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    infinityVirtualDesktopDisplayName(workspaceNames[workspace], workspace),
+                                    color = Color.White,
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text("Desliza horizontalmente sobre el fondo para cambiar de espacio.", color = InfinityMuted, fontSize = 10.sp)
+                            }
+                        }
 
                         Spacer(Modifier.height(14.dp))         
     
@@ -3463,7 +3384,7 @@ Spacer(Modifier.height(14.dp))
                                             role = Role.RadioButton,
                                             onClick = {
                                                 themeChoice = id
-                                                prefs.edit().putString("theme_choice", id).apply()
+                                                prefs.edit().putString(infinityVirtualDesktopThemeKey(workspace), id).apply()
                                             }
                                         )
                                         .semantics { contentDescription = "Tema $id" },
@@ -3484,7 +3405,7 @@ Spacer(Modifier.height(14.dp))
                         Text("ESTILO DE ESCRITORIO", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("infinity" to "INFINITY", "windows11" to "WINDOWS 11").forEach { (pack, label) ->
-                                FilterChip(selected = iconPack == pack, onClick = { val normalizedPack = infinityNormalizeDesktopTheme(pack); iconPack = normalizedPack; prefs.edit().putString("icon_pack", normalizedPack).apply() }, label = { Text(label) })
+                                FilterChip(selected = iconPack == pack, onClick = { val normalizedPack = infinityNormalizeDesktopTheme(pack); iconPack = normalizedPack; prefs.edit().putString(infinityVirtualDesktopIconPackKey(workspace), normalizedPack).apply() }, label = { Text(label) })
                             }
                         }
                         Text("BARRA DE TAREAS", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -3656,7 +3577,7 @@ Spacer(Modifier.height(14.dp))
                                 selected = !lightMode,
                                 onClick = {
                                     appearance = "dark"
-                                    prefs.edit().putString("appearance", appearance).apply()
+                                    prefs.edit().putString(infinityVirtualDesktopAppearanceKey(workspace), appearance).apply()
                                 },
                                 label = { Text("Oscura") }
                             )
@@ -3664,7 +3585,7 @@ Spacer(Modifier.height(14.dp))
                                 selected = lightMode,
                                 onClick = {
                                     appearance = "light"
-                                    prefs.edit().putString("appearance", appearance).apply()
+                                    prefs.edit().putString(infinityVirtualDesktopAppearanceKey(workspace), appearance).apply()
                                 },
                                 label = { Text("Clara") }
                             )
@@ -3682,12 +3603,11 @@ Spacer(Modifier.height(14.dp))
                             onClick = launchWallpaperPicker,
                             modifier = Modifier.fillMaxWidth().testTag("infinity-wallpaper-picker")
                         ) { Text("Cambiar fondo") }
-                        OutlinedButton(
-                            onClick = {
-                                switchWorkspace(if (workspace == 3) 1 else workspace + 1)
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Siguiente espacio • $workspace / 3") }
+                        Text(
+                            "Cambia de escritorio deslizando el dedo sobre el fondo.",
+                            color = InfinityMuted,
+                            fontSize = 10.sp
+                        )
                     }
                 }
             }

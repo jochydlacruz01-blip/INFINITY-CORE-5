@@ -33,6 +33,32 @@ internal fun infinityVirtualDesktopWallpaperKey(workspace: Int): String =
 internal fun infinityVirtualDesktopBackgroundPresetKey(workspace: Int): String =
     "workspace_${infinityNormalizeWorkspace(workspace)}_background_preset"
 
+internal fun infinityVirtualDesktopThemeKey(workspace: Int): String =
+    "workspace_${infinityNormalizeWorkspace(workspace)}_theme_choice"
+
+internal fun infinityVirtualDesktopIconPackKey(workspace: Int): String =
+    "workspace_${infinityNormalizeWorkspace(workspace)}_icon_pack"
+
+internal fun infinityVirtualDesktopAppearanceKey(workspace: Int): String =
+    "workspace_${infinityNormalizeWorkspace(workspace)}_appearance"
+
+internal fun infinityVirtualDesktopDefaultTheme(workspace: Int): String = when (infinityNormalizeWorkspace(workspace)) {
+    1 -> "midnight"
+    2 -> "ocean"
+    else -> "violet"
+}
+
+internal fun infinityVirtualDesktopDefaultIconPack(workspace: Int): String =
+    if (infinityNormalizeWorkspace(workspace) == 2) "windows11" else "infinity"
+
+internal fun infinityVirtualDesktopDefaultAppearance(workspace: Int): String = "dark"
+
+internal fun infinityVirtualDesktopDefaultBackground(workspace: Int): String = when (infinityNormalizeWorkspace(workspace)) {
+    1 -> "interstellar"
+    2 -> "aurora"
+    else -> "punk"
+}
+
 internal fun infinityResolveLegacyWorkspaceOneWallpaper(
     workspace: Int,
     workspaceWallpaper: String?,
