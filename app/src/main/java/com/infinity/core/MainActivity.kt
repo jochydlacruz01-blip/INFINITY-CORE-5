@@ -162,27 +162,23 @@ private fun InfinityAppBadge(
             }.getOrNull()
         }
     }
-    val radius = RoundedCornerShape(size * if (iconPack == "windows11") .22f else .27f)
-    val tileBrush = if (iconPack == "windows11") {
-        Brush.linearGradient(listOf(Color(0xFFB9E4FF), Color(0xFF1687D9), Color(0xFF07549B)))
-    } else {
-        Brush.linearGradient(
-            listOf(
-                identity.copy(alpha = .48f),
-                Color(0xFF102B50),
-                Color(0xFF080F25)
-            )
-        )
+    val radius = RoundedCornerShape(
+        size * when (iconPack) { "windows11" -> .22f; "aurora" -> .34f; else -> .27f }
+    )
+    val tileBrush = when (iconPack) {
+        "windows11" -> Brush.linearGradient(listOf(Color(0xFFB9E4FF), Color(0xFF1687D9), Color(0xFF07549B)))
+        "aurora" -> Brush.linearGradient(listOf(Color(0xFFFFB5E7), Color(0xFF8A55D8), Color(0xFF263A82)))
+        else -> Brush.linearGradient(listOf(identity.copy(alpha = .48f), Color(0xFF102B50), Color(0xFF080F25)))
     }
     Box(
         Modifier
             .size(size)
-            .shadow(if (iconPack == "windows11") 8.dp else 16.dp, radius)
+            .shadow(if (iconPack == "windows11") 8.dp else if (iconPack == "aurora") 18.dp else 16.dp, radius)
             .clip(radius)
             .background(tileBrush)
             .border(
                 1.4.dp,
-                if (iconPack == "windows11") Color(0xFFBDEBFF) else identity.copy(alpha = .9f),
+                when (iconPack) { "windows11" -> Color(0xFFBDEBFF); "aurora" -> Color(0xFFFFA6E3); else -> identity.copy(alpha = .9f) },
                 radius
             ),
         contentAlignment = Alignment.Center
@@ -195,7 +191,7 @@ private fun InfinityAppBadge(
                 .fillMaxHeight(.42f)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = if (iconPack == "windows11") .22f else .16f), Color.Transparent)
+                        listOf(Color.White.copy(alpha = when (iconPack) { "windows11" -> .22f; "aurora" -> .28f; else -> .16f }), Color.Transparent)
                     )
                 )
                 .align(Alignment.TopCenter)
@@ -3455,7 +3451,7 @@ Spacer(Modifier.height(14.dp))
                         }
                         Text("ESTILO DE ESCRITORIO", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("infinity" to "INFINITY", "windows11" to "WINDOWS 11").forEach { (pack, label) ->
+                            listOf("infinity" to "INFINITY", "windows11" to "WINDOWS 11", "aurora" to "AURORA").forEach { (pack, label) ->
                                 FilterChip(selected = iconPack == pack, onClick = { val normalizedPack = infinityNormalizeDesktopTheme(pack); iconPack = normalizedPack; prefs.edit().putString(infinityVirtualDesktopIconPackKey(workspace), normalizedPack).apply() }, label = { Text(label) })
                             }
                         }

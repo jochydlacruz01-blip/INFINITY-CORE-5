@@ -17,5 +17,5 @@ internal fun infinityNormalizeAppearance(value: String?): String =
 /** Restricts desktop identities to the supported INFINITY and Windows 11 shells. */
 internal fun infinityNormalizeDesktopTheme(value: String?): String =
     value?.trim()?.lowercase(java.util.Locale.ROOT)
-        ?.takeIf { it == "windows11" }
+        ?.takeIf { it == "windows11" || it == "aurora" }
         ?: "infinity"

@@ -99,8 +99,11 @@ internal fun infinityVirtualDesktopDefaultTheme(workspace: Int): String = when (
     else -> "violet"
 }
 
-internal fun infinityVirtualDesktopDefaultIconPack(workspace: Int): String =
-    if (infinityNormalizeWorkspace(workspace) == 2) "windows11" else "infinity"
+internal fun infinityVirtualDesktopDefaultIconPack(workspace: Int): String = when (infinityNormalizeWorkspace(workspace)) {
+    1 -> "infinity"
+    2 -> "windows11"
+    else -> "aurora"
+}
 
 internal fun infinityVirtualDesktopDefaultAppearance(workspace: Int): String = "dark"
 

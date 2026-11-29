@@ -48,7 +48,7 @@ class InfinityVirtualDesktopRulesTest {
         assertEquals("punk", infinityVirtualDesktopDefaultBackground(3))
         assertEquals("infinity", infinityVirtualDesktopDefaultIconPack(1))
         assertEquals("windows11", infinityVirtualDesktopDefaultIconPack(2))
-        assertEquals("infinity", infinityVirtualDesktopDefaultIconPack(3))
+        assertEquals("aurora", infinityVirtualDesktopDefaultIconPack(3))
     }
 
     @Test fun eachWorkspaceHasAPurposeBuiltNativeToolset() {
@@ -75,6 +75,12 @@ class InfinityVirtualDesktopRulesTest {
     @Test fun invalidWorkspaceUsesPersonalExperienceSafely() {
         assertEquals(infinityVirtualDesktopExperience(3), infinityVirtualDesktopExperience(99))
         assertEquals(infinityVirtualDesktopExperience(1), infinityVirtualDesktopExperience(0))
+    }
+
+    @Test fun allThreeWorkspacesUseDifferentIconPacksAndNormalizeSafely() {
+        assertEquals(listOf("infinity", "windows11", "aurora"), (1..3).map(::infinityVirtualDesktopDefaultIconPack))
+        assertEquals("aurora", infinityNormalizeDesktopTheme(" AURORA "))
+        assertEquals("infinity", infinityNormalizeDesktopTheme("unsupported"))
     }
 
     @Test fun legacyWallpaperMigratesOnlyIntoWorkspaceOne() {
