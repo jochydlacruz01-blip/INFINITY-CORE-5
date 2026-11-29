@@ -24,6 +24,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -218,7 +219,10 @@ private fun Infinity08App() {
                     InfinityIconArrangement.valueOf(prefs.getString("desktop_icon_arrangement", "MANUAL") ?: "MANUAL")
                 }.getOrDefault(InfinityIconArrangement.MANUAL),
                 iconsVisible = prefs.getBoolean("desktop_icons_visible", true),
-                iconSizePx = prefs.getFloat("icon_size", 48f)
+                iconSizePx = prefs.getFloat(
+                    "workspace_icon_size_${prefs.getInt("active_workspace", 1)}",
+                    prefs.getFloat("icon_size", 48f)
+                )
             )
         )
     }
@@ -465,6 +469,7 @@ private fun Infinity08App() {
         iconSize = infinityNormalizeIconSize(
             prefs.getFloat("workspace_icon_size_$normalizedTarget", prefs.getFloat("icon_size", 48f))
         )
+        desktopContextState = desktopContextState.copy(iconSizePx = iconSize)
         backgroundPreset = prefs.getString("workspace_background_preset_$normalizedTarget", "workspace_default") ?: "workspace_default"
         wallpaperUri = prefs.getString("workspace_wallpaper_uri_$normalizedTarget", null)
             ?.let(Uri::parse)
@@ -573,6 +578,24 @@ LaunchedEffect(workspace) {
             val maxW = maxWidth
             val maxH = maxHeight
             val density = LocalDensity.current
+            // Gestures starting on empty desktop space move between workspaces; icon/window drags remain independent.
+            Box(
+                Modifier.fillMaxSize().pointerInput(workspace) {
+                    var totalDrag = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            totalDrag += dragAmount
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            if (totalDrag < -90f && workspace < 3) switchWorkspace(workspace + 1)
+                            else if (totalDrag > 90f && workspace > 1) switchWorkspace(workspace - 1)
+                            totalDrag = 0f
+                        },
+                        onDragCancel = { totalDrag = 0f }
+                    )
+                }
+            )
             // On compact phones and short landscape viewports, keep only icons that
             // have a distinct visible grid cell. Every tool remains available in START.
             val desktopViewportPlacement = infinityDesktopViewportPlacement(
@@ -1641,7 +1664,7 @@ Spacer(Modifier.height(14.dp))
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf(
-                                "WORKSPACE" to "$workspace / 3",
+                                "WORKSPACE" to when (workspace) { 1 -> "AURORA"; 2 -> "NEXUS"; else -> "ORBIT" },
                                 "VENTANAS" to "${windows.count { it.workspace == workspace && !it.minimized }}",
                                 "ESTADO" to "ACTIVO"
                             ).forEach { (label, value) ->
@@ -2118,7 +2141,7 @@ Row(
                                 switchWorkspace(if (workspace == 3) 1 else workspace + 1)
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Siguiente espacio • $workspace / 3") }
+                        ) { Text("Siguiente espacio") }
                     }
                 }
             }
