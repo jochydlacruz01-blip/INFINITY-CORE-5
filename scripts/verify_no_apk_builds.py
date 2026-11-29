@@ -189,41 +189,47 @@ def _release_validation_job_bounds(content: str) -> tuple[int, int, str] | None:
 
 
 def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
-    """Allow only the authorized 0.11 PR Release validation job with ephemeral signing."""
+    """Allow the 0.11 Release validation job only after explicit manual approval."""
     if path.name != "android-pr.yml":
         return False
     bounds = _release_validation_job_bounds(content)
     if bounds is None:
         return False
     _, _, job = bounds
-    trigger_match = re.search(r"(?ms)^on:\s*\n(.*?)^permissions:", content)
+    trigger_match = re.search(r"(?ms)^on:\\s*\\n(.*?)^permissions:", content)
     trigger = trigger_match.group(1) if trigger_match else ""
 
-    # The workflow may run only for the 0.11 PR targeting the approved integration
-    # branch, or a push/manual run on the same authorized feature branch.
-    push_match = re.search(r"(?ms)^  push:\s*\n(.*?)(?=^  [A-Za-z0-9_-]+\s*:|\Z)", content)
-    if not push_match or push_match.group(1).strip() != "branches:\n      - INFINITY-0.11-VIRTUAL-DESKTOPS":
+    # Source verification may run for the approved integration PR or feature-branch
+    # pushes. Release APK creation is separately gated to a manual dispatch only.
+    push_match = re.search(r"(?ms)^  push:\\s*\\n(.*?)(?=^  [A-Za-z0-9_-]+\\s*:|\\Z)", content)
+    if not push_match or push_match.group(1).strip() != "branches:\\n      - INFINITY-0.11-VIRTUAL-DESKTOPS":
         return False
     trigger_requirements = (
-        re.search(r"(?m)^  pull_request:\s*$", trigger),
-        re.search(r"(?m)^    branches:\s*$", trigger),
-        re.search(r"(?m)^      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\s*$", trigger),
-        re.search(r"(?m)^  workflow_dispatch:\s*$", trigger),
-        re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", content),
+        re.search(r"(?m)^  pull_request:\\s*$", trigger),
+        re.search(r"(?m)^    branches:\\s*$", trigger),
+        re.search(r"(?m)^      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\\s*$", trigger),
+        re.search(r"(?m)^      - INFINITY-0.11-VIRTUAL-DESKTOPS\\s*$", trigger),
+        re.search(r"(?m)^  workflow_dispatch:\\s*$", trigger),
+        re.search(r"(?m)^    inputs:\\s*$", trigger),
+        re.search(r"(?m)^      build_validation_apk:\\s*$", trigger),
+        re.search(r"(?m)^        required:\\s*true\\s*$", trigger),
+        re.search(r"(?m)^        type:\\s*boolean\\s*$", trigger),
+        re.search(r"(?m)^        default:\\s*false\\s*$", trigger),
+        re.search(r"(?m)^permissions:\\s*\\n\\s+contents:\\s*read\\s*$", content),
     )
     if not all(trigger_requirements):
         return False
 
-    # Keep the Release job behind the source gate and bind it to the exact commit.
+    # The job must be manually dispatched with the explicit boolean approval,
+    # on the one authorized feature branch. PR and push events can never build APKs.
     authorization = (
         "needs: verify",
-        "github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS'",
-        "github.event.pull_request.head.repo.full_name == github.repository",
-        "github.event.pull_request.base.ref == 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE'",
+        "github.event_name == 'workflow_dispatch'",
+        "inputs.build_validation_apk == true",
         "github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS'",
         "runs-on: ubuntu-latest",
         "contents: read",
-        "actions/checkout@v7",
+        "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
         "ref: ${{ github.sha }}",
         "EXPECTED_SOURCE_SHA",
         "EXPECTED_HEAD_BRANCH",
@@ -299,8 +305,8 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
         return False
 
     forbidden = (
-        r"(?i)secrets\.|softprops/action-gh-release|gh\s+release|actions/upload-release-asset|"
-        r"contents:\s*write|packages:\s*write|INFINITY_KEYSTORE_BASE64|schedule:"
+        r"(?i)secrets\\.|softprops/action-gh-release|gh\\s+release|actions/upload-release-asset|"
+        r"contents:\\s*write|packages:\\s*write|INFINITY_KEYSTORE_BASE64|schedule:"
     )
     if re.search(forbidden, job):
         return False
@@ -312,11 +318,10 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
     return bool(
         "app/build/outputs/apk/release/app-release.apk" in artifact
         and "release-validation-acceptance.txt" in artifact
-        and re.search(r"(?m)^\s+name:\s*PROJECT-INFINITY-0\.11-TEMPORARY-RELEASE-APK\s*$", artifact)
+        and re.search(r"(?m)^\\s+name:\\s*PROJECT-INFINITY-0\\.11-TEMPORARY-RELEASE-APK\\s*$", artifact)
         and "if-no-files-found: error" in artifact
-        and re.search(r"(?m)^\s+retention-days:\s*7\s*$", artifact)
+        and re.search(r"(?m)^\\s+retention-days:\\s*7\\s*$", artifact)
     )
-
 
 def _is_safe_freerdp_native_workflow(path: Path, content: str) -> bool:
     """Allow only the narrowly-scoped FreeRDP arm64 native build and AAR inspection; never an APK."""
