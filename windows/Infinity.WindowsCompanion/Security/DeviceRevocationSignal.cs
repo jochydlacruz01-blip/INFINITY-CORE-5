@@ -11,7 +11,7 @@ namespace Infinity.WindowsCompanion.Security;
 /// </summary>
 public static class DeviceRevocationSignal
 {
-    private const string EventName = @"Global\INFINITY.WindowsCompanion.DeviceRevocation";
+    internal const string EventName = @"Global\INFINITY.WindowsCompanion.DeviceRevocation";
 
     public static EventWaitHandle CreateListener()
     {
