@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class DeskItem(val id: String, val label: String, val glyph: String)
+private data class DeskItem(val id: String, val label: String, val glyph: String, val packageName: String? = null)
 
 @Composable
 private fun InfinityAppBadge(item: DeskItem, size: androidx.compose.ui.unit.Dp, accent: Color, iconPack: String = "infinity") {
@@ -166,8 +166,7 @@ private fun Infinity08App() {
     val prefs = remember { context.getSharedPreferences("infinity_desktop", 0) }
 
     val desktopItems = remember {
-        // INFINITY FUTURE reference desktop: stable IDs preserve existing window actions.
-        listOf(
+        mutableStateListOf(
             DeskItem("files", "Este Equipo", "▣"),
             DeskItem("notes", "Mis Archivos", "✎"),
             DeskItem("apps", "Papelera de Reciclaje", "◈"),
@@ -175,7 +174,18 @@ private fun Infinity08App() {
             DeskItem("settings", "System Guard", "⚙"),
             DeskItem("orbit", "ORBIT", "∞"),
             DeskItem("connect", "CONNECT", "◉")
-        )
+        ).apply {
+            runCatching {
+                val saved = JSONArray(prefs.getString("desktop_android_apps", "[]") ?: "[]")
+                for (index in 0 until saved.length()) {
+                    val item = saved.optJSONObject(index) ?: continue
+                    val packageName = item.optString("packageName").takeIf { it.isNotBlank() } ?: continue
+                    val label = item.optString("label").takeIf { it.isNotBlank() } ?: packageName
+                    val id = "android_" + packageName.replace(Regex("[^A-Za-z0-9_]"), "_")
+                    if (none { it.id == id }) add(DeskItem(id, label, "A", packageName))
+                }
+            }
+        }
     }
 
     var workspace by remember { mutableIntStateOf(infinityNormalizeWorkspace(prefs.getInt("active_workspace", 1))) }
@@ -202,16 +212,28 @@ private fun Infinity08App() {
         mutableStateOf(prefs.getString("selected_folder_uri", null)?.let(Uri::parse))
     }
     var wallpaperUri by remember {
-        mutableStateOf(prefs.getString("wallpaper_uri", null)?.let(Uri::parse))
+        val initialWorkspace = infinityNormalizeWorkspace(prefs.getInt("active_workspace", 1))
+        val savedUri = prefs.getString("workspace_wallpaper_uri_$initialWorkspace", null)
+            ?: if (initialWorkspace == 1) prefs.getString("wallpaper_uri", null) else null
+        mutableStateOf(savedUri?.let(Uri::parse))
     }
     var iconSize by remember {
-        mutableFloatStateOf(infinityNormalizeIconSize(prefs.getFloat("icon_size", 48f)))
+        val initialWorkspace = infinityNormalizeWorkspace(prefs.getInt("active_workspace", 1))
+        mutableFloatStateOf(infinityNormalizeIconSize(
+            prefs.getFloat("workspace_icon_size_$initialWorkspace", prefs.getFloat("icon_size", 48f))
+        ))
     }
     var themeChoice by remember {
-        mutableStateOf(infinityNormalizeThemeChoice(prefs.getString("theme_choice", "midnight")))
+        val initialWorkspace = infinityNormalizeWorkspace(prefs.getInt("active_workspace", 1))
+        mutableStateOf(infinityNormalizeThemeChoice(
+            prefs.getString("workspace_theme_choice_$initialWorkspace", prefs.getString("theme_choice", "midnight"))
+        ))
     }
     var iconPack by remember { mutableStateOf(infinityNormalizeDesktopTheme(prefs.getString("icon_pack", "infinity"))) }
-    var backgroundPreset by remember { mutableStateOf(prefs.getString("background_preset", "nebula") ?: "nebula") }
+    var backgroundPreset by remember {
+        val initialWorkspace = infinityNormalizeWorkspace(prefs.getInt("active_workspace", 1))
+        mutableStateOf(prefs.getString("workspace_background_preset_$initialWorkspace", "workspace_default") ?: "workspace_default")
+    }
     var desktopPreset by remember { mutableStateOf(infinityNormalizeWallpaperPreset(prefs.getString("desktop_wallpaper_preset", "futuristic"))) }
     val futuristicDesktop = desktopPreset == InfinityDesktopWallpaperPreset.FUTURISTIC
     var appearance by remember {
@@ -301,9 +323,13 @@ private fun Infinity08App() {
             // when Android confirms that its read grant survives process restarts.
             wallpaperUri = uri
             if (persisted) {
-                prefs.edit().putString("wallpaper_uri", uri.toString()).apply()
+                prefs.edit().putString("workspace_wallpaper_uri_$workspace", uri.toString())
+                    .also { if (workspace == 1) it.putString("wallpaper_uri", uri.toString()) }
+                    .apply()
             } else {
-                prefs.edit().remove("wallpaper_uri").apply()
+                prefs.edit().remove("workspace_wallpaper_uri_$workspace")
+                    .also { if (workspace == 1) it.remove("wallpaper_uri") }
+                    .apply()
                 Toast.makeText(
                     context,
                     "Fondo temporal: Android no permitió conservar el permiso. Selecciona la imagen de nuevo al reiniciar.",
@@ -418,6 +444,16 @@ private fun Infinity08App() {
     fun switchWorkspace(target: Int) {
         val normalizedTarget = infinityNormalizeWorkspace(target)
         workspace = normalizedTarget
+        themeChoice = infinityNormalizeThemeChoice(
+            prefs.getString("workspace_theme_choice_$normalizedTarget", prefs.getString("theme_choice", "midnight"))
+        )
+        iconSize = infinityNormalizeIconSize(
+            prefs.getFloat("workspace_icon_size_$normalizedTarget", prefs.getFloat("icon_size", 48f))
+        )
+        backgroundPreset = prefs.getString("workspace_background_preset_$normalizedTarget", "workspace_default") ?: "workspace_default"
+        wallpaperUri = prefs.getString("workspace_wallpaper_uri_$normalizedTarget", null)
+            ?.let(Uri::parse)
+            ?: if (normalizedTarget == 1) prefs.getString("wallpaper_uri", null)?.let(Uri::parse) else null
         prefs.edit().putInt("active_workspace", normalizedTarget).apply()
         focusedWindowId = infinityResolveWorkspaceSwitchFocus(
             focusedWindowId, windows.map { it.id },
@@ -506,6 +542,11 @@ LaunchedEffect(workspace) {
                         iconPack == "windows11" -> if (lightMode)
                             listOf(Color(0xFFEAF4FF), Color(0xFFB7D8F7), Color(0xFF6FA9DE))
                             else listOf(Color(0xFF020B1A), Color(0xFF073A70), Color(0xFF06152B))
+                        backgroundPreset == "workspace_default" -> when (workspace) {
+                            1 -> listOf(Color(0xFF04152B), Color(0xFF07506B), Color(0xFF182B58), Color(0xFF071321))
+                            2 -> listOf(Color(0xFF061D1A), Color(0xFF08765C), Color(0xFF153F4C), Color(0xFF061522))
+                            else -> listOf(Color(0xFF100B2D), Color(0xFF38246F), Color(0xFF702E78), Color(0xFF090F28))
+                        }
                         backgroundPreset == "punk" -> listOf(Color(0xFF24051F), Color(0xFF631B43), Color(0xFF102338))
                         backgroundPreset == "interstellar" -> listOf(Color(0xFF030713), Color(0xFF17265D), Color(0xFF46246A))
                         backgroundPreset == "aurora" -> listOf(Color(0xFF062E36), Color(0xFF174E60), Color(0xFF102238))
@@ -989,7 +1030,8 @@ LaunchedEffect(workspace) {
                         onThemeChange = {
                             val normalized = infinityNormalizeThemeChoice(it)
                             themeChoice = normalized
-                            prefs.edit().putString("theme_choice", normalized).apply()
+                            prefs.edit().putString("theme_choice", normalized)
+                                .putString("workspace_theme_choice_$workspace", normalized).apply()
                         },
                         appearance = appearance,
                         onAppearanceChange = {
@@ -1001,7 +1043,9 @@ LaunchedEffect(workspace) {
                         onIconSizeChange = {
                             val normalized = infinityNormalizeIconSize(it)
                             iconSize = normalized
-                            prefs.edit().putFloat("icon_size", normalized).apply()
+                            desktopContextState = desktopContextState.copy(iconSizePx = normalized)
+                            prefs.edit().putFloat("icon_size", normalized)
+                                .putFloat("workspace_icon_size_$workspace", normalized).apply()
                         },
                         onChooseWallpaper = { wallpaperPicker.launch(arrayOf("image/*")) },
                         selectedFolder = selectedFolder,
@@ -1975,7 +2019,8 @@ Row(
                                             role = Role.RadioButton,
                                             onClick = {
                                                 themeChoice = id
-                                                prefs.edit().putString("theme_choice", id).apply()
+                                                prefs.edit().putString("theme_choice", id)
+                                                    .putString("workspace_theme_choice_$workspace", id).apply()
                                             }
                                         )
                                         .semantics { contentDescription = "Tema $id" },
@@ -2018,7 +2063,15 @@ Row(
                         Text("FONDOS", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("nebula" to "Nebula", "interstellar" to "Interestelar", "punk" to "Punk", "aurora" to "Aurora").forEach { (preset, label) ->
-                                FilterChip(selected = backgroundPreset == preset, onClick = { backgroundPreset = preset; prefs.edit().putString("background_preset", preset).apply(); wallpaperUri = null; prefs.edit().remove("wallpaper_uri").apply() }, label = { Text(label) })
+                                FilterChip(selected = backgroundPreset == preset, onClick = {
+                                    backgroundPreset = preset
+                                    wallpaperUri = null
+                                    prefs.edit().putString("background_preset", preset)
+                                        .putString("workspace_background_preset_$workspace", preset)
+                                        .remove("workspace_wallpaper_uri_$workspace")
+                                        .also { if (workspace == 1) it.remove("wallpaper_uri") }
+                                        .apply()
+                                }, label = { Text(label) })
                             }
                         }
                         Text("APARIENCIA", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -2044,8 +2097,10 @@ Row(
                         Slider(
                             value = iconSize,
                             onValueChange = {
-                                iconSize = it
-                                prefs.edit().putFloat("icon_size", it).apply()
+                                iconSize = infinityNormalizeIconSize(it)
+                                desktopContextState = desktopContextState.copy(iconSizePx = iconSize)
+                                prefs.edit().putFloat("icon_size", iconSize)
+                                    .putFloat("workspace_icon_size_$workspace", iconSize).apply()
                             },
                             valueRange = 40f..72f
                         )
