@@ -388,15 +388,13 @@ jobs:
         self.assertTrue(audit_named_workflow("android-source-gate.yml", content))
 
     def test_release_job_allows_blank_line_before_workflow_dispatch(self):
-        needle = """      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
-  push:
+        needle = """  pull_request:
     branches:
-      - INFINITY-0.11-VIRTUAL-DESKTOPS
+      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
   workflow_dispatch:"""
-        replacement = """      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
-  push:
+        replacement = """  pull_request:
     branches:
-      - INFINITY-0.11-VIRTUAL-DESKTOPS
+      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
 
   workflow_dispatch:"""
         content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8").replace(needle, replacement, 1)
