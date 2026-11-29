@@ -100,6 +100,15 @@ if (args.Length == 2 && args[0] == "--enable-client-cert")
     return;
 }
 
+if (args.Length == 1 && args[0] == "--initialize-authorization-store")
+{
+    AuthorizedDeviceStore.InitializeAuthorizationStore();
+    Console.WriteLine("INFINITY authorization registry initialized with service-scoped permissions.");
+    return;
+}
+
+WindowsServiceSecurity.EnsureRestrictedServiceIdentity();
+
 var settings = CompanionSettings.LoadFromEnvironment();
 var authorizedDevices = new AuthorizedDeviceStore();
 using var serverCertificate = new X509Certificate2(

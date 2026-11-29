@@ -30,5 +30,13 @@ public static class DeviceRevocationSignal
         {
             // No service listener exists; no in-process tunnel or transfer can be active.
         }
+        catch (UnauthorizedAccessException)
+        {
+            // The service's timed authorization reconciliation is the fail-safe path.
+        }
+        catch (System.Security.SecurityException)
+        {
+            // The service's timed authorization reconciliation is the fail-safe path.
+        }
     }
 }
