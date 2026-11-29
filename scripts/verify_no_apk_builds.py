@@ -189,7 +189,7 @@ def _release_validation_job_bounds(content: str) -> tuple[int, int, str] | None:
 
 
 def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
-    """Allow only the explicitly approved, manual 0.11 validation APK workflow."""
+    """Allow only the configured 0.11 validation job, which remains hard-disabled until separately authorized."""
     if path.name != "android-pr.yml":
         return False
     bounds = _release_validation_job_bounds(content)
@@ -223,6 +223,7 @@ def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
         return False
     authorization = (
         "needs: verify",
+        "false &&",
         "github.event_name == 'workflow_dispatch'",
         "inputs.build_validation_apk == true",
         "github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS'",

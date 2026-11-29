@@ -371,6 +371,12 @@ jobs:
     def test_authorized_pr_release_job_is_allowed_only_after_source_verification(self):
         self.assertEqual(audit_named_workflow("android-pr.yml", Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8")), [])
 
+    def test_release_validation_apk_job_remains_hard_disabled(self):
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8")
+        self.assertIn("if: ${{ false && github.event_name == 'workflow_dispatch'", content)
+        enabled = content.replace("if: ${{ false && github.event_name", "if: ${{ github.event_name", 1)
+        self.assertTrue(audit_named_workflow("android-pr.yml", enabled))
+
     def test_release_job_rejects_missing_aapt_badging_verification(self):
         content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
             '''          "${AAPT}" dump badging "${APK}" | grep -Fq "versionCode='8' versionName='0.11.0'"''',
@@ -575,6 +581,30 @@ jobs:
 """
         self.assertTrue(audit_named_workflow("android.yml", content))
 
+
+    def test_every_checkout_step_disables_persisted_credentials(self):
+        for workflow in sorted(Path(".github/workflows").glob("*.yml")):
+            lines = workflow.read_text(encoding="utf-8").splitlines()
+            for index, line in enumerate(lines):
+                if "uses: actions/checkout@" not in line:
+                    continue
+                indent = len(line) - len(line.lstrip())
+                step_indent = max(0, indent - 2)
+                start = index
+                while start > 0:
+                    candidate = lines[start - 1]
+                    if len(candidate) - len(candidate.lstrip()) == step_indent and candidate.lstrip().startswith("- "):
+                        break
+                    start -= 1
+                end = index + 1
+                while end < len(lines):
+                    candidate = lines[end]
+                    if len(candidate) - len(candidate.lstrip()) == step_indent and candidate.lstrip().startswith("- "):
+                        break
+                    end += 1
+                block = "\n".join(lines[start:end])
+                with self.subTest(workflow=workflow.name, checkout_line=index + 1):
+                    self.assertRegex(block, r"(?m)^\\s+persist-credentials:\\s*false\\s*$")
 
     def test_every_checked_in_workflow_pins_external_actions_to_full_shas(self):
         workflows = sorted(Path(".github/workflows").glob("*.yml"))
