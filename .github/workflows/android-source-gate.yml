@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: infinity-android-source-gate-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   verify:
