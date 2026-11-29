@@ -61,7 +61,7 @@ internal fun InfinityRealDashboard(
         AuroraDashboardHeader(workspace)
 
         Text(
-            "CENTRO DE CONTROL  •  ESPACIO DE TRABAJO $workspace",
+            "CENTRO DE CONTROL  •  ${when (infinityNormalizeWorkspace(workspace)) { 1 -> "AURORA"; 2 -> "NEXUS"; else -> "ORBIT" }}",
             color = DashboardCyan,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
@@ -218,7 +218,7 @@ private fun AuroraDashboardHeader(workspace: Int) {
             ) { Text("∞", color = DashboardCyan, fontSize = 32.sp, fontWeight = FontWeight.Black) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text("AURORA NEXT", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
-                Text("Workspace $workspace  •  MODO OPERATIVO", color = DashboardCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                Text("${when (infinityNormalizeWorkspace(workspace)) { 1 -> "AURORA"; 2 -> "NEXUS"; else -> "ORBIT" }}  •  MODO OPERATIVO", color = DashboardCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 Text("Un escritorio. Tres espacios. Tu ecosistema.", color = DashboardMuted, fontSize = 10.sp)
             }
             Box(
@@ -278,7 +278,7 @@ private fun AuroraWorkspaceSwitcher(current: Int, onSelect: (Int) -> Unit) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text("0$target", color = if (selected) DashboardCyan else Color.White, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                        Text(when (target) { 1 -> "AURORA"; 2 -> "NEXUS"; else -> "ORBIT" }, color = if (selected) DashboardCyan else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black)
                         Text(if (selected) "ACTIVO" else "CAMBIAR", color = if (selected) DashboardCyan else DashboardMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                 }
