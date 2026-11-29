@@ -95,6 +95,19 @@ private data class DeskItem(val id: String, val label: String, val glyph: String
 
 @Composable
 private fun InfinityAppBadge(item: DeskItem, size: androidx.compose.ui.unit.Dp, accent: Color, iconPack: String = "infinity") {
+    val context = LocalContext.current
+    val androidIcon = remember(item.packageName) {
+        item.packageName?.let { packageName ->
+            runCatching {
+                val drawable = context.packageManager.getApplicationIcon(packageName)
+                val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                drawable.setBounds(0, 0, 128, 128)
+                drawable.draw(canvas)
+                bitmap.asImageBitmap()
+            }.getOrNull()
+        }
+    }
     val identity = when (item.id) {
         "files" -> Color(0xFF48B5FF)
         "notes" -> Color(0xFFFFC66D)
@@ -127,12 +140,14 @@ private fun InfinityAppBadge(item: DeskItem, size: androidx.compose.ui.unit.Dp, 
         contentAlignment = Alignment.Center
     ) {
         Box(Modifier.fillMaxSize().padding(size * .12f).border(1.dp, Color.White.copy(.08f), RoundedCornerShape(size * .2f)))
-        Icon(
-            imageVector = appIcon,
-            contentDescription = item.label,
-            tint = if (iconPack == "windows11") Color(0xFFF4FAFF) else identity,
-            modifier = Modifier.size(size * .53f)
-        )
+        if (androidIcon != null) {
+            Image(bitmap = androidIcon, contentDescription = item.label,
+                modifier = Modifier.fillMaxSize().padding(size * .12f), contentScale = ContentScale.Fit)
+        } else {
+            Icon(imageVector = appIcon, contentDescription = item.label,
+                tint = if (iconPack == "windows11") Color(0xFFF4FAFF) else identity,
+                modifier = Modifier.size(size * .53f))
+        }
         Box(Modifier.align(Alignment.BottomEnd).padding(size * .10f).size(size * .10f).background(accent, CircleShape))
     }
 }
@@ -742,19 +757,13 @@ LaunchedEffect(workspace) {
                                 .padding(horizontal = 11.dp, vertical = 7.dp)
                         ) {
                             Text(
-                                "0$targetWorkspace",
+                                when (targetWorkspace) { 1 -> "AURORA"; 2 -> "NEXUS"; else -> "ORBIT" },
                                 color = if (selected) accent else Color.White.copy(alpha = .76f),
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
-                    Text(
-                        "ESPACIOS",
-                        color = InfinityMuted,
-                        fontSize = 8.sp,
-                        letterSpacing = 1.sp
-                    )
                 }
             }
 
@@ -1315,8 +1324,9 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                 Card(
                     Modifier.then(if (iconPack == "windows11") Modifier.align(Alignment.BottomCenter) else Modifier.align(Alignment.BottomStart))
                         .zIndex(15f)
-                        .fillMaxWidth(0.94f)
-                        .widthIn(max = 420.dp)
+                        .fillMaxWidth(0.96f)
+                        .widthIn(max = 520.dp)
+                        .fillMaxHeight(if (maxW >= 600.dp) .82f else .84f)
                         .padding(bottom = 84.dp)
                         .heightIn(max = (maxH - 116.dp).coerceAtLeast(220.dp))
                         .shadow(28.dp, RoundedCornerShape(28.dp)),
@@ -1330,7 +1340,7 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                         else -> accent.copy(alpha = .28f)
                     })
                 ) {
-                    Column(Modifier.padding(18.dp)) {
+                    Column(Modifier.fillMaxSize().padding(14.dp)) {
                         Text(if (iconPack == "windows11") "INICIO" else "INFINITY START", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
                         Text(if (iconPack == "windows11") "Aplicaciones ancladas y recomendadas" else "Tus herramientas y aplicaciones", color = InfinityMuted, fontSize = 10.sp)
                         Spacer(Modifier.height(10.dp))
@@ -1342,32 +1352,19 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                             placeholder = { Text("Buscar aplicaciones…") },
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
                         )
-                        Text(
-                            "HERRAMIENTAS",
-                            color = accent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 10.dp, bottom = 5.dp)
-                        )
-                        LazyColumn(Modifier.heightIn(max = 150.dp)) {
-                            items(
-                                desktopItems.filter { it.label.contains(search, ignoreCase = true) },
-                                key = { it.id }
-                            ) { item ->
-                                Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            if (item.id == "orbit") {
-                                                orbitOpen = true
-                                            } else {
-                                                focusedWindowId = openInfinityWindow(item.id, windows, workspace, maxW.value, maxH.value)
-                                            }
-                                            startOpen = false
-                                        }.padding(9.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    InfinityAppBadge(item, 34.dp, accent, iconPack)
-                                    Text(item.label, color = Color.White, modifier = Modifier.padding(start = 12.dp))
+                        Text("ACCESOS INFINITY", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 7.dp, bottom = 4.dp))
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            desktopItems.filter { it.label.contains(search, ignoreCase = true) }.forEach { item ->
+                                Column(Modifier.width(76.dp).clip(RoundedCornerShape(12.dp)).clickable {
+                                    if (item.packageName != null) launchApp(item.packageName)
+                                    else if (item.id == "orbit") orbitOpen = true
+                                    else focusedWindowId = openInfinityWindow(item.id, windows, workspace, maxW.value, maxH.value)
+                                    startOpen = false
+                                }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    InfinityAppBadge(item, 32.dp, accent, iconPack)
+                                    Text(item.label, color = Color.White, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -1380,7 +1377,7 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                         )
-                        LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 230.dp)) {
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                             items(
                                 installedApps.filter {
                                     it.label.contains(search, true) ||
@@ -1388,13 +1385,12 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                 },
                                 key = { it.packageName }
                             ) { app ->
-                                Row(
-                                    Modifier.fillMaxWidth().clickable {
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable {
                                         launchApp(app.packageName)
                                         startOpen = false
-                                    }.padding(vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                                    }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                     val appIcon = remember(app.packageName, app.activityName) {
                                         runCatching {
                                             val component = ComponentName(app.packageName, app.activityName)
@@ -1433,14 +1429,23 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                             )
                                         }
                                     }
-                                    Text(
-                                        app.label,
-                                        color = Color.White,
-                                        fontSize = 12.sp,
-                                        modifier = Modifier.padding(start = 9.dp),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                        Text(app.label, color = Color.White, fontSize = 12.sp,
+                                            modifier = Modifier.padding(start = 9.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    TextButton(onClick = {
+                                        val shortcutId = "android_" + app.packageName.replace(Regex("[^A-Za-z0-9_]"), "_")
+                                        if (desktopItems.none { it.id == shortcutId }) {
+                                            desktopItems.add(DeskItem(shortcutId, app.label, "A", app.packageName))
+                                            val saved = JSONArray()
+                                            desktopItems.filter { it.packageName != null }.forEach { shortcut ->
+                                                saved.put(JSONObject().put("packageName", shortcut.packageName).put("label", shortcut.label))
+                                            }
+                                            prefs.edit().putString("desktop_android_apps", saved.toString()).apply()
+                                            Toast.makeText(context, "${app.label} añadida al escritorio", Toast.LENGTH_SHORT).show()
+                                        } else Toast.makeText(context, "${app.label} ya está en el escritorio", Toast.LENGTH_SHORT).show()
+                                    }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                        Text("＋", color = accent, fontSize = 19.sp)
+                                    }
                                 }
                                 HorizontalDivider(color = Color.White.copy(.07f))
                             }
