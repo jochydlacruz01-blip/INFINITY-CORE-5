@@ -56,7 +56,8 @@ class InfinityBatch14IconBoundsTest {
 
     @Test fun requestedDesktopIconSizeIsCappedByAvailableCellHeight() {
         val compact = infinityDesktopIconLayoutMetrics(360f, 360f, 20, requestedIconSizeDp = 72f)
-        assertEquals(true, compact.iconSizePx <= compact.itemHeightPx - 42f + 0.001f)
+        val availableIconSize = (compact.itemHeightPx - 42f).coerceAtLeast(24f)
+        assertEquals(true, compact.iconSizePx <= availableIconSize + 0.001f)
         assertEquals(true, compact.iconSizePx >= 24f)
     }
 
