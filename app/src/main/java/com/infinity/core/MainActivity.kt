@@ -1396,6 +1396,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    val workspaceExperience = infinityVirtualDesktopExperience(workspace)
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1409,12 +1410,62 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                             letterSpacing = 1.sp
                         )
                         Text(
+                            workspaceExperience.title,
+                            color = accent,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.4.sp
+                        )
+                        Text(
+                            workspaceExperience.eyebrow,
+                            color = InfinityMuted,
+                            fontSize = 7.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = .55.sp
+                        )
+                        Text(
+                            workspaceExperience.purpose,
+                            color = Color.White.copy(alpha = .82f),
+                            fontSize = 9.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2
+                        )
+                        Text(
                             "DESLIZA A IZQUIERDA O DERECHA PARA CAMBIAR",
                             color = InfinityMuted,
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = .6.sp
                         )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        workspaceExperience.tools.forEach { tool ->
+                            TextButton(
+                                onClick = {
+                                    focusedWindowId = openInfinityWindow(
+                                        tool.id, windows, auroraWindowManager, workspace,
+                                        maxW.value, maxH.value, dockSafeBottom, dockSafeTop
+                                    )
+                                    startOpen = false
+                                    orbitOpen = false
+                                    controlOpen = false
+                                },
+                                contentPadding = PaddingValues(horizontal = 7.dp, vertical = 1.dp),
+                                modifier = Modifier.testTag("infinity-workspace-tool-${tool.id}")
+                            ) {
+                                Text(
+                                    "${tool.glyph}  ${tool.label}",
+                                    color = accent,
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
