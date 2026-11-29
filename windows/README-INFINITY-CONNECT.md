@@ -94,6 +94,10 @@ To additionally delete the protected PFX/password copies, pass `-RemoveProtected
 - Android reconnect policy is bounded (1, 2, 4, 8, 16 seconds) and must not retry authentication, user-cancelled or invalid-configuration failures. The policy is not a substitute for the physical reconnect acceptance test.
 - The native RDP engine and tablet/PC physical handshake still require the documented device acceptance gate. Remote display/input/file transfer remain default-deny.
 
+## Service identity access matrix
+
+The source-derived permission inventory, exact runtime operations, migration blockers and candidate virtual-service-account ACL model are maintained in [SECURITY-SERVICE-IDENTITY-MATRIX.md](./SECURITY-SERVICE-IDENTITY-MATRIX.md). It is a design document only: the service remains LocalSystem until effective access tests under the candidate identity pass in Windows CI.
+
 ### Protección de la clave privada de la CA local
 
 La inicialización de la CA local aplica una ACL protegida a la clave CNG de máquina: únicamente

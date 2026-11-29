@@ -39,7 +39,6 @@ public sealed class AuthorizedDeviceStoreTests
             Assert.True(security.AreAccessRulesProtected);
             var rules = security.GetAccessRules(true, false, typeof(SecurityIdentifier))
                 .Cast<FileSystemAccessRule>()
-                .Where(rule => rule.AccessControlType == AccessControlType.Allow)
                 .ToArray();
             var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
             var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
@@ -80,21 +79,14 @@ public sealed class AuthorizedDeviceStoreTests
                 @"SOFTWARE\\INFINITY\\WindowsCompanion\\AuthorizedDevices", writable: false))
             {
                 Assert.NotNull(registryKey);
-                var security = registryKey!.GetAccessControl(AccessControlSections.Access);
-                Assert.True(security.AreAccessRulesProtected);
-                var rules = security.GetAccessRules(true, false, typeof(SecurityIdentifier))
-                    .Cast<RegistryAccessRule>().ToArray();
-                var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
-                var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-                var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
-                Assert.Contains(rules, rule => rule.IdentityReference == users &&
-                    (rule.RegistryRights & RegistryRights.ReadKey) == RegistryRights.ReadKey);
-                Assert.DoesNotContain(rules, rule => rule.IdentityReference == users &&
-                    (rule.RegistryRights & (RegistryRights.SetValue | RegistryRights.CreateSubKey | RegistryRights.Delete)) != 0);
-                Assert.Contains(rules, rule => rule.IdentityReference == admins &&
-                    (rule.RegistryRights & RegistryRights.FullControl) == RegistryRights.FullControl);
-                Assert.Contains(rules, rule => rule.IdentityReference == system &&
-                    (rule.RegistryRights & RegistryRights.FullControl) == RegistryRights.FullControl);
+                AssertRegistryAcl(registryKey!);
+            }
+
+            using (var metadataKey = Registry.LocalMachine.OpenSubKey(
+                @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceMetadata", writable: false))
+            {
+                Assert.NotNull(metadataKey);
+                AssertRegistryAcl(metadataKey!);
             }
 
             Assert.True(AuthorizedDeviceStore.RevokeFromLocalConsole(pin));
@@ -181,6 +173,38 @@ public sealed class AuthorizedDeviceStoreTests
         {
             File.Delete(path);
         }
+    }
+
+    private static void AssertRegistryAcl(RegistryKey key)
+    {
+        var security = key.GetAccessControl(AccessControlSections.Access);
+        Assert.True(security.AreAccessRulesProtected);
+
+        var rules = security.GetAccessRules(true, false, typeof(SecurityIdentifier))
+            .Cast<RegistryAccessRule>()
+            .ToArray();
+        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+        var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+        var expected = new HashSet<string>(StringComparer.Ordinal)
+        {
+            system.Value, administrators.Value, users.Value
+        };
+        var actual = rules
+            .Select(rule => ((SecurityIdentifier)rule.IdentityReference).Value)
+            .ToHashSet(StringComparer.Ordinal);
+
+        // Exact principal set and Allow-only rules prevent hidden Deny entries or
+        // accidental grants to service accounts, interactive users, or other groups.
+        Assert.True(expected.SetEquals(actual));
+        Assert.Equal(3, rules.Length);
+        Assert.All(rules, rule => Assert.Equal(AccessControlType.Allow, rule.AccessControlType));
+        Assert.Contains(rules, rule => rule.IdentityReference == system &&
+            rule.RegistryRights == RegistryRights.FullControl);
+        Assert.Contains(rules, rule => rule.IdentityReference == administrators &&
+            rule.RegistryRights == RegistryRights.FullControl);
+        Assert.Contains(rules, rule => rule.IdentityReference == users &&
+            rule.RegistryRights == RegistryRights.ReadKey);
     }
 
     private static X509Certificate2 CreateIssuedClientCertificate()
