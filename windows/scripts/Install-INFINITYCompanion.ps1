@@ -125,12 +125,25 @@ try {
         } else {
             $hostMatches = @($san.EnumerateDnsNames()) -contains $CertificateHostName
         }
+        $ecdsaPublicKey = $certificate.GetECDsaPublicKey()
+        $rsaPublicKey = $certificate.GetRSAPublicKey()
+        try {
+            $strongPublicKey = ($null -ne $ecdsaPublicKey -and $ecdsaPublicKey.KeySize -ge 256) -or
+                ($null -ne $rsaPublicKey -and $rsaPublicKey.KeySize -ge 2048)
+        } finally {
+            if ($null -ne $ecdsaPublicKey) { $ecdsaPublicKey.Dispose() }
+            if ($null -ne $rsaPublicKey) { $rsaPublicKey.Dispose() }
+        }
+        $weakSignatureOids = @("1.2.840.113549.1.1.4", "1.2.840.113549.1.1.5", "1.2.840.10045.4.1")
+        $strongSignature = $certificate.SignatureAlgorithm.Value -notin $weakSignatureOids
+
         $now = [DateTime]::UtcNow
         if (-not $certificate.HasPrivateKey -or
             $now -lt $certificate.NotBefore.ToUniversalTime() -or
             $now -gt $certificate.NotAfter.ToUniversalTime() -or
-            -not $serverEku -or -not $allowsDigitalSignature -or -not $hostMatches) {
-            throw "PFX must contain a current TLS server certificate/private key with serverAuth EKU and SAN matching CertificateHostName."
+            -not $serverEku -or -not $allowsDigitalSignature -or -not $hostMatches -or
+            -not $strongPublicKey -or -not $strongSignature) {
+            throw "PFX must contain a current TLS server certificate/private key with serverAuth EKU, digitalSignature usage, SAN matching CertificateHostName, ECDSA >= 256 or RSA >= 2048, and a non-SHA1/MD5 signature."
         }
         Write-Host "TLS server certificate SHA-256: $($certificate.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256))"
     } finally {
