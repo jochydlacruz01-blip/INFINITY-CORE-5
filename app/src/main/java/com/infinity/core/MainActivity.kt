@@ -1048,6 +1048,30 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
             val maxH = maxHeight
             val density = LocalDensity.current
 
+            // The measured Dock top is authoritative; use a conservative estimate for frame one.
+            var dockSafeBottom by remember(maxW, maxH, futuristicDesktop, iconPack, taskbarStyle, dockVisible, dockPosition) {
+                val reservedHeight = if (fluentTaskbar) 88f
+                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack)
+                mutableFloatStateOf(
+                    if (dockVisible && dockPosition == InfinityDockPosition.BOTTOM) (maxH.value - reservedHeight).coerceAtLeast(0f)
+                    else maxH.value
+                )
+            }
+            var dockSafeTop by remember(maxW, maxH, dockVisible, dockPosition, futuristicDesktop, iconPack, taskbarStyle) {
+                val reservedHeight = if (fluentTaskbar) 88f
+                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack)
+                mutableFloatStateOf(if (dockVisible && dockPosition == InfinityDockPosition.TOP) reservedHeight else 0f)
+            }
+            LaunchedEffect(dockVisible, dockPosition, maxH, maxW, futuristicDesktop, iconPack, taskbarStyle) {
+                val reservedHeight = if (fluentTaskbar) 88f
+                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack)
+                dockSafeTop = if (dockVisible && dockPosition == InfinityDockPosition.TOP) reservedHeight else 0f
+                dockSafeBottom = if (dockVisible && dockPosition == InfinityDockPosition.BOTTOM) {
+                    (maxH.value - reservedHeight).coerceAtLeast(dockSafeTop)
+                } else {
+                    maxH.value
+                }
+            }
             // COSMOS-only visual trial: COMMAND and STUDIO retain their existing UI.
             if (workspace == 3) {
                 InfinityCosmosMenu(
@@ -1082,30 +1106,6 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                         dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
                     }
                 )
-            }
-            // The measured Dock top is authoritative; use a conservative estimate for frame one.
-            var dockSafeBottom by remember(maxW, maxH, futuristicDesktop, iconPack, taskbarStyle, dockVisible, dockPosition) {
-                val reservedHeight = if (fluentTaskbar) 88f
-                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack)
-                mutableFloatStateOf(
-                    if (dockVisible && dockPosition == InfinityDockPosition.BOTTOM) (maxH.value - reservedHeight).coerceAtLeast(0f)
-                    else maxH.value
-                )
-            }
-            var dockSafeTop by remember(maxW, maxH, dockVisible, dockPosition, futuristicDesktop, iconPack, taskbarStyle) {
-                val reservedHeight = if (fluentTaskbar) 88f
-                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack)
-                mutableFloatStateOf(if (dockVisible && dockPosition == InfinityDockPosition.TOP) reservedHeight else 0f)
-            }
-            LaunchedEffect(dockVisible, dockPosition, maxH, maxW, futuristicDesktop, iconPack, taskbarStyle) {
-                val reservedHeight = if (fluentTaskbar) 88f
-                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack)
-                dockSafeTop = if (dockVisible && dockPosition == InfinityDockPosition.TOP) reservedHeight else 0f
-                dockSafeBottom = if (dockVisible && dockPosition == InfinityDockPosition.BOTTOM) {
-                    (maxH.value - reservedHeight).coerceAtLeast(dockSafeTop)
-                } else {
-                    maxH.value
-                }
             }
             val desktopIconMetrics = remember(maxW, maxH, density, desktopItems.size, dockPosition, iconSize) {
                 infinityDesktopIconLayoutMetrics(
