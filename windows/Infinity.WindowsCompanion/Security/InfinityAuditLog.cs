@@ -14,12 +14,15 @@ public sealed class InfinityAuditLog
     private string LogPath => Path.Combine(directoryPath, "audit.jsonl");
     private string PreviousLogPath => Path.Combine(directoryPath, "audit.previous.jsonl");
 
+    public static bool IsSupportedOutcome(string? outcome) =>
+        outcome is "allowed" or "denied" or "revoked" or "failed";
+
     public void Write(string eventCode, string? certificateSha256, string? sessionId, string outcome)
     {
         if (eventCode.Length is < 1 or > 48 ||
             eventCode.Any(character => !(character is >= 'a' and <= 'z' or '.' or '-')))
             throw new ArgumentException("Audit event code is invalid.", nameof(eventCode));
-        if (outcome is not ("allowed" or "denied" or "revoked" or "failed"))
+        if (!IsSupportedOutcome(outcome))
             throw new ArgumentException("Audit outcome is invalid.", nameof(outcome));
 
         var normalizedFingerprint = certificateSha256 is null
