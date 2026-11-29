@@ -151,11 +151,7 @@ public sealed class AuthorizedDeviceStore
         // status change. Re-enabling a blocked certificate must never silently restore
         // its previous remote privileges.
         if (newStatus != "approved")
-        {
-            var metadata = ReadMetadata(pin);
-            if (metadata is not null)
-                WriteCapabilitiesFromLocalConsole(pin, Array.Empty<string>());
-        }
+            WriteCapabilitiesFromLocalConsole(pin, Array.Empty<string>());
 
         // Authorization state is the security source of truth. Persist it before
         // notifying the service; metadata is descriptive and ListAuthorizedDevices
