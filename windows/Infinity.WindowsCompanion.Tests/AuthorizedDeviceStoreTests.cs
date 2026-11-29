@@ -135,6 +135,35 @@ public sealed class AuthorizedDeviceStoreTests
         }
     }
 
+    [Fact]
+    public void AuthenticatedSelfRevocationUsesSeparateTerminalTombstone()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        LocalEnrollmentCertificateAuthority.Initialize();
+        using var certificate = CreateIssuedClientCertificate();
+        var path = Path.Combine(Path.GetTempPath(), $"infinity-self-revoke-{Guid.NewGuid():N}.cer");
+        var pin = CertificatePinning.ComputeSha256Pin(certificate);
+        try
+        {
+            File.WriteAllBytes(path, certificate.Export(X509ContentType.Cert));
+            Assert.Equal(pin, AuthorizedDeviceStore.ApproveFromLocalConsole(path));
+
+            var store = new AuthorizedDeviceStore();
+            Assert.True(store.IsAuthorized(certificate));
+            Assert.True(store.RevokeAuthenticatedDevice(pin));
+            Assert.False(store.IsAuthorized(certificate));
+            Assert.True(store.IsFingerprintRevoked(pin));
+            Assert.Equal("revoked", store.GetDevice(pin)?.Status);
+            Assert.Throws<InvalidOperationException>(() => AuthorizedDeviceStore.ApproveFromLocalConsole(path));
+        }
+        finally
+        {
+            AuthorizedDeviceStore.RevokeFromLocalConsole(pin);
+            File.Delete(path);
+        }
+    }
+
     private static X509Certificate2 CreateIssuedClientCertificate()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);

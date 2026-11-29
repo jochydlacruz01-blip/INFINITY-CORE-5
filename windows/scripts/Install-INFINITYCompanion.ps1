@@ -145,10 +145,14 @@ $serviceAccount = [System.Security.Principal.NTAccount]::new("NT SERVICE", $serv
 $serviceSid = $serviceAccount.Translate([System.Security.Principal.SecurityIdentifier]).Value
 if ([string]::IsNullOrWhiteSpace($serviceSid)) { throw "Could not resolve the Companion service SID." }
 
+& icacls.exe $installRoot /reset /T /C | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not reset stale installation ACL entries." }
 & icacls.exe $installRoot /inheritance:r /grant:r `
     "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${serviceSid}:(OI)(CI)RX" /T /C | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion installation directory ACL." }
 
+& icacls.exe $dataRoot /reset /T /C | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not reset stale data ACL entries." }
 & icacls.exe $dataRoot /inheritance:r /grant:r `
     "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${serviceSid}:(OI)(CI)M" /T /C | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion data directory ACL." }
