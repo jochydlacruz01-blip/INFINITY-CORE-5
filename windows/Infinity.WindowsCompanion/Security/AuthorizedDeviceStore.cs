@@ -7,13 +7,17 @@ using System.Security.Principal;
 
 namespace Infinity.WindowsCompanion.Security;
 
-/// <summary>Machine-wide authorization registry. Only SYSTEM and Administrators can mutate it.
-/// Revoked certificates remain as tombstones and can never be re-enabled.</summary>
+/// <summary>
+/// Machine-wide authorization registry. SYSTEM and Administrators manage approvals;
+/// the Companion service receives read-only access to approvals and write-only-by-value
+/// access to terminal self-revocation tombstones and last-seen metadata.
+/// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class AuthorizedDeviceStore
 {
     private const string RegistryPath = @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDevices";
     private const string MetadataPath = @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceMetadata";
+    private const string RevocationPath = @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceRevocations";
     private static readonly TimeSpan LastSeenWriteInterval = TimeSpan.FromMinutes(1);
 
     public bool IsAuthorized(X509Certificate certificate)
@@ -35,7 +39,8 @@ public sealed class AuthorizedDeviceStore
         var pin = CertificatePinning.NormalizeSha256Pin(fingerprint);
         if (pin is null) return false;
         using var key = Registry.LocalMachine.OpenSubKey(RegistryPath, writable: false);
-        return string.Equals(key?.GetValue(pin) as string, "approved", StringComparison.Ordinal);
+        return string.Equals(key?.GetValue(pin) as string, "approved", StringComparison.Ordinal) &&
+            !IsFingerprintRevoked(pin);
     }
 
     public bool IsFingerprintRevoked(string fingerprint)
@@ -43,8 +48,13 @@ public sealed class AuthorizedDeviceStore
         if (!OperatingSystem.IsWindows()) return false;
         var pin = CertificatePinning.NormalizeSha256Pin(fingerprint);
         if (pin is null) return false;
-        using var key = Registry.LocalMachine.OpenSubKey(RegistryPath, writable: false);
-        return string.Equals(key?.GetValue(pin) as string, "revoked", StringComparison.Ordinal);
+        using (var key = Registry.LocalMachine.OpenSubKey(RegistryPath, writable: false))
+        {
+            if (string.Equals(key?.GetValue(pin) as string, "revoked", StringComparison.Ordinal))
+                return true;
+        }
+        using var revocations = Registry.LocalMachine.OpenSubKey(RevocationPath, writable: false);
+        return string.Equals(revocations?.GetValue(pin) as string, "revoked", StringComparison.Ordinal);
     }
 
     public IReadOnlyList<AuthorizedDeviceInfo> ListAuthorizedDevices()
@@ -57,6 +67,7 @@ public sealed class AuthorizedDeviceStore
         {
             var status = key.GetValue(fingerprint) as string;
             if (status is not ("approved" or "blocked" or "revoked")) continue;
+            if (IsFingerprintRevoked(fingerprint)) status = "revoked";
             var metadata = ReadMetadata(fingerprint);
             devices.Add(metadata is null
                 ? new AuthorizedDeviceInfo(fingerprint, "unknown", "unknown", "", "", "", "", null, status)
@@ -92,9 +103,11 @@ public sealed class AuthorizedDeviceStore
             Path.GetFullPath(certificatePath), (string?)null, X509KeyStorageFlags.EphemeralKeySet);
         ValidateClientCertificate(certificate);
         var pin = CertificatePinning.ComputeSha256Pin(certificate);
+        using var revocations = OpenWritableRevocationKey();
         using var key = OpenWritableAuthorizationKey();
         var existing = key.GetValue(pin) as string;
-        if (string.Equals(existing, "revoked", StringComparison.Ordinal))
+        if (string.Equals(existing, "revoked", StringComparison.Ordinal) ||
+            IsFingerprintRevoked(pin))
             throw new InvalidOperationException("A revoked certificate cannot be re-enabled; issue a new certificate.");
         var now = DateTimeOffset.UtcNow.ToString("O");
         WriteMetadata(pin, new AuthorizedDeviceInfo(
@@ -136,10 +149,12 @@ public sealed class AuthorizedDeviceStore
     public bool RevokeAuthenticatedDevice(string fingerprint)
     {
         var pin = CertificatePinning.NormalizeSha256Pin(fingerprint);
-        if (pin is null) return false;
-        using var key = OpenWritableAuthorizationKey();
-        var status = key.GetValue(pin) as string;
-        if (status is not ("approved" or "blocked")) return false;
+        if (pin is null || !IsFingerprintAuthorized(pin)) return false;
+        using var key = Registry.LocalMachine.OpenSubKey(
+            RevocationPath,
+            RegistryKeyPermissionCheck.ReadWriteSubTree,
+            RegistryRights.ReadKey | RegistryRights.SetValue);
+        if (key is null) return false;
         key.SetValue(pin, "revoked", RegistryValueKind.String);
         key.Flush();
         DeviceRevocationSignal.NotifyService();
@@ -159,6 +174,12 @@ public sealed class AuthorizedDeviceStore
         // overlays this authoritative status when reading records.
         key.SetValue(pin, newStatus, RegistryValueKind.String);
         key.Flush();
+        if (newStatus == "revoked")
+        {
+            using var revocations = OpenWritableRevocationKey();
+            revocations.SetValue(pin, "revoked", RegistryValueKind.String);
+            revocations.Flush();
+        }
         DeviceRevocationSignal.NotifyService();
         new InfinityAuditLog().Write(auditEvent, pin, null, newStatus == "revoked" ? "revoked" : "allowed");
         return true;
@@ -185,10 +206,27 @@ public sealed class AuthorizedDeviceStore
 
     private static void WriteMetadata(string fingerprint, AuthorizedDeviceInfo metadata)
     {
-        using var key = OpenWritableMetadataKey();
+        using var key = Registry.LocalMachine.OpenSubKey(
+            MetadataPath,
+            RegistryKeyPermissionCheck.ReadWriteSubTree,
+            RegistryRights.ReadKey | RegistryRights.SetValue);
+        if (key is null) return;
         key.SetValue(fingerprint, JsonSerializer.Serialize(metadata), RegistryValueKind.String);
         key.Flush();
     }
+
+    public static void InitializeAuthorizationStore()
+    {
+        EnsureElevatedWindowsAdministrator();
+        using var authorization = OpenWritableAuthorizationKey();
+        using var metadata = OpenWritableMetadataKey();
+        using var revocations = OpenWritableRevocationKey();
+        authorization.Flush();
+        metadata.Flush();
+        revocations.Flush();
+    }
+
+    private static RegistryKey OpenWritableRevocationKey() => OpenWritableKey(RevocationPath);
 
     private static RegistryKey OpenWritableAuthorizationKey() => OpenWritableKey(RegistryPath);
     private static RegistryKey OpenWritableMetadataKey() => OpenWritableKey(MetadataPath);
@@ -206,6 +244,15 @@ public sealed class AuthorizedDeviceStore
         security.AddAccessRule(new RegistryAccessRule(
             new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
             RegistryRights.ReadKey, AccessControlType.Allow));
+        var serviceSid = WindowsServiceSecurity.TryGetServiceSid();
+        if (serviceSid is not null)
+        {
+            var serviceRights = path == RegistryPath
+                ? RegistryRights.ReadKey
+                : RegistryRights.ReadKey | RegistryRights.SetValue;
+            security.AddAccessRule(new RegistryAccessRule(
+                serviceSid, serviceRights, AccessControlType.Allow));
+        }
         var key = Registry.LocalMachine.CreateSubKey(
             path, RegistryKeyPermissionCheck.ReadWriteSubTree, RegistryOptions.None, security)
             ?? throw new InvalidOperationException("Could not open the machine device registry.");
