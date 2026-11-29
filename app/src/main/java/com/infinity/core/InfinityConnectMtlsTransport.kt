@@ -777,7 +777,7 @@ internal class InfinityConnectMtlsTransport(
      * default hostname verifier; this trust manager never disables endpoint identification.
      */
     @SuppressLint("CustomX509TrustManager") // Delegates PKIX to Android or the explicitly imported CA, then enforces the user-approved leaf pin.
-    private class PinnedServerTrustManager(
+    internal class PinnedServerTrustManager(
         private val expectedPin: String,
         private val privateServerCa: X509Certificate?
     ) : X509TrustManager {
