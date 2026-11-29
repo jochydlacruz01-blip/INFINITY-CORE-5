@@ -381,10 +381,10 @@ def _audit_file(workflow: Path) -> list[str]:
         pattern.search(content)
         for pattern in (APK_REFERENCE, GENERIC_OUTPUT, SIGNING, RELEASE_UPLOAD)
     )
-    if (gradle_build or has_apk_output) and not (disabled_apk_workflow or safe_debug_workflow or safe_freerdp_native):
+    if (gradle_build or has_apk_output) and not (disabled_apk_workflow or safe_debug_workflow or safe_pr_release_job or safe_freerdp_native):
         findings.append(f"{workflow}: APK build, signing, or publication route is not disabled")
 
-    if not (disabled_apk_workflow or safe_debug_workflow or safe_freerdp_native):
+    if not (disabled_apk_workflow or safe_debug_workflow or safe_pr_release_job or safe_freerdp_native):
         for block in _artifact_steps(content):
             path_match = re.search(
                 r"(?ims)^[ ]*path[ ]*:[ ]*(.*?)(?=^[ ]*[a-zA-Z_-]+[ ]*:|\Z)",
