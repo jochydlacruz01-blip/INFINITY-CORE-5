@@ -576,6 +576,15 @@ jobs:
         self.assertTrue(audit_named_workflow("android.yml", content))
 
 
+    def test_checked_in_0_11_workflow_pins_every_action_to_a_full_sha(self):
+        workflow = Path(".github/workflows/android-pr.yml")
+        content = workflow.read_text(encoding="utf-8")
+        actions = __import__("re").findall(r"(?m)^\\s*uses:\\s*([^\\s#]+)", content)
+        self.assertTrue(actions)
+        for action in actions:
+            with self.subTest(action=action):
+                self.assertRegex(action, r"^[^@]+@[0-9a-f]{40}$")
+
     def test_checked_in_0_11_release_workflow_satisfies_its_policy(self):
         workflow = Path(".github/workflows/android-pr.yml")
         self.assertTrue(workflow.is_file())
