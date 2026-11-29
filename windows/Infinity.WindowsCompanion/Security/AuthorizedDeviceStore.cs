@@ -147,17 +147,18 @@ public sealed class AuthorizedDeviceStore
         using var key = OpenWritableAuthorizationKey();
         var current = key.GetValue(pin) as string;
         if (current is null || !expectedStatuses.Contains(current, StringComparer.Ordinal)) return false;
-        // Removing approval also clears all device grants before the authoritative
-        // status change. Re-enabling a blocked certificate must never silently restore
-        // its previous remote privileges.
-        if (newStatus != "approved")
+        // Persist the restrictive authorization state first. This prevents a
+        // concurrent capability grant from being written after a block/revocation
+        // cleanup but before the status transition. Re-enabling always clears grants
+        // before approval is restored, including after an interrupted prior block.
+        if (newStatus == "approved")
             WriteCapabilitiesFromLocalConsole(pin, Array.Empty<string>());
 
-        // Authorization state is the security source of truth. Persist it before
-        // notifying the service; metadata is descriptive and ListAuthorizedDevices
-        // overlays this authoritative status when reading records.
         key.SetValue(pin, newStatus, RegistryValueKind.String);
         key.Flush();
+
+        if (newStatus != "approved")
+            WriteCapabilitiesFromLocalConsole(pin, Array.Empty<string>());
         DeviceRevocationSignal.NotifyService();
         new InfinityAuditLog().Write(auditEvent, pin, null, newStatus == "revoked" ? "revoked" : "allowed");
         return true;
@@ -216,6 +217,18 @@ public sealed class AuthorizedDeviceStore
             throw new InvalidOperationException("Device metadata is missing; re-enroll and approve the device before granting capabilities.");
 
         WriteCapabilitiesFromLocalConsole(pin, grants);
+
+        // A device may have been blocked or revoked after the initial approval check.
+        // Re-read the authoritative status after writing; if approval was lost, erase
+        // the just-written grants. Status transitions write their restrictive state
+        // before cleanup, and re-enable clears grants before restoring approval.
+        if (!IsFingerprintAuthorized(pin))
+        {
+            WriteCapabilitiesFromLocalConsole(pin, Array.Empty<string>());
+            DeviceRevocationSignal.NotifyService();
+            return false;
+        }
+
         DeviceRevocationSignal.NotifyService();
         new InfinityAuditLog().Write(
             "device.capabilities-updated", pin, null, "allowed",
