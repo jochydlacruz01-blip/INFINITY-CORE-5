@@ -115,6 +115,13 @@ jobs:
         shell: pwsh
         run: .\\windows\\scripts\\Test-INFINITYCompanionInstallerPolicy.ps1
 
+      - name: Publish test-only SCM identity probe
+        run: dotnet publish .\\windows\\Infinity.ServiceIdentityProbe\\Infinity.ServiceIdentityProbe.csproj --configuration Release --runtime win-x64 --self-contained true --output .\\artifacts\\service-identity-probe
+
+      - name: Verify virtual account and restricted SCM token (probe only; never starts Companion)
+        shell: pwsh
+        run: .\\windows\\scripts\\Test-INFINITYServiceIdentityProbe.ps1 -ProbePublishDirectory .\\artifacts\\service-identity-probe
+
       - name: Publish Windows x64 companion (self-contained)
         run: dotnet publish .\\windows\\Infinity.WindowsCompanion\\Infinity.WindowsCompanion.csproj --configuration Release --runtime win-x64 --self-contained true --output .\\artifacts\\infinity-windows-companion
 
