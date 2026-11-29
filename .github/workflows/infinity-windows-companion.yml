@@ -121,13 +121,19 @@ jobs:
             -NotAfter (Get-Date).AddDays(2)
           try {
             Export-PfxCertificate -Cert $certificate -FilePath $pfxPath -Password $password | Out-Null
-            & .\windows\scripts\Install-INFINITYCompanion.ps1 `
-              -PublishDirectory .\artifacts\infinity-windows-companion `
-              -ServerCertificatePfx $pfxPath `
-              -BindAddress "127.0.0.1" `
-              -DeviceId ([Guid]::NewGuid()) `
-              -CertificateHostName "127.0.0.1" `
-              -PfxPassword $password
+            try {
+              & .\windows\scripts\Install-INFINITYCompanion.ps1 `
+                -PublishDirectory .\artifacts\infinity-windows-companion `
+                -ServerCertificatePfx $pfxPath `
+                -BindAddress "127.0.0.1" `
+                -DeviceId ([Guid]::NewGuid()) `
+                -CertificateHostName "127.0.0.1" `
+                -PfxPassword $password
+            } catch {
+              Write-Host "INSTALL EXCEPTION: $($_.Exception.ToString())"
+              Write-Host "INSTALL STACK: $($_.ScriptStackTrace)"
+              throw
+            }
 
             $service = Get-CimInstance Win32_Service -Filter "Name='INFINITY Windows Companion'"
             if ($service.State -ne "Running" -or $service.StartName -notmatch "LocalService") {
@@ -137,9 +143,7 @@ jobs:
             if (($sidOutput -join " ") -notmatch "UNRESTRICTED") {
               throw "The Companion service SID is not enabled."
             }
-            $serviceSid = ([System.Security.Principal.NTAccount]::new(
-              "NT SERVICE", "INFINITY Windows Companion"
-            )).Translate([System.Security.Principal.SecurityIdentifier]).Value
+            $serviceSid = ([System.Security.Principal.NTAccount]::new("NT SERVICE\INFINITY Windows Companion")).Translate([System.Security.Principal.SecurityIdentifier]).Value
 
             $dataRoot = Join-Path $env:ProgramData "INFINITY\\WindowsCompanion"
             $auditPath = Join-Path $dataRoot "audit.jsonl"

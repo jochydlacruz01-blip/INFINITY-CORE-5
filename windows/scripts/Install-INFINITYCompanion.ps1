@@ -147,7 +147,7 @@ if ($null -eq $existing) {
 }
 Invoke-Sc @("sidtype", $serviceName, "unrestricted")
 
-$serviceAccount = [System.Security.Principal.NTAccount]::new("NT SERVICE", $serviceName)
+$serviceAccount = [System.Security.Principal.NTAccount]::new("NT SERVICE\$serviceName")
 $serviceSid = $serviceAccount.Translate([System.Security.Principal.SecurityIdentifier]).Value
 if ([string]::IsNullOrWhiteSpace($serviceSid)) { throw "Could not resolve the Companion service SID." }
 
