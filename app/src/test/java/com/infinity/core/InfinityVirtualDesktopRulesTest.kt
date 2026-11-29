@@ -51,6 +51,32 @@ class InfinityVirtualDesktopRulesTest {
         assertEquals("infinity", infinityVirtualDesktopDefaultIconPack(3))
     }
 
+    @Test fun eachWorkspaceHasAPurposeBuiltNativeToolset() {
+        val command = infinityVirtualDesktopExperience(1)
+        val work = infinityVirtualDesktopExperience(2)
+        val personal = infinityVirtualDesktopExperience(3)
+
+        assertEquals("COMMAND CENTER", command.title)
+        assertEquals("WORKSTATION", work.title)
+        assertEquals("PERSONAL HUB", personal.title)
+        assertTrue(command.purpose.isNotBlank())
+        assertTrue(work.purpose.isNotBlank())
+        assertTrue(personal.purpose.isNotBlank())
+
+        assertEquals(listOf("files", "apps", "settings", "connect"), command.tools.map { it.id })
+        assertEquals(listOf("notes", "files", "apps", "connect"), work.tools.map { it.id })
+        assertEquals(listOf("apps", "notes", "files", "settings"), personal.tools.map { it.id })
+        assertEquals(3, listOf(command, work, personal).map { it.title }.distinct().size)
+        assertEquals(3, listOf(command, work, personal).map { it.eyebrow }.distinct().size)
+        assertEquals(3, listOf(command, work, personal).map { it.purpose }.distinct().size)
+        assertTrue((command.tools + work.tools + personal.tools).all { it.id in setOf("files", "notes", "apps", "settings", "connect") })
+    }
+
+    @Test fun invalidWorkspaceUsesPersonalExperienceSafely() {
+        assertEquals(infinityVirtualDesktopExperience(3), infinityVirtualDesktopExperience(99))
+        assertEquals(infinityVirtualDesktopExperience(1), infinityVirtualDesktopExperience(0))
+    }
+
     @Test fun legacyWallpaperMigratesOnlyIntoWorkspaceOne() {
         assertEquals("content://legacy", infinityResolveLegacyWorkspaceOneWallpaper(1, null, "content://legacy"))
         assertEquals("content://new", infinityResolveLegacyWorkspaceOneWallpaper(1, "content://new", "content://legacy"))
