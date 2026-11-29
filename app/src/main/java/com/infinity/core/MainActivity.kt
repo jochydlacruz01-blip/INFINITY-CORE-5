@@ -985,7 +985,9 @@ LaunchedEffect(workspace) {
                                 }
                             }
                             .clickable {
-                                if (item.id == "orbit") {
+                                if (item.packageName != null) {
+                                    launchApp(item.packageName)
+                                } else if (item.id == "orbit") {
                                     orbitOpen = !orbitOpen
                                     startOpen = false
                                     controlOpen = false
@@ -1459,6 +1461,20 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                         val shortcutId = "android_" + app.packageName.replace(Regex("[^A-Za-z0-9_]"), "_")
                                         if (desktopItems.none { it.id == shortcutId }) {
                                             desktopItems.add(DeskItem(shortcutId, app.label, "A", app.packageName))
+                                            val newPosition = infinityDesktopIconGridOffset(
+                                                desktopItems.lastIndex,
+                                                with(density) { maxW.toPx() },
+                                                with(density) { 116.dp.toPx() },
+                                                with(density) { 150.dp.toPx() },
+                                                horizontalGap = with(density) { 12.dp.toPx() },
+                                                verticalGap = with(density) { 14.dp.toPx() },
+                                                topInset = with(density) { 118.dp.toPx() }
+                                            )
+                                            iconOffsets[shortcutId] = newPosition
+                                            prefs.edit()
+                                                .putFloat(infinityWorkspaceIconPositionKey(workspace, shortcutId, "x"), newPosition.x)
+                                                .putFloat(infinityWorkspaceIconPositionKey(workspace, shortcutId, "y"), newPosition.y)
+                                                .apply()
                                             val saved = JSONArray()
                                             desktopItems.filter { it.packageName != null }.forEach { shortcut ->
                                                 saved.put(JSONObject().put("packageName", shortcut.packageName).put("label", shortcut.label))
