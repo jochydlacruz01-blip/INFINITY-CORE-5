@@ -15,7 +15,20 @@ public static class DeviceRevocationSignal
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("The revocation signal is Windows-only.");
-        return new EventWaitHandle(false, EventResetMode.AutoReset, EventName);
+        try
+        {
+            return new EventWaitHandle(false, EventResetMode.AutoReset, EventName);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // The event is only a wake-up optimization. Registry reconciliation remains
+            // authoritative and runs on a short interval if the global object is restricted.
+            return new EventWaitHandle(false, EventResetMode.AutoReset);
+        }
+        catch (System.Security.SecurityException)
+        {
+            return new EventWaitHandle(false, EventResetMode.AutoReset);
+        }
     }
 
     public static void NotifyService()

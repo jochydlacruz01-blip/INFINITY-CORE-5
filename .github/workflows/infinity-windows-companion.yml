@@ -211,7 +211,12 @@ jobs:
           finally {
             & .\windows\scripts\Uninstall-INFINITYCompanion.ps1 -RemoveProtectedPassword
             $dataRoot = Join-Path $env:ProgramData "INFINITY\\WindowsCompanion"
-            if (Test-Path $dataRoot) { Remove-Item -LiteralPath $dataRoot -Recurse -Force }
+            if (Test-Path $dataRoot) {
+              & takeown.exe /F $dataRoot /R /D Y | Out-Null
+              & icacls.exe $dataRoot /reset /T /C | Out-Null
+              & icacls.exe $dataRoot /grant "*S-1-5-32-544:(OI)(CI)F" /T /C | Out-Null
+              Remove-Item -LiteralPath $dataRoot -Recurse -Force
+            }
             Remove-Item -LiteralPath $certificate.PSPath -Force -ErrorAction SilentlyContinue
             $authority = Get-ChildItem Cert:\LocalMachine\My |
               Where-Object { $_.Subject -eq "CN=INFINITY CONNECT Local Enrollment CA" } |

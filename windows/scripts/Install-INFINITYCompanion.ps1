@@ -171,6 +171,14 @@ if ($LASTEXITCODE -ne 0) { throw "Could not reset stale data ACL entries." }
     "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${serviceSid}:(OI)(CI)M" /T /C | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion data directory ACL." }
 
+$transferRoot = Join-Path $dataRoot "Transfers"
+New-Item -ItemType Directory -Force -Path $transferRoot | Out-Null
+& icacls.exe $transferRoot /reset /T /C | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not reset stale transfer-store ACL entries." }
+& icacls.exe $transferRoot /inheritance:r /grant `
+    "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*${serviceSid}:(OI)(CI)F" /T /C | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not grant the service exclusive control of transfer storage." }
+
 foreach ($secretFile in @($pfxTarget, $secretPath)) {
     & icacls.exe $secretFile /inheritance:r /grant `
         "*S-1-5-18:F" "*S-1-5-32-544:F" "*${serviceSid}:R" | Out-Null
