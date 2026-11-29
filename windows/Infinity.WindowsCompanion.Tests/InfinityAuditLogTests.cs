@@ -1,4 +1,5 @@
 using Infinity.WindowsCompanion.Security;
+using Xunit;
 
 namespace Infinity.WindowsCompanion.Tests;
 
