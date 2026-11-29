@@ -24,11 +24,12 @@ public sealed class SecureFileTransferStore
         this.fileIdFactory = fileIdFactory ?? Guid.NewGuid;
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Secure transfer storage requires Windows filesystem ACLs.");
-        rootPath = Path.GetFullPath(storageRoot ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-            "INFINITY",
-            "WindowsCompanion",
-            "Transfers"));
+        var configuredRoot = storageRoot ?? Environment.GetEnvironmentVariable("INFINITY_TRANSFER_DIRECTORY");
+        rootPath = Path.GetFullPath(string.IsNullOrWhiteSpace(configuredRoot)
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                "INFINITY", "WindowsCompanion", "Transfers")
+            : configuredRoot);
         EnsurePrivateDirectory(rootPath);
         ReconcileInterruptedTransfers();
     }
@@ -363,6 +364,12 @@ public sealed class SecureFileTransferStore
 
         var currentUser = WindowsIdentity.GetCurrent().User;
         if (currentUser is not null) principals[currentUser.Value] = currentUser;
+
+        // The service SID is a group in the service token. Preserve it explicitly when
+        // creating protected per-device directories so this code cannot erase the
+        // installer-provisioned runtime grant.
+        var serviceSid = CompanionServiceIdentity.GetServiceSid();
+        principals[serviceSid.Value] = serviceSid;
 
         foreach (var principal in principals.Values)
         {

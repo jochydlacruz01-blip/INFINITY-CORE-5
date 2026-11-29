@@ -42,6 +42,18 @@ public sealed record RemoteCapabilityPolicy(
         return allowed;
     }
 
+    /// <summary>Intersects machine-wide ceilings with explicit per-device administrator grants.</summary>
+    public static IReadOnlySet<string> IntersectForDevice(
+        IReadOnlySet<string> machineAllowed,
+        IReadOnlySet<string> deviceGranted)
+    {
+        ArgumentNullException.ThrowIfNull(machineAllowed);
+        ArgumentNullException.ThrowIfNull(deviceGranted);
+        return machineAllowed
+            .Where(capability => capability == "identity.read" || deviceGranted.Contains(capability))
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
     private static bool IsExplicitlyEnabled(string? value) =>
         string.Equals(value?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
 }

@@ -5,14 +5,25 @@ on:
     branches:
       - INFINITY-PACK-12-WINDOWS-COMPANION
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+      - INFINITY-0.11-VIRTUAL-DESKTOPS
+      - security/companion-installer-hardening
     paths:
       - "windows/**"
       - "app/src/main/**"
+      - "app/src/test/**"
       - "app/build.gradle.kts"
+      - ".github/workflows/infinity-windows-companion.yml"
 
   pull_request:
     branches:
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+      - INFINITY-0.11-VIRTUAL-DESKTOPS
+    paths:
+      - "windows/**"
+      - "app/src/main/**"
+      - "app/src/test/**"
+      - "app/build.gradle.kts"
+      - ".github/workflows/infinity-windows-companion.yml"
 
   workflow_dispatch:
 
@@ -20,8 +31,8 @@ permissions:
   contents: read
 
 concurrency:
-  # Keep every independent source verification run; do not replace queued runs for this branch.
-  group: infinity-windows-${{ github.run_id }}
+  # Serialize push and pull-request validation; do not run duplicate Windows jobs concurrently.
+  group: infinity-windows-companion
   cancel-in-progress: false
 
 jobs:
@@ -37,7 +48,7 @@ jobs:
           dotnet-version: 8.0.x
 
       - name: Restore
-        run: dotnet restore .\windows\Infinity.WindowsCompanion.Tests\Infinity.WindowsCompanion.Tests.csproj
+        run: dotnet restore .\\windows\\Infinity.WindowsCompanion.Tests\\Infinity.WindowsCompanion.Tests.csproj
 
       - name: Build and run Windows security/unit tests (including transfer ACL)
         id: windows_tests
@@ -90,8 +101,8 @@ jobs:
         shell: pwsh
         run: |
           $scripts = @(
-            ".\windows\scripts\Install-INFINITYCompanion.ps1",
-            ".\windows\scripts\Uninstall-INFINITYCompanion.ps1"
+            ".\\windows\\scripts\\Install-INFINITYCompanion.ps1",
+            ".\\windows\\scripts\\Uninstall-INFINITYCompanion.ps1"
           )
           foreach ($script in $scripts) {
             $tokens = $null
@@ -100,17 +111,29 @@ jobs:
             if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
           }
 
+      - name: Test restricted installer firewall scope (no install/service execution)
+        shell: pwsh
+        run: .\\windows\\scripts\\Test-INFINITYCompanionInstallerPolicy.ps1
+
+      - name: Publish test-only SCM identity probe
+        run: dotnet publish .\\windows\\Infinity.ServiceIdentityProbe\\Infinity.ServiceIdentityProbe.csproj --configuration Release --runtime win-x64 --self-contained true --output .\\artifacts\\service-identity-probe
+
+      - name: Verify virtual account and restricted SCM token (probe only; never starts Companion)
+        shell: pwsh
+        run: .\\windows\\scripts\\Test-INFINITYServiceIdentityProbe.ps1 -ProbePublishDirectory .\\artifacts\\service-identity-probe
+
       - name: Publish Windows x64 companion (self-contained)
-        run: dotnet publish .\windows\Infinity.WindowsCompanion\Infinity.WindowsCompanion.csproj --configuration Release --runtime win-x64 --self-contained true --output .\artifacts\infinity-windows-companion
+        run: dotnet publish .\\windows\\Infinity.WindowsCompanion\\Infinity.WindowsCompanion.csproj --configuration Release --runtime win-x64 --self-contained true --output .\\artifacts\\infinity-windows-companion
 
       - name: Publish Windows administration desktop (self-contained)
-        run: dotnet publish .\windows\Infinity.WindowsCompanion.Desktop\Infinity.WindowsCompanion.Desktop.csproj --configuration Release --runtime win-x64 --self-contained true --output .\artifacts\infinity-windows-companion-desktop
+        run: dotnet publish .\\windows\\Infinity.WindowsCompanion.Desktop\\Infinity.WindowsCompanion.Desktop.csproj --configuration Release --runtime win-x64 --self-contained true --output .\\artifacts\\infinity-windows-companion-desktop
 
       - name: Include service installation scripts and guide
         shell: pwsh
         run: |
-          Copy-Item .\windows\scripts\*.ps1 .\artifacts\infinity-windows-companion\ -Force
-          Copy-Item .\windows\README-INFINITY-CONNECT.md .\artifacts\infinity-windows-companion\ -Force
+          Copy-Item .\\windows\\scripts\\Install-INFINITYCompanion.ps1 .\\artifacts\\infinity-windows-companion\\ -Force
+          Copy-Item .\\windows\\scripts\\Uninstall-INFINITYCompanion.ps1 .\\artifacts\\infinity-windows-companion\\ -Force
+          Copy-Item .\\windows\\README-INFINITY-CONNECT.md .\\artifacts\\infinity-windows-companion\\ -Force
 
       - name: Upload Windows administration desktop
         uses: actions/upload-artifact@v7

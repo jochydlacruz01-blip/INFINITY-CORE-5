@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
+using System.Security.Principal;
 using Infinity.WindowsCompanion.Security;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 using System.Runtime.Versioning;
@@ -72,6 +73,25 @@ if (args.Length == 2 && args[0] == "--approve-client-cert")
     Console.WriteLine($"Approved Android client certificate SHA-256: {approvedPin}");
     return;
 }
+if (args.Length == 3 && args[0] == "--set-device-capabilities")
+{
+    if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows is required.");
+    var capabilities = args[2].Length == 0
+        ? Array.Empty<string>()
+        : args[2].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    var updated = AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(args[1], capabilities);
+    Console.WriteLine(updated
+        ? $"Per-device capabilities updated for {args[1]}: {(capabilities.Length == 0 ? "none" : string.Join(",", capabilities))}"
+        : "No approved device matched this fingerprint.");
+    return;
+}
+if (args.Length == 2 && args[0] == "--clear-device-capabilities")
+{
+    if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows is required.");
+    var updated = AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(args[1], Array.Empty<string>());
+    Console.WriteLine(updated ? "All remote capabilities cleared for this device." : "No approved device matched this fingerprint.");
+    return;
+}
 if (args.Length == 2 && args[0] == "--revoke-client-cert")
 {
     if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows is required.");
@@ -81,10 +101,11 @@ if (args.Length == 2 && args[0] == "--revoke-client-cert")
 }
 if (args.Length == 1 && args[0] == "--list-authorized-devices")
 {
-    var devices = new AuthorizedDeviceStore().ListAuthorizedDevices();
-    Console.WriteLine("STATUS\tDEVICE_ID\tFINGERPRINT\tLAST_SEEN_UTC");
+    var deviceStore = new AuthorizedDeviceStore();
+    var devices = deviceStore.ListAuthorizedDevices();
+    Console.WriteLine("STATUS\tDEVICE_ID\tFINGERPRINT\tLAST_SEEN_UTC\tGRANTED_CAPABILITIES");
     foreach (var device in devices)
-        Console.WriteLine($"{device.Status}\t{device.DeviceId}\t{device.Fingerprint}\t{device.LastSeenUtc ?? "never"}");
+        Console.WriteLine($"{device.Status}\t{device.DeviceId}\t{device.Fingerprint}\t{device.LastSeenUtc ?? "never"}\t{string.Join(",", deviceStore.GetGrantedCapabilities(device.Fingerprint).OrderBy(value => value, StringComparer.Ordinal))}");
     return;
 }
 if (args.Length == 2 && args[0] == "--block-client-cert")
@@ -99,6 +120,15 @@ if (args.Length == 2 && args[0] == "--enable-client-cert")
     Console.WriteLine(enabled ? "Previously blocked device re-enabled." : "No blocked device matched this fingerprint. Revoked certificates cannot be re-enabled.");
     return;
 }
+
+using var runtimeIdentity = WindowsIdentity.GetCurrent();
+var runtimePrincipal = new WindowsPrincipal(runtimeIdentity);
+CompanionServiceIdentity.EnsureLeastPrivilegeRuntimeIdentity(
+    runtimeIdentity.User,
+    runtimeIdentity.Groups?.OfType<SecurityIdentifier>(),
+    Environment.UserInteractive,
+    runtimePrincipal.IsInRole(WindowsBuiltInRole.Administrator),
+    CompanionServiceIdentity.GetServiceSid());
 
 var settings = CompanionSettings.LoadFromEnvironment();
 var authorizedDevices = new AuthorizedDeviceStore();
@@ -141,43 +171,109 @@ var fileTransferStore = new SecureFileTransferStore();
 var operationRegistry = new DeviceOperationRegistry();
 using var deviceRevocationSignal = DeviceRevocationSignal.CreateListener();
 using var stopRevocationMonitor = app.Lifetime.ApplicationStopping.Register(() => deviceRevocationSignal.Set());
+bool IsFingerprintAuthorizedForMonitor(string fingerprint)
+{
+    try { return authorizedDevices.IsFingerprintAuthorized(fingerprint); }
+    catch (Exception) { return false; }
+}
+
+bool IsFingerprintRevokedForMonitor(string fingerprint)
+{
+    try { return authorizedDevices.IsFingerprintRevoked(fingerprint); }
+    catch (Exception) { return false; }
+}
+
+IReadOnlySet<string> GetDeviceGrantsForMonitor(string fingerprint)
+{
+    try { return authorizedDevices.GetGrantedCapabilities(fingerprint); }
+    catch (Exception) { return new HashSet<string>(StringComparer.Ordinal); }
+}
+
 var revocationMonitor = Task.Run(() =>
 {
     while (!app.Lifetime.ApplicationStopping.IsCancellationRequested)
     {
-        // The named event is the fast path. A short timed audit is the fail-safe if the
-        // local-console process cannot open the global event because of Windows object ACLs.
-        deviceRevocationSignal.WaitOne(TimeSpan.FromSeconds(2));
-        if (app.Lifetime.ApplicationStopping.IsCancellationRequested) break;
-
-        // Expired sessions must revoke their operation leases too; otherwise a WebSocket
-        // established before the 15-minute deadline could outlive its bearer authorization.
-        foreach (var expiredSession in authorizedSessions.DrainExpiredSessions())
+        try
         {
-            var cancelled = operationRegistry.RevokeSession(
-                expiredSession.ClientFingerprint, expiredSession.SessionId);
-            auditLog.Write(
-                "session.expired",
-                expiredSession.ClientFingerprint,
-                expiredSession.SessionId,
-                cancelled ? "active-operations-cancelled" : "expired");
+            // The named event is the fast path. A short timed audit is the fail-safe if the
+            // local-console process cannot open the global event because of Windows object ACLs.
+            deviceRevocationSignal.WaitOne(TimeSpan.FromSeconds(2));
+            if (app.Lifetime.ApplicationStopping.IsCancellationRequested) break;
+
+            // Expired sessions must revoke their operation leases too; otherwise a WebSocket
+            // established before the 15-minute deadline could outlive its bearer authorization.
+            foreach (var expiredSession in authorizedSessions.DrainExpiredSessions())
+            {
+                var cancelled = operationRegistry.RevokeSession(
+                    expiredSession.ClientFingerprint, expiredSession.SessionId);
+                auditLog.TryWrite(
+                    "session.expired",
+                    expiredSession.ClientFingerprint,
+                    expiredSession.SessionId,
+                    cancelled ? "active-operations-cancelled" : "expired");
+            }
+
+            foreach (var activeSession in authorizedSessions.ActiveSessions)
+            {
+                if (!IsFingerprintAuthorizedForMonitor(activeSession.ClientFingerprint)) continue;
+                var deviceGrants = GetDeviceGrantsForMonitor(activeSession.ClientFingerprint);
+                var machineGrants = capabilityPolicy.GetAllowedCapabilities();
+                var lostGrant = activeSession.Capabilities.Any(capability =>
+                    capability != "identity.read" &&
+                    (!deviceGrants.Contains(capability) || !machineGrants.Contains(capability)));
+                if (!lostGrant) continue;
+
+                // A permission change invalidates every session and operation for that device.
+                // This is intentionally stricter than revoking only one capability: no stale
+                // session token can retain a subset of privileges after an admin edit.
+                var revokedSessions = authorizedSessions.RevokeDevice(activeSession.ClientFingerprint);
+                var cancelled = operationRegistry.DeactivateDevice(activeSession.ClientFingerprint);
+                auditLog.TryWrite(
+                    "device.capabilities-revoked",
+                    activeSession.ClientFingerprint,
+                    activeSession.SessionId,
+                    "revoked",
+                    $"sessions={revokedSessions};operations-cancelled={cancelled}");
+            }
+
+            foreach (var deviceFingerprint in authorizedSessions.ActiveDeviceFingerprints
+                         .Concat(operationRegistry.ActiveDeviceFingerprints)
+                         .Distinct(StringComparer.Ordinal))
+            {
+                if (IsFingerprintAuthorizedForMonitor(deviceFingerprint)) continue;
+                var terminalRevocation = IsFingerprintRevokedForMonitor(deviceFingerprint);
+                var revokedSessions = authorizedSessions.RevokeDevice(deviceFingerprint);
+                var cancelled = terminalRevocation
+                    ? operationRegistry.RevokeDevice(deviceFingerprint)
+                    : operationRegistry.DeactivateDevice(deviceFingerprint);
+                auditLog.TryWrite(
+                    terminalRevocation ? "device.revocation-signalled" : "device.block-signalled",
+                    deviceFingerprint,
+                    null,
+                    terminalRevocation ? "revoked" : "denied",
+                    $"sessions={revokedSessions};operations-cancelled={cancelled}");
+            }
         }
-
-        foreach (var deviceFingerprint in authorizedSessions.ActiveDeviceFingerprints
-                     .Concat(operationRegistry.ActiveDeviceFingerprints)
-                     .Distinct(StringComparer.Ordinal))
+        catch (Exception)
         {
-            if (authorizedDevices.IsFingerprintAuthorized(deviceFingerprint)) continue;
-            var terminalRevocation = authorizedDevices.IsFingerprintRevoked(deviceFingerprint);
-            var revokedSessions = authorizedSessions.RevokeDevice(deviceFingerprint);
-            var cancelled = terminalRevocation
-                ? operationRegistry.RevokeDevice(deviceFingerprint)
-                : operationRegistry.DeactivateDevice(deviceFingerprint);
-            auditLog.Write(
-                terminalRevocation ? "device.revocation-signalled" : "device.block-signalled",
-                deviceFingerprint,
-                null,
-                $"sessions={revokedSessions};operations-cancelled={cancelled}");
+            // Any unexpected monitor failure triggers a fail-closed sweep. Audit storage
+            // and Registry reads are best-effort here; neither may terminate this watchdog.
+            var affectedDevices = new HashSet<string>(StringComparer.Ordinal);
+            try { affectedDevices.UnionWith(authorizedSessions.ActiveDeviceFingerprints); }
+            catch (Exception) { }
+            try { affectedDevices.UnionWith(operationRegistry.ActiveDeviceFingerprints); }
+            catch (Exception) { }
+
+            foreach (var fingerprint in affectedDevices)
+            {
+                try { authorizedSessions.RevokeDevice(fingerprint); }
+                catch (Exception) { }
+                try { operationRegistry.DeactivateDevice(fingerprint); }
+                catch (Exception) { }
+            }
+
+            auditLog.TryWrite("monitor.fail-closed", null, null, "failed");
+            Thread.Sleep(TimeSpan.FromMilliseconds(500));
         }
     }
 });
@@ -227,13 +323,22 @@ app.Use(async (context, next) =>
     await next();
 });
 
-app.MapGet("/v1/identity", () => Results.Ok(new CompanionIdentity(
-    settings.DeviceId,
-    "INFINITY Windows Companion",
-    "1.0.0",
-    "TLS 1.3 mutual certificate authentication",
-    "Remote capabilities are administrator-policy gated and default-deny",
-    capabilityPolicy.GetAllowedCapabilities().OrderBy(value => value, StringComparer.Ordinal).ToArray())));
+app.MapGet("/v1/identity", async (HttpContext context) =>
+{
+    var clientCertificate = await context.Connection.GetClientCertificateAsync();
+    if (clientCertificate is null) return Results.Unauthorized();
+    var fingerprint = CertificatePinning.ComputeSha256Pin(clientCertificate);
+    var deviceGrants = authorizedDevices.GetGrantedCapabilities(fingerprint);
+    var effectiveCapabilities = RemoteCapabilityPolicy.IntersectForDevice(
+        capabilityPolicy.GetAllowedCapabilities(), deviceGrants);
+    return Results.Ok(new CompanionIdentity(
+        settings.DeviceId,
+        "INFINITY Windows Companion",
+        "1.0.0",
+        "TLS 1.3 mutual certificate authentication",
+        "Remote capabilities require machine policy, per-device administrator grants and Android consent",
+        effectiveCapabilities.OrderBy(value => value, StringComparer.Ordinal).ToArray()));
+});
 
 app.MapGet("/v1/device/self", async (HttpContext context) =>
 {
@@ -249,14 +354,13 @@ app.MapDelete("/v1/device/self", async (HttpContext context) =>
     var clientCertificate = await context.Connection.GetClientCertificateAsync();
     if (clientCertificate is null) return Results.Unauthorized();
     var fingerprint = CertificatePinning.ComputeSha256Pin(clientCertificate);
-    if (!authorizedDevices.RevokeAuthenticatedDevice(fingerprint))
-        return Results.NotFound();
-
-    // Remove authorization and close admitted work before acknowledging self-revocation.
-    authorizedSessions.RevokeDevice(fingerprint);
-    operationRegistry.RevokeDevice(fingerprint);
-    auditLog.Write("device.self-revoked", fingerprint, null, "revoked");
-    return Results.NoContent();
+    // Permanent authorization changes are deliberately local-console-only.
+    // The service identity must never receive write access to the global authorization key.
+    auditLog.Write("device.self-revocation-rejected", fingerprint, null, "denied",
+        "local-admin-console-required");
+    return Results.Problem(
+        "Permanent device revocation must be performed from the elevated Windows administration console.",
+        statusCode: StatusCodes.Status403Forbidden);
 });
 
 app.MapPost("/v1/sessions", async (HttpContext context, SessionCreateRequest request) =>
@@ -273,11 +377,14 @@ app.MapPost("/v1/sessions", async (HttpContext context, SessionCreateRequest req
 
     try
     {
+        var deviceGrants = authorizedDevices.GetGrantedCapabilities(fingerprint);
+        var effectiveCapabilities = RemoteCapabilityPolicy.IntersectForDevice(
+            capabilityPolicy.GetAllowedCapabilities(), deviceGrants);
         var grant = authorizedSessions.Create(
             fingerprint,
             request.Consent,
             request.RequestedCapabilities ?? Array.Empty<string>(),
-            capabilityPolicy.GetAllowedCapabilities());
+            effectiveCapabilities);
         try
         {
             operationRegistry.ActivateSession(fingerprint, grant.SessionId);

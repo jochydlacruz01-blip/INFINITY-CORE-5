@@ -7,20 +7,49 @@ public sealed class InfinityAuditLog
 {
     private const long MaximumLogBytes = 2 * 1024 * 1024;
     private static readonly object Gate = new();
-    private readonly string directoryPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-        "INFINITY",
-        "WindowsCompanion");
+    private static readonly HashSet<string> AllowedOutcomes = new(StringComparer.Ordinal)
+    {
+        "allowed",
+        "denied",
+        "revoked",
+        "failed",
+        "active-operations-cancelled",
+        "expired",
+        "renewed",
+        "already-inactive",
+        "deleted",
+        "filesystem-delete-failed",
+        "not-found"
+    };
+    private readonly string directoryPath;
+
+    public InfinityAuditLog(string? directoryPath = null)
+    {
+        var configuredDirectory = directoryPath ??
+            Environment.GetEnvironmentVariable("INFINITY_AUDIT_DIRECTORY");
+        this.directoryPath = Path.GetFullPath(string.IsNullOrWhiteSpace(configuredDirectory)
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                "INFINITY", "WindowsCompanion", "Audit")
+            : configuredDirectory);
+    }
     private string LogPath => Path.Combine(directoryPath, "audit.jsonl");
     private string PreviousLogPath => Path.Combine(directoryPath, "audit.previous.jsonl");
 
-    public void Write(string eventCode, string? certificateSha256, string? sessionId, string outcome)
+    public void Write(
+        string eventCode,
+        string? certificateSha256,
+        string? sessionId,
+        string outcome,
+        string? details = null)
     {
         if (eventCode.Length is < 1 or > 48 ||
             eventCode.Any(character => !(character is >= 'a' and <= 'z' or '.' or '-')))
             throw new ArgumentException("Audit event code is invalid.", nameof(eventCode));
-        if (outcome is not ("allowed" or "denied" or "revoked" or "failed"))
+        if (!IsValidOutcome(outcome))
             throw new ArgumentException("Audit outcome is invalid.", nameof(outcome));
+        if (!IsValidDetails(details))
+            throw new ArgumentException("Audit details are invalid.", nameof(details));
 
         var normalizedFingerprint = certificateSha256 is null
             ? null
@@ -37,7 +66,8 @@ public sealed class InfinityAuditLog
             eventCode,
             normalizedFingerprint,
             normalizedSession,
-            outcome);
+            outcome,
+            details);
         var json = JsonSerializer.Serialize(record);
 
         lock (Gate)
@@ -63,10 +93,42 @@ public sealed class InfinityAuditLog
         }
     }
 
+    /// <summary>
+    /// Best-effort audit write for security watchdogs. A storage failure must never
+    /// interrupt revocation, cancellation, or other fail-closed enforcement.
+    /// </summary>
+    public bool TryWrite(
+        string eventCode,
+        string? certificateSha256,
+        string? sessionId,
+        string outcome,
+        string? details = null)
+    {
+        try
+        {
+            Write(eventCode, certificateSha256, sessionId, outcome, details);
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    internal static bool IsValidOutcome(string outcome) =>
+        !string.IsNullOrEmpty(outcome) && AllowedOutcomes.Contains(outcome);
+
+    internal static bool IsValidDetails(string? details) =>
+        details is null ||
+        (details.Length is > 0 and <= 128 &&
+         details.All(character =>
+             char.IsAsciiLetterOrDigit(character) || character is '=' or ';' or '-' or '_'));
+
     private sealed record AuditRecord(
         DateTimeOffset TimestampUtc,
         string EventCode,
         string? CertificateSha256,
         string? SessionId,
-        string Outcome);
+        string Outcome,
+        string? Details);
 }

@@ -8,6 +8,13 @@ namespace Infinity.WindowsCompanion.Tests;
 
 public sealed class SecureFileTransferStoreTests : IDisposable
 {
+    private const string TestServiceSid = "S-1-5-80-123456789-234567890-345678901-456789012-567890123";
+
+    static SecureFileTransferStoreTests()
+    {
+        AppContext.SetData("INFINITY_TEST_SERVICE_SID", TestServiceSid);
+    }
+
     private const string DevicePin = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     private const string OtherDevicePin = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
     private readonly string root = Path.Combine(Path.GetTempPath(), "infinity-transfer-tests-" + Guid.NewGuid().ToString("N"));
@@ -109,6 +116,24 @@ public sealed class SecureFileTransferStoreTests : IDisposable
     }
 
     [Fact]
+    public void UsesDedicatedTransferDirectoryFromMachineConfiguration()
+    {
+        var configuredRoot = Path.Combine(Path.GetTempPath(), "infinity-transfer-config-" + Guid.NewGuid().ToString("N"));
+        var previous = Environment.GetEnvironmentVariable("INFINITY_TRANSFER_DIRECTORY");
+        try
+        {
+            Environment.SetEnvironmentVariable("INFINITY_TRANSFER_DIRECTORY", configuredRoot);
+            var configuredStore = new SecureFileTransferStore();
+            Assert.True(Directory.Exists(configuredRoot));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("INFINITY_TRANSFER_DIRECTORY", previous);
+            if (Directory.Exists(configuredRoot)) Directory.Delete(configuredRoot, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task TransferDirectoriesUseProtectedAclWithoutBroadUserGroups()
     {
         var bytes = new byte[] { 1, 2, 3 };
@@ -125,23 +150,36 @@ public sealed class SecureFileTransferStoreTests : IDisposable
         var requiredPrincipals = new HashSet<string>(StringComparer.Ordinal)
         {
             new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null).Value,
-            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null).Value
+            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null).Value,
+            new SecurityIdentifier(TestServiceSid).Value
         };
 
         foreach (var directoryPath in new[] { root, Path.Combine(root, DevicePin) })
         {
             var security = new DirectoryInfo(directoryPath).GetAccessControl();
             Assert.True(security.AreAccessRulesProtected);
-            var rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier))
+            var rules = security.GetAccessRules(true, false, typeof(SecurityIdentifier))
                 .Cast<FileSystemAccessRule>()
                 .ToArray();
-            var allowedSids = rules
-                .Where(rule => rule.AccessControlType == AccessControlType.Allow)
+            var currentUser = WindowsIdentity.GetCurrent().User
+                ?? throw new InvalidOperationException("The Windows test identity has no user SID.");
+            var expectedPrincipals = new HashSet<string>(requiredPrincipals, StringComparer.Ordinal)
+            {
+                currentUser.Value
+            };
+            var actualPrincipals = rules
                 .Select(rule => ((SecurityIdentifier)rule.IdentityReference).Value)
                 .ToHashSet(StringComparer.Ordinal);
 
-            Assert.Empty(allowedSids.Intersect(broadPrincipals));
-            Assert.True(requiredPrincipals.IsSubsetOf(allowedSids));
+            Assert.Empty(actualPrincipals.Intersect(broadPrincipals));
+            Assert.True(expectedPrincipals.SetEquals(actualPrincipals));
+            Assert.All(rules, rule =>
+            {
+                Assert.Equal(AccessControlType.Allow, rule.AccessControlType);
+                Assert.Equal(FileSystemRights.FullControl, rule.FileSystemRights);
+                Assert.Equal(InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, rule.InheritanceFlags);
+                Assert.Equal(PropagationFlags.None, rule.PropagationFlags);
+            });
         }
     }
 

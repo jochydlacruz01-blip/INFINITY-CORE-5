@@ -14,6 +14,7 @@ public sealed class AuthorizedDeviceStore
 {
     private const string RegistryPath = @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDevices";
     private const string MetadataPath = @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceMetadata";
+    private const string CapabilitiesPath = @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceCapabilities";
     private static readonly TimeSpan LastSeenWriteInterval = TimeSpan.FromMinutes(1);
 
     public bool IsAuthorized(X509Certificate certificate)
@@ -82,7 +83,12 @@ public sealed class AuthorizedDeviceStore
         var now = DateTimeOffset.UtcNow;
         if (DateTimeOffset.TryParse(metadata.LastSeenUtc, out var previous) &&
             now - previous < LastSeenWriteInterval) return;
-        WriteMetadata(pin, metadata with { LastSeenUtc = now.ToString("O") });
+        // Runtime service access is limited to SetValue on the pre-provisioned metadata key.
+        // Never recreate the key or rewrite its DACL from the request path.
+        using var key = Registry.LocalMachine.OpenSubKey(MetadataPath, writable: true);
+        if (key is null) return;
+        key.SetValue(pin, JsonSerializer.Serialize(metadata with { LastSeenUtc = now.ToString("O") }), RegistryValueKind.String);
+        key.Flush();
     }
 
     public static string ApproveFromLocalConsole(string certificatePath)
@@ -97,7 +103,7 @@ public sealed class AuthorizedDeviceStore
         if (string.Equals(existing, "revoked", StringComparison.Ordinal))
             throw new InvalidOperationException("A revoked certificate cannot be re-enabled; issue a new certificate.");
         var now = DateTimeOffset.UtcNow.ToString("O");
-        WriteMetadata(pin, new AuthorizedDeviceInfo(
+        WriteMetadataFromLocalConsole(pin, new AuthorizedDeviceInfo(
             pin,
             certificate.GetNameInfo(X509NameType.SimpleName, false),
             certificate.Subject,
@@ -107,6 +113,7 @@ public sealed class AuthorizedDeviceStore
             now,
             null,
             "approved"));
+        WriteCapabilitiesFromLocalConsole(pin, Array.Empty<string>());
         key.SetValue(pin, "approved", RegistryValueKind.String);
         key.Flush();
         DeviceRevocationSignal.NotifyService();
@@ -132,20 +139,6 @@ public sealed class AuthorizedDeviceStore
             fingerprint, new[] { "approved", "blocked" }, "revoked", "device.revoked");
     }
 
-    /// <summary>Revokes only the fingerprint bound to the caller's authenticated mTLS certificate.</summary>
-    public bool RevokeAuthenticatedDevice(string fingerprint)
-    {
-        var pin = CertificatePinning.NormalizeSha256Pin(fingerprint);
-        if (pin is null) return false;
-        using var key = OpenWritableAuthorizationKey();
-        var status = key.GetValue(pin) as string;
-        if (status is not ("approved" or "blocked")) return false;
-        key.SetValue(pin, "revoked", RegistryValueKind.String);
-        key.Flush();
-        DeviceRevocationSignal.NotifyService();
-        return true;
-    }
-
     private static bool SetStatusFromLocalConsole(
         string fingerprint, IReadOnlyCollection<string> expectedStatuses, string newStatus, string auditEvent)
     {
@@ -154,13 +147,92 @@ public sealed class AuthorizedDeviceStore
         using var key = OpenWritableAuthorizationKey();
         var current = key.GetValue(pin) as string;
         if (current is null || !expectedStatuses.Contains(current, StringComparer.Ordinal)) return false;
-        // Authorization state is the security source of truth. Persist it before
-        // notifying the service; metadata is descriptive and ListAuthorizedDevices
-        // overlays this authoritative status when reading records.
+        // Persist the restrictive authorization state first. This prevents a
+        // concurrent capability grant from being written after a block/revocation
+        // cleanup but before the status transition. Re-enabling always clears grants
+        // before approval is restored, including after an interrupted prior block.
+        if (newStatus == "approved")
+            WriteCapabilitiesFromLocalConsole(pin, Array.Empty<string>());
+
         key.SetValue(pin, newStatus, RegistryValueKind.String);
         key.Flush();
+
+        if (newStatus != "approved")
+            WriteCapabilitiesFromLocalConsole(pin, Array.Empty<string>());
         DeviceRevocationSignal.NotifyService();
         new InfinityAuditLog().Write(auditEvent, pin, null, newStatus == "revoked" ? "revoked" : "allowed");
+        return true;
+    }
+
+    /// <summary>Returns only explicitly granted per-device remote capabilities. Missing legacy metadata denies all remote access.</summary>
+    public IReadOnlySet<string> GetGrantedCapabilities(string fingerprint)
+    {
+        var pin = CertificatePinning.NormalizeSha256Pin(fingerprint);
+        if (pin is null || !IsFingerprintAuthorized(pin)) return new HashSet<string>(StringComparer.Ordinal);
+        using var key = Registry.LocalMachine.OpenSubKey(CapabilitiesPath, writable: false);
+        if (key?.GetValue(pin) is not string json) return new HashSet<string>(StringComparer.Ordinal);
+        string[] grants;
+        try { grants = JsonSerializer.Deserialize<string[]>(json) ?? Array.Empty<string>(); }
+        catch (JsonException) { return new HashSet<string>(StringComparer.Ordinal); }
+        var allowed = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "remote.display", "remote.input", "file.transfer"
+        };
+        var hasDisplay = grants.Contains("remote.display", StringComparer.Ordinal);
+        var hasInput = grants.Contains("remote.input", StringComparer.Ordinal);
+        if (grants.Distinct(StringComparer.Ordinal).Count() != grants.Length ||
+            grants.Any(value => !allowed.Contains(value)) ||
+            hasDisplay != hasInput)
+            return new HashSet<string>(StringComparer.Ordinal);
+        return new HashSet<string>(grants, StringComparer.Ordinal);
+    }
+
+    /// <summary>Changes per-device grants from the elevated local administrator console only.</summary>
+    public static bool SetCapabilitiesFromLocalConsole(string fingerprint, IEnumerable<string> capabilities)
+    {
+        EnsureElevatedWindowsAdministrator();
+        ArgumentNullException.ThrowIfNull(capabilities);
+        var pin = CertificatePinning.NormalizeSha256Pin(fingerprint)
+            ?? throw new ArgumentException("A SHA-256 certificate fingerprint is required.", nameof(fingerprint));
+        var grants = capabilities.ToArray();
+        var allowed = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "remote.display", "remote.input", "file.transfer"
+        };
+        if (grants.Distinct(StringComparer.Ordinal).Count() != grants.Length ||
+            grants.Any(value => !allowed.Contains(value)))
+            throw new ArgumentException("Only remote.display, remote.input and file.transfer may be granted.", nameof(capabilities));
+        var hasDisplay = grants.Contains("remote.display", StringComparer.Ordinal);
+        var hasInput = grants.Contains("remote.input", StringComparer.Ordinal);
+        if (hasDisplay != hasInput)
+            throw new ArgumentException("remote.display and remote.input must be granted together.", nameof(capabilities));
+
+        using (var authorization = Registry.LocalMachine.OpenSubKey(RegistryPath, writable: false))
+        {
+            if (!string.Equals(authorization?.GetValue(pin) as string, "approved", StringComparison.Ordinal))
+                return false;
+        }
+        var metadata = ReadMetadata(pin);
+        if (metadata is null)
+            throw new InvalidOperationException("Device metadata is missing; re-enroll and approve the device before granting capabilities.");
+
+        WriteCapabilitiesFromLocalConsole(pin, grants);
+
+        // A device may have been blocked or revoked after the initial approval check.
+        // Re-read the authoritative status after writing; if approval was lost, erase
+        // the just-written grants. Status transitions write their restrictive state
+        // before cleanup, and re-enable clears grants before restoring approval.
+        if (!new AuthorizedDeviceStore().IsFingerprintAuthorized(pin))
+        {
+            WriteCapabilitiesFromLocalConsole(pin, Array.Empty<string>());
+            DeviceRevocationSignal.NotifyService();
+            return false;
+        }
+
+        DeviceRevocationSignal.NotifyService();
+        new InfinityAuditLog().Write(
+            "device.capabilities-updated", pin, null, "allowed",
+            grants.Length == 0 ? "remote-capabilities-cleared" : string.Join(";", grants.OrderBy(value => value, StringComparer.Ordinal).Select(value => value switch { "remote.display" => "remote-display", "remote.input" => "remote-input", "file.transfer" => "file-transfer", _ => throw new InvalidOperationException("Unexpected capability.") })));
         return true;
     }
 
@@ -183,7 +255,7 @@ public sealed class AuthorizedDeviceStore
         catch (JsonException) { return null; }
     }
 
-    private static void WriteMetadata(string fingerprint, AuthorizedDeviceInfo metadata)
+    private static void WriteMetadataFromLocalConsole(string fingerprint, AuthorizedDeviceInfo metadata)
     {
         using var key = OpenWritableMetadataKey();
         key.SetValue(fingerprint, JsonSerializer.Serialize(metadata), RegistryValueKind.String);
@@ -192,6 +264,14 @@ public sealed class AuthorizedDeviceStore
 
     private static RegistryKey OpenWritableAuthorizationKey() => OpenWritableKey(RegistryPath);
     private static RegistryKey OpenWritableMetadataKey() => OpenWritableKey(MetadataPath);
+    private static RegistryKey OpenWritableCapabilitiesKey() => OpenWritableKey(CapabilitiesPath);
+
+    private static void WriteCapabilitiesFromLocalConsole(string fingerprint, IReadOnlyCollection<string> capabilities)
+    {
+        using var key = OpenWritableCapabilitiesKey();
+        key.SetValue(fingerprint, JsonSerializer.Serialize(capabilities), RegistryValueKind.String);
+        key.Flush();
+    }
 
     private static RegistryKey OpenWritableKey(string path)
     {
@@ -203,9 +283,13 @@ public sealed class AuthorizedDeviceStore
         security.AddAccessRule(new RegistryAccessRule(
             new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
             RegistryRights.FullControl, AccessControlType.Allow));
+        var serviceSid = CompanionServiceIdentity.GetServiceSid();
+        var serviceRights = string.Equals(path, RegistryPath, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(path, CapabilitiesPath, StringComparison.OrdinalIgnoreCase)
+            ? RegistryRights.ReadKey
+            : RegistryRights.ReadKey | RegistryRights.SetValue;
         security.AddAccessRule(new RegistryAccessRule(
-            new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
-            RegistryRights.ReadKey, AccessControlType.Allow));
+            serviceSid, serviceRights, AccessControlType.Allow));
         var key = Registry.LocalMachine.CreateSubKey(
             path, RegistryKeyPermissionCheck.ReadWriteSubTree, RegistryOptions.None, security)
             ?? throw new InvalidOperationException("Could not open the machine device registry.");

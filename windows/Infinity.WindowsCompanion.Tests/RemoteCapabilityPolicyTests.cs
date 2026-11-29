@@ -30,6 +30,51 @@ public sealed class RemoteCapabilityPolicyTests
     }
 
     [Fact]
+    public void PerDeviceGrantsAreIntersectedWithTheMachineWideCeiling()
+    {
+        var machine = RemoteCapabilityPolicy.FromValues("true", "true", "true").GetAllowedCapabilities();
+        var tabletA = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "remote.display", "remote.input"
+        };
+        var tabletB = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "file.transfer"
+        };
+
+        var effectiveA = RemoteCapabilityPolicy.IntersectForDevice(machine, tabletA);
+        var effectiveB = RemoteCapabilityPolicy.IntersectForDevice(machine, tabletB);
+
+        Assert.Contains("identity.read", effectiveA);
+        Assert.Contains("remote.display", effectiveA);
+        Assert.Contains("remote.input", effectiveA);
+        Assert.DoesNotContain("file.transfer", effectiveA);
+        Assert.Contains("identity.read", effectiveB);
+        Assert.Contains("file.transfer", effectiveB);
+        Assert.DoesNotContain("remote.display", effectiveB);
+        Assert.DoesNotContain("remote.input", effectiveB);
+    }
+
+    [Fact]
+    public void DeviceGrantCannotOverrideDisabledMachinePolicyOrGrantLegacyRemoteAccess()
+    {
+        var machine = RemoteCapabilityPolicy.FromValues("false", "true", null).GetAllowedCapabilities();
+        var device = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "remote.display", "remote.input", "file.transfer"
+        };
+
+        var effective = RemoteCapabilityPolicy.IntersectForDevice(machine, device);
+
+        Assert.Equal(new[] { "identity.read" }, effective);
+        Assert.Equal(
+            new[] { "identity.read" },
+            RemoteCapabilityPolicy.IntersectForDevice(
+                RemoteCapabilityPolicy.FromValues("true", "true", "true").GetAllowedCapabilities(),
+                new HashSet<string>(StringComparer.Ordinal)));
+    }
+
+    [Fact]
     public void FileTransferIsIndependentAndRequiresExplicitTrue()
     {
         var policy = RemoteCapabilityPolicy.FromValues("TRUE", "true", "true");

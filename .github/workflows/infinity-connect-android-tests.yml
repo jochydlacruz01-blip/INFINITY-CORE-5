@@ -1,0 +1,86 @@
+name: INFINITY CONNECT Android Unit Tests
+
+on:
+  push:
+    branches:
+      - security/companion-installer-hardening
+    paths:
+      - "app/src/main/**"
+      - "app/src/test/**"
+      - "app/build.gradle.kts"
+      - "freerdp-core/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/infinity-connect-android-tests.yml"
+  pull_request:
+    branches:
+      - INFINITY-0.11-VIRTUAL-DESKTOPS
+    paths:
+      - "app/src/main/**"
+      - "app/src/test/**"
+      - "app/build.gradle.kts"
+      - "freerdp-core/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/infinity-connect-android-tests.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infinity-connect-android-unit-tests
+  cancel-in-progress: false
+
+jobs:
+  android-unit-tests:
+    name: Android Kotlin compile and JVM unit tests (no APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout source and pinned FreeRDP submodule
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Configure Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Configure Gradle 8.9
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.9"
+
+      - name: Initialize Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platforms;android-35"
+
+      - name: Verify source and submodule
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f settings.gradle.kts
+          test -f app/build.gradle.kts
+          test -f app/src/main/java/com/infinity/core/InfinityConnectMtlsTransport.kt
+          test -f app/src/test/java/com/infinity/core/InfinityConnectCertificateTrustTest.kt
+          test -f external/FreeRDP/client/Android/Studio/freeRDPCore/build.gradle
+          git -C external/FreeRDP rev-parse HEAD
+
+      - name: Compile Android Kotlin and run JVM unit tests only
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:testDebugUnitTest --stacktrace
+
+      - name: Upload Android unit test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: INFINITY-CONNECT-ANDROID-UNIT-TEST-REPORTS-${{ github.sha }}
+          path: app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14

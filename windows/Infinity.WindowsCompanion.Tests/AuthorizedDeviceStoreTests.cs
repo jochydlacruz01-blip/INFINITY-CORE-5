@@ -10,6 +10,60 @@ namespace Infinity.WindowsCompanion.Tests;
 
 public sealed class AuthorizedDeviceStoreTests
 {
+    private const string TestServiceSid = "S-1-5-80-123456789-234567890-345678901-456789012-567890123";
+
+    static AuthorizedDeviceStoreTests()
+    {
+        AppContext.SetData("INFINITY_TEST_SERVICE_SID", TestServiceSid);
+    }
+
+    [Fact]
+    public void EnrollmentAuthorityPrivateKeyIsRestrictedToSystemAndAdministrators()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        LocalEnrollmentCertificateAuthority.Initialize();
+        using var store = new X509Store(StoreName.My, StoreLocation.LocalMachine);
+        store.Open(OpenFlags.ReadOnly);
+        var matches = store.Certificates.Find(
+            X509FindType.FindBySubjectDistinguishedName,
+            "CN=INFINITY CONNECT Local Enrollment CA",
+            validOnly: false);
+        try
+        {
+            var authority = Assert.Single(matches.Cast<X509Certificate2>());
+            using var ecdsa = authority.GetECDsaPrivateKey();
+            var cng = Assert.IsType<ECDsaCng>(ecdsa);
+            var uniqueName = cng.Key.UniqueName
+                ?? throw new CryptographicException("The enrollment CA machine key has no stable provider name.");
+            var keyPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                "Microsoft", "Crypto", "Keys", uniqueName);
+            var keyFile = new FileInfo(keyPath);
+            Assert.True(keyFile.Exists, "The persisted enrollment CA key file must exist.");
+
+            var security = keyFile.GetAccessControl(AccessControlSections.Access);
+            Assert.True(security.AreAccessRulesProtected);
+            var rules = security.GetAccessRules(true, false, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>()
+                .ToArray();
+            var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            Assert.Contains(rules, rule => rule.IdentityReference == system &&
+                (rule.FileSystemRights & FileSystemRights.FullControl) == FileSystemRights.FullControl);
+            Assert.Contains(rules, rule => rule.IdentityReference == administrators &&
+                (rule.FileSystemRights & FileSystemRights.FullControl) == FileSystemRights.FullControl);
+            Assert.All(rules, rule => Assert.True(
+                rule.IdentityReference == system || rule.IdentityReference == administrators,
+                "Unexpected principal has access to the enrollment CA private key."));
+            Assert.Equal(2, rules.Length);
+        }
+        finally
+        {
+            foreach (var certificate in matches) certificate.Dispose();
+        }
+    }
+
     [Fact]
     public void LocalApprovalPersistsAndRevocationBlocksTheNextAuthorizationCheck()
     {
@@ -28,25 +82,41 @@ public sealed class AuthorizedDeviceStoreTests
             var store = new AuthorizedDeviceStore();
             Assert.True(store.IsAuthorized(certificate));
 
+            // Updating last-seen metadata must not recreate the key or rewrite its ACL.
+            using var metadataBefore = Registry.LocalMachine.OpenSubKey(
+                @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceMetadata", writable: false);
+            Assert.NotNull(metadataBefore);
+            var aclBefore = metadataBefore!.GetAccessControl(AccessControlSections.Access)
+                .GetSecurityDescriptorSddlForm(AccessControlSections.Access);
+            store.TouchLastSeen(pin);
+            using var metadataAfter = Registry.LocalMachine.OpenSubKey(
+                @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceMetadata", writable: false);
+            Assert.NotNull(metadataAfter);
+            var aclAfter = metadataAfter!.GetAccessControl(AccessControlSections.Access)
+                .GetSecurityDescriptorSddlForm(AccessControlSections.Access);
+            Assert.Equal(aclBefore, aclAfter);
+
             using (var registryKey = Registry.LocalMachine.OpenSubKey(
                 @"SOFTWARE\\INFINITY\\WindowsCompanion\\AuthorizedDevices", writable: false))
             {
                 Assert.NotNull(registryKey);
-                var security = registryKey!.GetAccessControl(AccessControlSections.Access);
-                Assert.True(security.AreAccessRulesProtected);
-                var rules = security.GetAccessRules(true, false, typeof(SecurityIdentifier))
-                    .Cast<RegistryAccessRule>().ToArray();
-                var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
-                var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-                var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
-                Assert.Contains(rules, rule => rule.IdentityReference == users &&
-                    (rule.RegistryRights & RegistryRights.ReadKey) == RegistryRights.ReadKey);
-                Assert.DoesNotContain(rules, rule => rule.IdentityReference == users &&
-                    (rule.RegistryRights & (RegistryRights.SetValue | RegistryRights.CreateSubKey | RegistryRights.Delete)) != 0);
-                Assert.Contains(rules, rule => rule.IdentityReference == admins &&
-                    (rule.RegistryRights & RegistryRights.FullControl) == RegistryRights.FullControl);
-                Assert.Contains(rules, rule => rule.IdentityReference == system &&
-                    (rule.RegistryRights & RegistryRights.FullControl) == RegistryRights.FullControl);
+                AssertRegistryAcl(registryKey!, RegistryRights.ReadKey);
+            }
+
+            using (var metadataKey = Registry.LocalMachine.OpenSubKey(
+                @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceMetadata", writable: false))
+            {
+                Assert.NotNull(metadataKey);
+                AssertRegistryAcl(metadataKey!, RegistryRights.ReadKey | RegistryRights.SetValue);
+            }
+
+            // The service may update LastSeen metadata but must have read-only access
+            // to the separate administrator-owned capability grant registry.
+            using (var capabilitiesKey = Registry.LocalMachine.OpenSubKey(
+                @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceCapabilities", writable: false))
+            {
+                Assert.NotNull(capabilitiesKey);
+                AssertRegistryAcl(capabilitiesKey!, RegistryRights.ReadKey);
             }
 
             Assert.True(AuthorizedDeviceStore.RevokeFromLocalConsole(pin));
@@ -135,6 +205,39 @@ public sealed class AuthorizedDeviceStoreTests
         }
     }
 
+    private static void AssertRegistryAcl(RegistryKey key, RegistryRights serviceRights)
+    {
+        var security = key.GetAccessControl(AccessControlSections.Access);
+        Assert.True(security.AreAccessRulesProtected);
+
+        var rules = security.GetAccessRules(true, false, typeof(SecurityIdentifier))
+            .Cast<RegistryAccessRule>()
+            .ToArray();
+        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+        var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+        var serviceSid = new SecurityIdentifier(TestServiceSid);
+        var expected = new HashSet<string>(StringComparer.Ordinal)
+        {
+            system.Value, administrators.Value, serviceSid.Value
+        };
+        var actual = rules
+            .Select(rule => ((SecurityIdentifier)rule.IdentityReference).Value)
+            .ToHashSet(StringComparer.Ordinal);
+
+        // Exact principal set and Allow-only rules reject unexpected grants and Deny ACEs.
+        Assert.True(expected.SetEquals(actual));
+        Assert.Equal(3, rules.Length);
+        Assert.All(rules, rule => Assert.Equal(AccessControlType.Allow, rule.AccessControlType));
+        Assert.Contains(rules, rule => rule.IdentityReference == system &&
+            rule.RegistryRights == RegistryRights.FullControl);
+        Assert.Contains(rules, rule => rule.IdentityReference == administrators &&
+            rule.RegistryRights == RegistryRights.FullControl);
+        Assert.DoesNotContain(rules, rule => rule.IdentityReference == users);
+        Assert.Contains(rules, rule => rule.IdentityReference == serviceSid &&
+            rule.RegistryRights == serviceRights);
+    }
+
     private static X509Certificate2 CreateIssuedClientCertificate()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -208,29 +311,57 @@ public sealed class AuthorizedDeviceStoreTests
     }
 
     [Fact]
-    public void AuthenticatedDeviceCanOnlyRevokeItsOwnFingerprint()
+    public void RemoteCapabilitiesRequireExplicitPerDeviceAdministratorGrantAndCanBeCleared()
     {
         if (!OperatingSystem.IsWindows()) return;
 
         LocalEnrollmentCertificateAuthority.Initialize();
         using var certificate = CreateIssuedClientCertificate();
-        var path = Path.Combine(Path.GetTempPath(), $"infinity-self-revoke-{Guid.NewGuid():N}.cer");
+        var path = Path.Combine(Path.GetTempPath(), $"infinity-capabilities-{Guid.NewGuid():N}.cer");
         var pin = CertificatePinning.ComputeSha256Pin(certificate);
         try
         {
             File.WriteAllBytes(path, certificate.Export(X509ContentType.Cert));
-            AuthorizedDeviceStore.ApproveFromLocalConsole(path);
+            Assert.Equal(pin, AuthorizedDeviceStore.ApproveFromLocalConsole(path));
             var store = new AuthorizedDeviceStore();
-            Assert.False(store.RevokeAuthenticatedDevice("not-a-fingerprint"));
-            Assert.True(store.RevokeAuthenticatedDevice(pin));
-            Assert.False(store.IsFingerprintAuthorized(pin));
-            Assert.Equal("revoked", store.GetDevice(pin)?.Status);
-            Assert.False(store.RevokeAuthenticatedDevice(pin));
+
+            // Newly approved and legacy devices have no remote capabilities by default.
+            Assert.Empty(store.GetGrantedCapabilities(pin));
+            Assert.True(AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(
+                pin, new[] { "remote.display", "remote.input", "file.transfer" }));
+            var granted = store.GetGrantedCapabilities(pin);
+            Assert.Equal(3, granted.Count);
+            Assert.Contains("remote.display", granted);
+            Assert.Contains("remote.input", granted);
+            Assert.Contains("file.transfer", granted);
+
+            Assert.Throws<ArgumentException>(() =>
+                AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(pin, new[] { "remote.display" }));
+            Assert.Throws<ArgumentException>(() =>
+                AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(pin, new[] { "unknown.capability" }));
+
+            // Blocking clears grants; re-enabling the certificate never restores them.
+            Assert.True(AuthorizedDeviceStore.BlockFromLocalConsole(pin));
+            Assert.Empty(store.GetGrantedCapabilities(pin));
+            Assert.True(AuthorizedDeviceStore.EnableFromLocalConsole(pin));
+            Assert.Empty(store.GetGrantedCapabilities(pin));
+
+            Assert.True(AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(pin, Array.Empty<string>()));
+            Assert.Empty(store.GetGrantedCapabilities(pin));
         }
         finally
         {
             AuthorizedDeviceStore.RevokeFromLocalConsole(pin);
             File.Delete(path);
         }
+    }
+
+    [Fact]
+    public void AuthenticatedDeviceCannotRevokeItsOwnAuthorization()
+    {
+        // Permanent device authorization changes are restricted to the elevated
+        // Windows administration console. The runtime store must expose no
+        // authenticated-device revocation method.
+        Assert.Null(typeof(AuthorizedDeviceStore).GetMethod("RevokeAuthenticatedDevice"));
     }
 }

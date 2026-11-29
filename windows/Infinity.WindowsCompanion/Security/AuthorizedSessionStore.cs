@@ -233,6 +233,22 @@ public sealed class AuthorizedSessionStore
         }
     }
 
+    /// <summary>Snapshot of active session capabilities for immediate administrator-grant revalidation.</summary>
+    public IReadOnlyList<ActiveSession> ActiveSessions
+    {
+        get
+        {
+            lock (gate)
+            {
+                PurgeExpired(utcNow());
+                return sessions.Select(pair => new ActiveSession(
+                    pair.Value.ClientFingerprint,
+                    pair.Key.ToString("D"),
+                    pair.Value.Capabilities.ToArray())).ToArray();
+            }
+        }
+    }
+
     public IReadOnlyList<string> ActiveDeviceFingerprints
     {
         get
@@ -317,6 +333,8 @@ public sealed class AuthorizedSessionStore
     public enum SessionRevocationResult { Revoked, AlreadyInactive, Unauthorized }
 
     public sealed record ExpiredSession(string SessionId, string ClientFingerprint);
+
+    public sealed record ActiveSession(string ClientFingerprint, string SessionId, IReadOnlyCollection<string> Capabilities);
 
     public sealed record SessionGrant(
         string SessionId,

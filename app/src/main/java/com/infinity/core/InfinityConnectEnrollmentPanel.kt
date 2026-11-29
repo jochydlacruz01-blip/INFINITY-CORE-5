@@ -53,6 +53,8 @@ internal fun InfinityConnectEnrollmentPanel(
     var companionPort by remember { mutableStateOf(prefs.getString("port", "7443") ?: "7443") }
     var caPin by remember { mutableStateOf(prefs.getString("ca_pin", "") ?: "") }
     var serverPin by remember { mutableStateOf(prefs.getString("server_pin", "") ?: "") }
+    var serverCaPin by remember { mutableStateOf(prefs.getString("server_ca_pin_input", "") ?: "") }
+    var serverCaInstalled by remember { mutableStateOf(InfinityConnectServerCaStore(context).load() != null) }
     var expectedServerId by remember { mutableStateOf(prefs.getString("server_id", "") ?: "") }
     var pendingCsr by remember { mutableStateOf<ByteArray?>(null) }
     var status by remember { mutableStateOf("Enrolamiento pendiente. Todavía no hay una identidad Windows verificada.") }
@@ -80,6 +82,10 @@ internal fun InfinityConnectEnrollmentPanel(
     var fileSessionExpiry by remember { mutableStateOf("") }
     var fileSessionToken by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+
+    fun createConnectTransport() = InfinityConnectMtlsTransport(
+        trustedServerCa = InfinityConnectServerCaStore(context).load()
+    )
 
     fun invalidateRemoteIdentityBinding() {
         identityVerified = false
@@ -160,6 +166,50 @@ internal fun InfinityConnectEnrollmentPanel(
         }
     }
 
+    val installServerCaLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) {
+            status = "Importación de CA TLS cancelada."
+        } else {
+            val confirmedServerCaPin = serverCaPin
+            scope.launch {
+                busy = true
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(2048)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                require(output.size() + count <= 64 * 1024) {
+                                    "El certificado CA TLS supera 64 KiB."
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        } ?: error("No se pudo abrir el certificado CA TLS.")
+                        try {
+                            InfinityConnectServerCaStore(context).save(bytes, confirmedServerCaPin)
+                        } finally {
+                            bytes.fill(0)
+                        }
+                    }
+                }
+                busy = false
+                if (result.isSuccess) {
+                    serverCaInstalled = true
+                    prefs.edit().putString("server_ca_pin_input", serverCaPin).apply()
+                    invalidateRemoteIdentityBinding()
+                    status = "CA TLS privada importada y fijada. La validación PKIX, el pin del certificado servidor y el hostname siguen siendo obligatorios."
+                } else {
+                    status = infinityConnectSafeFailure("Importar CA TLS privada", result.exceptionOrNull())
+                }
+            }
+        }
+    }
+
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -229,6 +279,42 @@ internal fun InfinityConnectEnrollmentPanel(
                 singleLine = true
             )
             OutlinedTextField(
+                value = serverCaPin,
+                onValueChange = { serverCaPin = it.take(95) },
+                label = { Text("SHA-256 de la CA raíz TLS privada (opcional)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+            Text(
+                "La huella anterior identifica el certificado TLS del PC. Esta CA raíz es una confianza adicional separada: no sustituye el pin del servidor ni la validación del nombre/IP.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedButton(
+                enabled = !busy && serverCaPin.replace(":", "").replace(" ", "")
+                    .matches(Regex("[A-Fa-f0-9]{64}")),
+                onClick = {
+                    installServerCaLauncher.launch(arrayOf("application/pkix-cert", "application/octet-stream"))
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (serverCaInstalled) "Actualizar CA raíz TLS privada" else "Importar CA raíz TLS privada") }
+            if (serverCaInstalled) {
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = {
+                        runCatching { InfinityConnectServerCaStore(context).clear() }
+                            .onSuccess {
+                                serverCaInstalled = false
+                                serverCaPin = ""
+                                prefs.edit().remove("server_ca_pin_input").apply()
+                                invalidateRemoteIdentityBinding()
+                                status = "CA TLS privada eliminada. Solo se aceptarán cadenas confiables por Android."
+                            }
+                            .onFailure { status = infinityConnectSafeFailure("Eliminar CA TLS", it) }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Eliminar CA TLS privada guardada") }
+            }
+            OutlinedTextField(
                 value = expectedServerId,
                 onValueChange = { expectedServerId = it.take(36); invalidateRemoteIdentityBinding() },
                 label = { Text("Device ID del Companion (GUID)") },
@@ -252,7 +338,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                     "La dirección del PC contiene caracteres no permitidos."
                                 }
                                 val formattedHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
-                                InfinityConnectMtlsTransport().fetchWindowsIdentity(
+                                createConnectTransport().fetchWindowsIdentity(
                                     "https://$formattedHost:${companionPort}/",
                                     CONNECT_CLIENT_KEY_ALIAS,
                                     serverPin,
@@ -344,7 +430,7 @@ internal fun InfinityConnectEnrollmentPanel(
                             busy = true
                             val result = runCatching {
                                 withContext(Dispatchers.IO) {
-                                    InfinityConnectMtlsTransport().fetchCurrentDeviceStatus(
+                                    createConnectTransport().fetchCurrentDeviceStatus(
                                         companionBaseUrl(companionHost, companionPort),
                                         CONNECT_CLIENT_KEY_ALIAS,
                                         serverPin,
@@ -414,7 +500,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                 val token = vault.retrieve("windows-device:$expectedServerId", "remote-session:$expectedServerId")
                                 val revoked = runCatching {
                                     withContext(Dispatchers.IO) {
-                                        token != null && InfinityConnectMtlsTransport().revokeIdentitySession(
+                                        token != null && createConnectTransport().revokeIdentitySession(
                                             companionBaseUrl(companionHost, companionPort),
                                             CONNECT_CLIENT_KEY_ALIAS, serverPin, remoteSessionId, token, expectedServerId
                                         )
@@ -496,7 +582,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                 val token = vault.retrieve("windows-device:$expectedServerId", "file-session:$expectedServerId")
                                 val revoked = runCatching {
                                     withContext(Dispatchers.IO) {
-                                        token != null && InfinityConnectMtlsTransport().revokeIdentitySession(
+                                        token != null && createConnectTransport().revokeIdentitySession(
                                             companionBaseUrl(companionHost, companionPort),
                                             CONNECT_CLIENT_KEY_ALIAS, serverPin, fileSessionId, token, expectedServerId
                                         )
@@ -537,7 +623,7 @@ internal fun InfinityConnectEnrollmentPanel(
                             val token = tokenVault.retrieve("windows-device:$expectedServerId", "identity-session:$expectedServerId")
                             val revoked = runCatching {
                                 withContext(Dispatchers.IO) {
-                                    token != null && InfinityConnectMtlsTransport().revokeIdentitySession(
+                                    token != null && createConnectTransport().revokeIdentitySession(
                                         "https://${if (companionHost.contains(':') && !companionHost.startsWith("[")) "[$companionHost]" else companionHost}:${companionPort}/",
                                         CONNECT_CLIENT_KEY_ALIAS,
                                         serverPin,
@@ -587,7 +673,7 @@ internal fun InfinityConnectEnrollmentPanel(
                             busy = true
                             val revoked = runCatching {
                                 withContext(Dispatchers.IO) {
-                                    InfinityConnectMtlsTransport().revokeCurrentDevice(
+                                    createConnectTransport().revokeCurrentDevice(
                                         companionBaseUrl(companionHost, companionPort),
                                         CONNECT_CLIENT_KEY_ALIAS,
                                         serverPin,
@@ -647,7 +733,7 @@ internal fun InfinityConnectEnrollmentPanel(
                             withContext(Dispatchers.IO) {
                                 val host = companionHost.trim()
                                 val formattedHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
-                                InfinityConnectMtlsTransport().createIdentitySession(
+                                createConnectTransport().createIdentitySession(
                                     "https://$formattedHost:${companionPort}/",
                                     CONNECT_CLIENT_KEY_ALIAS,
                                     serverPin,
@@ -699,7 +785,7 @@ internal fun InfinityConnectEnrollmentPanel(
                         busy = true
                         val result = runCatching {
                             withContext(Dispatchers.IO) {
-                                InfinityConnectMtlsTransport().createRemoteSession(
+                                createConnectTransport().createRemoteSession(
                                     companionBaseUrl(companionHost, companionPort),
                                     CONNECT_CLIENT_KEY_ALIAS, serverPin, expectedServerId
                                 )
@@ -755,7 +841,7 @@ internal fun InfinityConnectEnrollmentPanel(
                         busy = true
                         val result = runCatching {
                             withContext(Dispatchers.IO) {
-                                InfinityConnectMtlsTransport().createFileTransferSession(
+                                createConnectTransport().createFileTransferSession(
                                     companionBaseUrl(companionHost, companionPort),
                                     CONNECT_CLIENT_KEY_ALIAS, serverPin, expectedServerId
                                 )

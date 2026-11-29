@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,6 +13,8 @@ namespace Infinity.WindowsCompanion.Desktop;
 public sealed class MainWindow : Window
 {
     private const string ServiceName = "INFINITY Windows Companion";
+    private static readonly string ServiceControlExecutable = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.System), "sc.exe");
     private readonly DataGrid devices = new()
     {
         AutoGenerateColumns = true,
@@ -26,9 +29,11 @@ public sealed class MainWindow : Window
     };
     private readonly TextBlock serviceState = new() { FontSize = 16, FontWeight = FontWeights.SemiBold };
     private readonly TextBlock configState = new() { Foreground = Brushes.LightGray, Margin = new Thickness(0, 5, 0, 0) };
-    private readonly TextBlock feedback = new() { Foreground = Brushes.LightGray, Margin = new Thickness(0, 12, 0, 0), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock selectedDeviceState = new() { Foreground = Brushes.DeepSkyBlue, Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock feedback = new() { Foreground = Brushes.LightGray, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(8) };
     private bool refreshing;
+    private bool adminActionRunning;
 
     public MainWindow()
     {
@@ -45,6 +50,7 @@ public sealed class MainWindow : Window
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var header = new DockPanel();
@@ -67,15 +73,22 @@ public sealed class MainWindow : Window
         AddButton(toolbar, "Aprobar certificado…", ApproveAsync);
         AddButton(toolbar, "Bloquear", BlockAsync);
         AddButton(toolbar, "Habilitar", EnableAsync);
+        AddButton(toolbar, "Permitir pantalla + control", GrantDisplayInputAsync);
+        AddButton(toolbar, "Permitir transferencia", GrantFileTransferAsync);
+        AddButton(toolbar, "Retirar permisos remotos", ClearCapabilitiesAsync, Color.FromRgb(115, 42, 52));
         AddButton(toolbar, "Revocar definitivamente", RevokeAsync, Color.FromRgb(115, 42, 52));
         Grid.SetRow(toolbar, 1);
         root.Children.Add(toolbar);
 
         Grid.SetRow(devices, 2);
         root.Children.Add(devices);
+        selectedDeviceState.Text = "Selecciona un dispositivo para revisar sus permisos individuales.";
+        Grid.SetRow(selectedDeviceState, 3);
+        root.Children.Add(selectedDeviceState);
         feedback.Text = "La administración local requiere privilegios de administrador. Las funciones remotas permanecen deshabilitadas hasta superar la aceptación física.";
-        Grid.SetRow(feedback, 3);
+        Grid.SetRow(feedback, 4);
         root.Children.Add(feedback);
+        devices.SelectionChanged += (_, _) => UpdateSelectionSummary();
         Content = root;
 
         timer.Tick += async (_, _) => await RefreshAsync();
@@ -109,7 +122,11 @@ public sealed class MainWindow : Window
             var serviceTask = QueryServiceAsync();
             var currentDevices = await deviceTask;
             var service = await serviceTask;
+            var selectedFingerprint = SelectedDevice()?.Fingerprint;
             devices.ItemsSource = currentDevices;
+            if (selectedFingerprint is not null)
+                devices.SelectedItem = currentDevices.FirstOrDefault(item => item.Fingerprint == selectedFingerprint);
+            UpdateSelectionSummary();
             serviceState.Text = $"Servicio: {service.State}";
             configState.Text = ConfigurationSummary();
             feedback.Text = $"Dispositivos: {currentDevices.Count} · Última actualización: {DateTimeOffset.Now:T}";
@@ -157,7 +174,7 @@ public sealed class MainWindow : Window
         {
             StartInfo = new ProcessStartInfo
             {
-                FileName = "sc.exe",
+                FileName = ServiceControlExecutable,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -165,6 +182,8 @@ public sealed class MainWindow : Window
             }
         };
         foreach (var argument in arguments) process.StartInfo.ArgumentList.Add(argument);
+        if (!File.Exists(ServiceControlExecutable))
+            throw new FileNotFoundException("No se encontró el ejecutable legítimo de Service Control Manager.", ServiceControlExecutable);
         if (!process.Start()) throw new InvalidOperationException("No se pudo iniciar Service Control Manager.");
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
@@ -181,18 +200,83 @@ public sealed class MainWindow : Window
     private AuthorizedDeviceStore.AuthorizedDeviceInfo? SelectedDevice() =>
         devices.SelectedItem as AuthorizedDeviceStore.AuthorizedDeviceInfo;
 
+    private void UpdateSelectionSummary()
+    {
+        var device = SelectedDevice();
+        if (device is null)
+        {
+            selectedDeviceState.Text = "Selecciona un dispositivo para revisar sus permisos individuales.";
+            return;
+        }
+
+        var grants = new AuthorizedDeviceStore().GetGrantedCapabilities(device.Fingerprint);
+        var display = grants.Contains("remote.display") && grants.Contains("remote.input");
+        var transfer = grants.Contains("file.transfer");
+        selectedDeviceState.Text = $"Permisos de {device.DeviceId}: pantalla + control = {(display ? "CONCEDIDO" : "DENEGADO")} · transferencia = {(transfer ? "CONCEDIDA" : "DENEGADA")}. La política global de Windows puede restringirlos adicionalmente.";
+    }
+
+    private Task GrantDisplayInputAsync()
+    {
+        var device = SelectedDevice();
+        if (device is null) { feedback.Text = "Selecciona un dispositivo."; return Task.CompletedTask; }
+        if (MessageBox.Show(this, $"¿Conceder pantalla y control remoto a {device.DeviceId}? Esta acción no supera la política global de Windows.", "Confirmar permisos", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return Task.CompletedTask;
+        return RunAdminActionAsync("Permisos de pantalla y control actualizados.", () => Task.Run(() =>
+        {
+            var grants = new AuthorizedDeviceStore().GetGrantedCapabilities(device.Fingerprint).ToHashSet(StringComparer.Ordinal);
+            grants.Add("remote.display");
+            grants.Add("remote.input");
+            if (!AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(device.Fingerprint, grants))
+                throw new InvalidOperationException("El dispositivo ya no está aprobado o no tiene metadatos válidos.");
+        }));
+    }
+
+    private Task GrantFileTransferAsync()
+    {
+        var device = SelectedDevice();
+        if (device is null) { feedback.Text = "Selecciona un dispositivo."; return Task.CompletedTask; }
+        if (MessageBox.Show(this, $"¿Conceder transferencia de archivos a {device.DeviceId}? Revisa que el dispositivo sea de confianza.", "Confirmar transferencia", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return Task.CompletedTask;
+        return RunAdminActionAsync("Permiso de transferencia actualizado.", () => Task.Run(() =>
+        {
+            var grants = new AuthorizedDeviceStore().GetGrantedCapabilities(device.Fingerprint).ToHashSet(StringComparer.Ordinal);
+            grants.Add("file.transfer");
+            if (!AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(device.Fingerprint, grants))
+                throw new InvalidOperationException("El dispositivo ya no está aprobado o no tiene metadatos válidos.");
+        }));
+    }
+
+    private Task ClearCapabilitiesAsync()
+    {
+        var device = SelectedDevice();
+        if (device is null) { feedback.Text = "Selecciona un dispositivo."; return Task.CompletedTask; }
+        if (MessageBox.Show(this, $"¿Retirar todos los permisos remotos de {device.DeviceId}?", "Retirar permisos", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return Task.CompletedTask;
+        return RunAdminActionAsync("Todos los permisos remotos del dispositivo fueron retirados.", () => Task.Run(() =>
+        {
+            if (!AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(device.Fingerprint, Array.Empty<string>()))
+                throw new InvalidOperationException("El dispositivo ya no está aprobado o no tiene metadatos válidos.");
+        }));
+    }
+
     private async Task RunAdminActionAsync(string success, Func<Task> action)
     {
+        if (adminActionRunning) return;
+        adminActionRunning = true;
         try
         {
             await action();
-            feedback.Text = success;
             await RefreshAsync();
+            feedback.Text = success;
         }
         catch (Exception error)
         {
             feedback.Text = $"Operación no completada: {error.Message}";
             MessageBox.Show(this, error.Message, "INFINITY Windows Companion", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            adminActionRunning = false;
         }
     }
 
@@ -218,16 +302,22 @@ public sealed class MainWindow : Window
         if (device is null) { feedback.Text = "Selecciona un dispositivo."; return Task.CompletedTask; }
         if (MessageBox.Show(this, $"¿Bloquear temporalmente {device.DeviceId}?", "Confirmar bloqueo", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             return Task.CompletedTask;
-        return RunAdminActionAsync("Dispositivo bloqueado; las sesiones activas se cancelan.", () =>
-            Task.Run(() => AuthorizedDeviceStore.BlockFromLocalConsole(device.Fingerprint)));
+        return RunAdminActionAsync("Dispositivo bloqueado; las sesiones activas se cancelan.", async () =>
+        {
+            if (!await Task.Run(() => AuthorizedDeviceStore.BlockFromLocalConsole(device.Fingerprint)))
+                throw new InvalidOperationException("El dispositivo ya no estaba aprobado; no se modificó su estado.");
+        });
     }
 
     private Task EnableAsync()
     {
         var device = SelectedDevice();
         if (device is null) { feedback.Text = "Selecciona un dispositivo."; return Task.CompletedTask; }
-        return RunAdminActionAsync("Dispositivo habilitado. Los certificados revocados no se pueden reactivar.", () =>
-            Task.Run(() => AuthorizedDeviceStore.EnableFromLocalConsole(device.Fingerprint)));
+        return RunAdminActionAsync("Dispositivo habilitado. Los certificados revocados no se pueden reactivar.", async () =>
+        {
+            if (!await Task.Run(() => AuthorizedDeviceStore.EnableFromLocalConsole(device.Fingerprint)))
+                throw new InvalidOperationException("El dispositivo no está bloqueado o su certificado fue revocado definitivamente.");
+        });
     }
 
     private Task RevokeAsync()
@@ -236,8 +326,11 @@ public sealed class MainWindow : Window
         if (device is null) { feedback.Text = "Selecciona un dispositivo."; return Task.CompletedTask; }
         if (MessageBox.Show(this, $"La revocación es definitiva para este certificado. ¿Revocar {device.DeviceId}?", "Confirmar revocación", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             return Task.CompletedTask;
-        return RunAdminActionAsync("Certificado revocado; las sesiones y operaciones activas se cancelan.", () =>
-            Task.Run(() => AuthorizedDeviceStore.RevokeFromLocalConsole(device.Fingerprint)));
+        return RunAdminActionAsync("Certificado revocado; las sesiones y operaciones activas se cancelan.", async () =>
+        {
+            if (!await Task.Run(() => AuthorizedDeviceStore.RevokeFromLocalConsole(device.Fingerprint)))
+                throw new InvalidOperationException("El certificado ya no está en un estado que permita revocarlo.");
+        });
     }
 
     private Task StartServiceAsync() => RunAdminActionAsync(
