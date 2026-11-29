@@ -30,6 +30,21 @@ if ($certificateLoad -lt 0 -or $pfxPersist -lt 0 -or $certificateLoad -ge $pfxPe
 if ($installerText.Contains('"start=", "delayed-auto"')) {
     throw "The Companion service must not be configured for automatic startup."
 }
+if (-not $installerText.Contains('$configRoot = Join-Path $dataRoot "Configuration"') -or
+    -not $installerText.Contains('$auditRoot = Join-Path $dataRoot "Audit"') -or
+    -not $installerText.Contains('$transferRoot = Join-Path $dataRoot "Transfers"') -or
+    -not $installerText.Contains('$pfxTarget = Join-Path $configRoot "server.pfx"') -or
+    -not $installerText.Contains('$secretPath = Join-Path $configRoot "server-password.dpapi"')) {
+    throw "PFX and DPAPI material must be isolated in the Configuration directory."
+}
+if (-not $installerText.Contains('INFINITY_AUDIT_DIRECTORY') -or
+    -not $installerText.Contains('INFINITY_TRANSFER_DIRECTORY')) {
+    throw "Audit and transfer stores must use dedicated directories."
+}
+if (-not $installerText.Contains('foreach ($directory in @($dataRoot, $configRoot, $auditRoot, $transferRoot))')) {
+    throw "Each data directory must receive an explicit protected ACL."
+}
+
 if (-not $installerText.Contains('KeySize -ge 256') -or
     -not $installerText.Contains('KeySize -ge 2048') -or
     -not $installerText.Contains('1.2.840.113549.1.1.5')) {

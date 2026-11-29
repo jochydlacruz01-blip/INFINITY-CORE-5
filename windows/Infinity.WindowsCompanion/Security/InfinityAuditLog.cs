@@ -21,10 +21,18 @@ public sealed class InfinityAuditLog
         "filesystem-delete-failed",
         "not-found"
     };
-    private readonly string directoryPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-        "INFINITY",
-        "WindowsCompanion");
+    private readonly string directoryPath;
+
+    public InfinityAuditLog(string? directoryPath = null)
+    {
+        var configuredDirectory = directoryPath ??
+            Environment.GetEnvironmentVariable("INFINITY_AUDIT_DIRECTORY");
+        this.directoryPath = Path.GetFullPath(string.IsNullOrWhiteSpace(configuredDirectory)
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                "INFINITY", "WindowsCompanion", "Audit")
+            : configuredDirectory);
+    }
     private string LogPath => Path.Combine(directoryPath, "audit.jsonl");
     private string PreviousLogPath => Path.Combine(directoryPath, "audit.previous.jsonl");
 

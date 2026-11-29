@@ -56,3 +56,28 @@ public sealed class InfinityAuditLogTests
         Assert.False(InfinityAuditLog.IsValidDetails(new string('a', 129)));
     }
 }
+
+
+    [Fact]
+    public void WritesAuditFilesOnlyInsideDedicatedAuditDirectory()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"infinity-audit-{Guid.NewGuid():N}");
+        var configuration = Path.Combine(root, "Configuration");
+        var auditDirectory = Path.Combine(root, "Audit");
+        Directory.CreateDirectory(configuration);
+        File.WriteAllText(Path.Combine(configuration, "server-password.dpapi"), "protected-placeholder");
+
+        try
+        {
+            var log = new InfinityAuditLog(auditDirectory);
+            log.Write("test.audit", null, null, "allowed");
+
+            Assert.True(File.Exists(Path.Combine(auditDirectory, "audit.jsonl")));
+            Assert.False(File.Exists(Path.Combine(configuration, "audit.jsonl")));
+            Assert.True(File.Exists(Path.Combine(configuration, "server-password.dpapi")));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }

@@ -109,6 +109,24 @@ public sealed class SecureFileTransferStoreTests : IDisposable
     }
 
     [Fact]
+    public void UsesDedicatedTransferDirectoryFromMachineConfiguration()
+    {
+        var configuredRoot = Path.Combine(Path.GetTempPath(), "infinity-transfer-config-" + Guid.NewGuid().ToString("N"));
+        var previous = Environment.GetEnvironmentVariable("INFINITY_TRANSFER_DIRECTORY");
+        try
+        {
+            Environment.SetEnvironmentVariable("INFINITY_TRANSFER_DIRECTORY", configuredRoot);
+            var configuredStore = new SecureFileTransferStore();
+            Assert.True(Directory.Exists(configuredRoot));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("INFINITY_TRANSFER_DIRECTORY", previous);
+            if (Directory.Exists(configuredRoot)) Directory.Delete(configuredRoot, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task TransferDirectoriesUseProtectedAclWithoutBroadUserGroups()
     {
         var bytes = new byte[] { 1, 2, 3 };

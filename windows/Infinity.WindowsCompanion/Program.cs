@@ -250,14 +250,13 @@ app.MapDelete("/v1/device/self", async (HttpContext context) =>
     var clientCertificate = await context.Connection.GetClientCertificateAsync();
     if (clientCertificate is null) return Results.Unauthorized();
     var fingerprint = CertificatePinning.ComputeSha256Pin(clientCertificate);
-    if (!authorizedDevices.RevokeAuthenticatedDevice(fingerprint))
-        return Results.NotFound();
-
-    // Remove authorization and close admitted work before acknowledging self-revocation.
-    authorizedSessions.RevokeDevice(fingerprint);
-    operationRegistry.RevokeDevice(fingerprint);
-    auditLog.Write("device.self-revoked", fingerprint, null, "revoked");
-    return Results.NoContent();
+    // Permanent authorization changes are deliberately local-console-only.
+    // The service identity must never receive write access to the global authorization key.
+    auditLog.Write("device.self-revocation-rejected", fingerprint, null, "denied",
+        "local-admin-console-required");
+    return Results.Problem(
+        "Permanent device revocation must be performed from the elevated Windows administration console.",
+        statusCode: StatusCodes.Status403Forbidden);
 });
 
 app.MapPost("/v1/sessions", async (HttpContext context, SessionCreateRequest request) =>

@@ -53,6 +53,9 @@ $serviceName = "INFINITY Windows Companion"
 $firewallRule = "INFINITY Windows Companion HTTPS"
 $installRoot = Join-Path $env:ProgramFiles "INFINITY\Windows Companion"
 $dataRoot = Join-Path $env:ProgramData "INFINITY\WindowsCompanion"
+$configRoot = Join-Path $dataRoot "Configuration"
+$auditRoot = Join-Path $dataRoot "Audit"
+$transferRoot = Join-Path $dataRoot "Transfers"
 $exeName = "Infinity.WindowsCompanion.exe"
 
 function Invoke-Sc([string[]]$Arguments) {
@@ -86,7 +89,7 @@ if (-not (Test-Path -LiteralPath $sourceExe -PathType Leaf)) { throw "Published 
 $pfxSource = (Resolve-Path -LiteralPath $ServerCertificatePfx).Path
 if (-not (Test-Path -LiteralPath $pfxSource -PathType Leaf)) { throw "PFX file not found." }
 
-$pfxTarget = Join-Path $dataRoot "server.pfx"
+$pfxTarget = Join-Path $configRoot "server.pfx"
 
 # The password is encrypted with machine-scope DPAPI; plaintext is never written to the registry or disk.
 $protectedAssembly = Join-Path $publish "System.Security.Cryptography.ProtectedData.dll"
@@ -152,15 +155,20 @@ try {
 
     # Do not persist an unvalidated PFX or install binaries until the supplied certificate
     # has passed password, private-key, validity, EKU, key-usage and SAN checks.
-    New-Item -ItemType Directory -Force -Path $installRoot, $dataRoot | Out-Null
-    & icacls.exe $dataRoot /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "Could not secure the Companion data directory ACL." }
+    New-Item -ItemType Directory -Force -Path $installRoot, $dataRoot, $configRoot, $auditRoot, $transferRoot | Out-Null
+
+    # Keep the shared parent non-writable by the service. Each runtime data class has
+    # its own protected ACL so later service-SID grants cannot expose the PFX/DPAPI files.
+    foreach ($directory in @($dataRoot, $configRoot, $auditRoot, $transferRoot)) {
+        & icacls.exe $directory /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Could not secure Companion data directory ACL: $directory" }
+    }
     Copy-Item -Path (Join-Path $publish "*") -Destination $installRoot -Recurse -Force
     Copy-Item -LiteralPath $pfxSource -Destination $pfxTarget -Force
 
     $protectedBytes = [System.Security.Cryptography.ProtectedData]::Protect(
         $passwordBytes, $null, [System.Security.Cryptography.DataProtectionScope]::LocalMachine)
-    $secretPath = Join-Path $dataRoot "server-password.dpapi"
+    $secretPath = Join-Path $configRoot "server-password.dpapi"
     [IO.File]::WriteAllBytes($secretPath, $protectedBytes)
 } finally {
     [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
@@ -175,6 +183,8 @@ try {
 [Environment]::SetEnvironmentVariable("INFINITY_DEVICE_ID", $DeviceId.ToString("D"), "Machine")
 [Environment]::SetEnvironmentVariable("INFINITY_SERVER_CERTIFICATE_PFX", $pfxTarget, "Machine")
 [Environment]::SetEnvironmentVariable("INFINITY_SERVER_CERTIFICATE_PASSWORD_FILE", $secretPath, "Machine")
+[Environment]::SetEnvironmentVariable("INFINITY_AUDIT_DIRECTORY", $auditRoot, "Machine")
+[Environment]::SetEnvironmentVariable("INFINITY_TRANSFER_DIRECTORY", $transferRoot, "Machine")
 [Environment]::SetEnvironmentVariable("INFINITY_SERVER_CERTIFICATE_PASSWORD", $null, "Machine")
 # Explicitly preserve the fail-closed feature policy on every installation/upgrade.
 [Environment]::SetEnvironmentVariable("INFINITY_ENABLE_REMOTE_DISPLAY", "false", "Machine")

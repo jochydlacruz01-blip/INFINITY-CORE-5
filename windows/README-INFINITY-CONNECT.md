@@ -6,7 +6,9 @@
 - WPF administrative console: service status/start/stop, device inventory, certificate approval, block, re-enable and terminal revocation.
 - TLS 1.3 with mandatory client-certificate authentication.
 - Local-console enrollment CA, CSR issuance, explicit device approval and certificate revocation.
-- Machine authorization registry with SYSTEM/Administrators write ACLs.
+- Machine authorization registry with SYSTEM/Administrators write ACLs; runtime authorization checks are read-only. Permanent certificate approval/block/enable/revocation is local elevated-console-only.
+- Runtime last-seen updates open the pre-provisioned metadata key for value writes and do not recreate it or rewrite its DACL.
+- ProgramData storage is split into Configuration (PFX/DPAPI read material), Audit (append/rotation) and Transfers (per-device payloads).
 - Short-lived in-memory sessions bound to an approved client certificate and explicit capabilities.
 - Session heartbeat with a sliding 15-minute expiry; invalid token/certificate and expired sessions fail closed.
 - Administrator-controlled, default-deny remote capability policy.
@@ -39,8 +41,8 @@ The GitHub Actions workflow `INFINITY CONNECT Android Unit Tests` runs this task
 
 Use an elevated PowerShell 7.4+ session. Supply the publish directory and a PFX with a valid TLS server certificate. The installer:
 
-1. Copies binaries, PFX and configuration to protected Program Files/ProgramData directories.
-2. Protects the PFX password using machine-scope Windows DPAPI; plaintext is not stored in the registry or a configuration file. The password ciphertext and PFX are ACL-restricted to SYSTEM and local Administrators.
+1. Copies binaries to Program Files and separates ProgramData into protected `Configuration`, `Audit` and `Transfers` directories. The PFX and DPAPI ciphertext are stored only under `Configuration`; audit rotation and file transfers never write into that directory.
+2. Protects the PFX password using machine-scope Windows DPAPI; plaintext is not stored in the registry or a configuration file. While the service remains LocalSystem, each data directory is protected to SYSTEM and local Administrators; service-SID grants are a later, separately validated step.
 3. Requires an explicit private/VPN bind address assigned to a local interface and a stable non-empty device GUID.
 4. Installs the service as LocalSystem with manual startup; it remains stopped unless `-StartService` is explicitly supplied.
 5. Configures SCM recovery actions (restart after 5, 15 and 60 seconds) for a service that is explicitly started.
@@ -118,9 +120,9 @@ La revisión estática identifica estos accesos que deben asignarse explícitame
 | Certificado público de la CA de enrolamiento en LocalMachine\My | Lectura | La validación de clientes usa la parte pública; el servicio no necesita firmar certificados. |
 | Clave privada de la CA de enrolamiento | No requerido por el flujo del servicio | La emisión y administración de certificados se ejecutan desde consola elevada; la ACL permanece SYSTEM/Administrators. |
 | Registro de dispositivos autorizados | Lectura | El servicio consulta el estado aprobado/bloqueado/revocado. |
-| Registro de metadatos de dispositivos | Lectura y escritura | `TouchLastSeen` actualiza la última conexión; la ACL actual concede escritura a SYSTEM/Administrators. |
-| Directorio ProgramData de transferencias | Control sobre archivos y subdirectorios | El almacén aplica ACL protegida y agrega la identidad que lo inicializa; la migración desde la ACL existente debe ser provisionada por el instalador. |
-| Directorio y archivos de auditoría | Crear, anexar y rotar | Debe fijarse una ACL explícita para la identidad del servicio y Administrators. |
+| Registro de metadatos de dispositivos | Lectura y SetValue | `TouchLastSeen` abre una clave existente; no crea subclaves ni reescribe la ACL. La provisión de ACL permanece en la consola local elevada. |
+| Directorio ProgramData Transfers | Control sobre archivos y subdirectorios | Está separado de Configuration; el instalador aplica DACL protegida. La concesión del service SID aún requiere una fase específica. |
+| Directorio Audit | Crear, anexar y rotar | Está separado de Configuration; el instalador aplica DACL protegida. La concesión del service SID aún requiere una fase específica. |
 | Evento global de revocación | Crear/esperar; consola local abre y señala | La ACL del objeto de sincronización debe diseñarse explícitamente para la cuenta del servicio y administradores. |
 | Bind de red y ejecución como servicio | Permisos de servicio y red | Deben verificarse con la identidad candidata en CI Windows, sin instalar el servicio real. |
 

@@ -82,7 +82,12 @@ public sealed class AuthorizedDeviceStore
         var now = DateTimeOffset.UtcNow;
         if (DateTimeOffset.TryParse(metadata.LastSeenUtc, out var previous) &&
             now - previous < LastSeenWriteInterval) return;
-        WriteMetadata(pin, metadata with { LastSeenUtc = now.ToString("O") });
+        // Runtime service access is limited to SetValue on the pre-provisioned metadata key.
+        // Never recreate the key or rewrite its DACL from the request path.
+        using var key = Registry.LocalMachine.OpenSubKey(MetadataPath, writable: true);
+        if (key is null) return;
+        key.SetValue(pin, JsonSerializer.Serialize(metadata with { LastSeenUtc = now.ToString("O") }), RegistryValueKind.String);
+        key.Flush();
     }
 
     public static string ApproveFromLocalConsole(string certificatePath)
@@ -97,7 +102,7 @@ public sealed class AuthorizedDeviceStore
         if (string.Equals(existing, "revoked", StringComparison.Ordinal))
             throw new InvalidOperationException("A revoked certificate cannot be re-enabled; issue a new certificate.");
         var now = DateTimeOffset.UtcNow.ToString("O");
-        WriteMetadata(pin, new AuthorizedDeviceInfo(
+        WriteMetadataFromLocalConsole(pin, new AuthorizedDeviceInfo(
             pin,
             certificate.GetNameInfo(X509NameType.SimpleName, false),
             certificate.Subject,
@@ -130,20 +135,6 @@ public sealed class AuthorizedDeviceStore
         EnsureElevatedWindowsAdministrator();
         return SetStatusFromLocalConsole(
             fingerprint, new[] { "approved", "blocked" }, "revoked", "device.revoked");
-    }
-
-    /// <summary>Revokes only the fingerprint bound to the caller's authenticated mTLS certificate.</summary>
-    public bool RevokeAuthenticatedDevice(string fingerprint)
-    {
-        var pin = CertificatePinning.NormalizeSha256Pin(fingerprint);
-        if (pin is null) return false;
-        using var key = OpenWritableAuthorizationKey();
-        var status = key.GetValue(pin) as string;
-        if (status is not ("approved" or "blocked")) return false;
-        key.SetValue(pin, "revoked", RegistryValueKind.String);
-        key.Flush();
-        DeviceRevocationSignal.NotifyService();
-        return true;
     }
 
     private static bool SetStatusFromLocalConsole(
@@ -183,7 +174,7 @@ public sealed class AuthorizedDeviceStore
         catch (JsonException) { return null; }
     }
 
-    private static void WriteMetadata(string fingerprint, AuthorizedDeviceInfo metadata)
+    private static void WriteMetadataFromLocalConsole(string fingerprint, AuthorizedDeviceInfo metadata)
     {
         using var key = OpenWritableMetadataKey();
         key.SetValue(fingerprint, JsonSerializer.Serialize(metadata), RegistryValueKind.String);

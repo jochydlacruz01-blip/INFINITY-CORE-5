@@ -75,6 +75,20 @@ public sealed class AuthorizedDeviceStoreTests
             var store = new AuthorizedDeviceStore();
             Assert.True(store.IsAuthorized(certificate));
 
+            // Updating last-seen metadata must not recreate the key or rewrite its ACL.
+            using var metadataBefore = Registry.LocalMachine.OpenSubKey(
+                @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceMetadata", writable: false);
+            Assert.NotNull(metadataBefore);
+            var aclBefore = metadataBefore!.GetAccessControl(AccessControlSections.Access)
+                .GetSecurityDescriptorSddlForm(AccessControlSections.Access);
+            store.TouchLastSeen(pin);
+            using var metadataAfter = Registry.LocalMachine.OpenSubKey(
+                @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceMetadata", writable: false);
+            Assert.NotNull(metadataAfter);
+            var aclAfter = metadataAfter!.GetAccessControl(AccessControlSections.Access)
+                .GetSecurityDescriptorSddlForm(AccessControlSections.Access);
+            Assert.Equal(aclBefore, aclAfter);
+
             using (var registryKey = Registry.LocalMachine.OpenSubKey(
                 @"SOFTWARE\\INFINITY\\WindowsCompanion\\AuthorizedDevices", writable: false))
             {

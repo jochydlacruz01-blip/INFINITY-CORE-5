@@ -24,11 +24,12 @@ public sealed class SecureFileTransferStore
         this.fileIdFactory = fileIdFactory ?? Guid.NewGuid;
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("Secure transfer storage requires Windows filesystem ACLs.");
-        rootPath = Path.GetFullPath(storageRoot ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
-            "INFINITY",
-            "WindowsCompanion",
-            "Transfers"));
+        var configuredRoot = storageRoot ?? Environment.GetEnvironmentVariable("INFINITY_TRANSFER_DIRECTORY");
+        rootPath = Path.GetFullPath(string.IsNullOrWhiteSpace(configuredRoot)
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                "INFINITY", "WindowsCompanion", "Transfers")
+            : configuredRoot);
         EnsurePrivateDirectory(rootPath);
         ReconcileInterruptedTransfers();
     }
