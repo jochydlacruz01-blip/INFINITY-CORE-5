@@ -190,7 +190,7 @@ def _release_validation_job_bounds(content: str) -> tuple[int, int, str] | None:
 
 def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
     """Allow only the authorized 0.11 PR Release validation job with ephemeral signing."""
-    if path.name not in {"android-pr.yml", "android-source-gate.yml"}:
+    if path.name != "android-source-gate.yml":
         return False
     bounds = _release_validation_job_bounds(content)
     if bounds is None:

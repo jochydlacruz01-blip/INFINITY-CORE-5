@@ -368,23 +368,24 @@ jobs:
           retention-days: 14
 """
 
-    def test_authorized_pr_release_job_is_allowed_only_after_source_verification(self):
-        self.assertEqual(audit_named_workflow("android-pr.yml", Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8")), [])
+    def test_android_pr_workflow_remains_source_only(self):
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8")
+        self.assertEqual(audit_named_workflow("android-pr.yml", content), [])
 
     def test_authorized_source_gate_release_job_is_allowed_only_after_source_verification(self):
         content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8")
         self.assertEqual(audit_named_workflow("android-source-gate.yml", content), [])
 
     def test_release_job_rejects_missing_aapt_badging_verification(self):
-        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
+        content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8").replace(
             '''          "${AAPT}" dump badging "${APK}" | grep -Fq "versionCode='8' versionName='0.11.0'"''',
             "          echo skipped package identity verification",
         )
-        self.assertTrue(audit_named_workflow("android-pr.yml", content))
+        self.assertTrue(audit_named_workflow("android-source-gate.yml", content))
 
     def test_release_job_rejects_aapt_lookup_for_another_tool(self):
-        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace("-name aapt", "-name zipalign")
-        self.assertTrue(audit_named_workflow("android-pr.yml", content))
+        content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8").replace("-name aapt", "-name zipalign")
+        self.assertTrue(audit_named_workflow("android-source-gate.yml", content))
 
     def test_release_job_allows_blank_line_before_workflow_dispatch(self):
         needle = """      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
@@ -398,47 +399,47 @@ jobs:
       - INFINITY-0.11-VIRTUAL-DESKTOPS
 
   workflow_dispatch:"""
-        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(needle, replacement, 1)
-        self.assertNotEqual(content, Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8"))
-        self.assertEqual(audit_named_workflow("android-pr.yml", content), [])
+        content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8").replace(needle, replacement, 1)
+        self.assertNotEqual(content, Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8"))
+        self.assertEqual(audit_named_workflow("android-source-gate.yml", content), [])
 
     def test_release_job_rejects_wrong_base_branch(self):
-        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
+        content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8").replace(
             "      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE",
             "      - main",
             1,
         )
-        self.assertTrue(audit_named_workflow("android-pr.yml", content))
+        self.assertTrue(audit_named_workflow("android-source-gate.yml", content))
 
     def test_release_job_rejects_wrong_head_branch(self):
-        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
+        content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8").replace(
             "github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS'",
             "github.event.pull_request.head.ref == 'main'",
             1,
         )
-        self.assertTrue(audit_named_workflow("android-pr.yml", content))
+        self.assertTrue(audit_named_workflow("android-source-gate.yml", content))
 
     def test_release_job_rejects_an_additional_push_branch(self):
-        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
+        content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8").replace(
             "      - INFINITY-0.11-VIRTUAL-DESKTOPS",
             "      - INFINITY-0.11-VIRTUAL-DESKTOPS\n      - main",
             1,
         )
-        self.assertTrue(audit_named_workflow("android-pr.yml", content))
+        self.assertTrue(audit_named_workflow("android-source-gate.yml", content))
 
     def test_release_job_requires_source_verification_dependency(self):
-        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
+        content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8").replace(
             "    needs: verify",
             "    needs: build",
             1,
         )
-        self.assertTrue(audit_named_workflow("android-pr.yml", content))
+        self.assertTrue(audit_named_workflow("android-source-gate.yml", content))
 
     def test_release_job_rejects_commercial_signing_secret(self):
-        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
+        content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8").replace(
             "keytool -genkeypair", "echo secrets.INFINITY_KEYSTORE_PASSWORD\n          keytool -genkeypair"
         )
-        self.assertTrue(audit_named_workflow("android-pr.yml", content))
+        self.assertTrue(audit_named_workflow("android-source-gate.yml", content))
 
     def _authorized_release_validation_workflow_fixture(self):
         return r"""name: PROJECT INFINITY 0.11 - Source and Release Validation
@@ -529,7 +530,7 @@ jobs:
         self.assertEqual(audit_text(content), [])
 
     def test_release_validation_workflow_with_commercial_secret_is_rejected(self):
-        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
+        content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8").replace(
             "keytool -genkeypair", "echo \\${{ secrets.INFINITY_KEYSTORE_PASSWORD }}\n      - run: keytool -genkeypair"
         )
         self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
@@ -563,11 +564,11 @@ jobs:
 
 
     def test_checked_in_0_11_release_workflow_satisfies_its_policy(self):
-        workflow = Path(".github/workflows/android-pr.yml")
+        workflow = Path(".github/workflows/android-source-gate.yml")
         self.assertTrue(workflow.is_file())
         self.assertEqual(audit_workflow(workflow), [])
 
-    def test_isolated_android_source_gate_is_source_only(self):
+    def test_isolated_android_source_gate_has_gated_release_preview(self):
         workflow = Path(".github/workflows/android-source-gate.yml")
         self.assertTrue(workflow.is_file())
         self.assertEqual(audit_workflow(workflow), [])
