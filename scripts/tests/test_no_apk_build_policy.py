@@ -373,7 +373,7 @@ jobs:
 
     def test_release_job_must_remain_disabled_without_explicit_apk_authorization(self):
         content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8").replace(
-            "    if: false # DISABLED: user has not authorized APK generation; source-only validation remains active.\\n",
+            "    if: false # DISABLED: user has not authorized APK generation; source-only validation remains active.",
             "",
             1,
         )
