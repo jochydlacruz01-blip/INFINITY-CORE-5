@@ -17,6 +17,15 @@ if ($null -eq $policyAst) {
     throw "Resolve-RestrictedRemoteAddress was not found in the installer."
 }
 
+$firewallCleanupAst = $ast.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq "Remove-ExistingFirewallRule"
+}, $true)
+if ($null -eq $firewallCleanupAst) {
+    throw "Remove-ExistingFirewallRule was not found in the installer."
+}
+
 # Load only the real policy functions; never execute installer side effects in this test.
 Invoke-Expression $policyAst.Extent.Text
 
@@ -84,14 +93,6 @@ if ($installerText.Contains('"start=", "demand"') -or $installerText.Contains('"
 if (-not $installerText.Contains('"start=", "disabled"')) {
     throw "The Companion service must be configured DISABLED before the identity migration is validated."
 }
-$firewallCleanupAst = $ast.Find({
-    param($node)
-    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
-        $node.Name -eq "Remove-ExistingFirewallRule"
-}, $true)
-if ($null -eq $firewallCleanupAst) {
-    throw "Remove-ExistingFirewallRule was not found in the installer."
-}
 $firewallCleanupText = $firewallCleanupAst.Extent.Text
 if (-not $firewallCleanupText.Contains('Get-NetFirewallRule -ErrorAction Stop') -or
     -not $firewallCleanupText.Contains('Remove-NetFirewallRule -ErrorAction Stop') -or
@@ -107,6 +108,7 @@ $activationGuard = $installerText.IndexOf('if ($StartService)')
 $activationRefusal = $installerText.IndexOf('activation is blocked', [StringComparison]::OrdinalIgnoreCase)
 $firstFilesystemMutation = $installerText.IndexOf('New-Item -ItemType Directory')
 if ($firewallCleanupCall -lt 0 -or $existingServiceDisable -lt 0 -or $existingServiceStop -lt 0 -or
+    $existingServiceDisable -gt $existingServiceStop -or
     $activationGuard -lt $existingServiceStop -or $activationGuard -gt $firstFilesystemMutation -or
     $activationRefusal -lt $activationGuard -or $firewallCleanupCall -lt $existingServiceStop) {
     throw "The installer must attempt service disable/stop and verified firewall cleanup before refusing activation or writing files."
