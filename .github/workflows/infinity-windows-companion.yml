@@ -161,7 +161,11 @@ jobs:
               if (-not (Test-Path $keyPath)) { throw "Missing runtime registry key: $keyPath" }
             }
             $dataAcl = (Get-Acl $dataRoot).Access
-            if ($dataAcl | Where-Object { $_.IdentityReference.Value -eq "NT AUTHORITY\\LOCAL SERVICE" }) {
+            $localServiceSid = "S-1-5-19"
+            $sharedLocalServiceAccess = $dataAcl | Where-Object {
+              $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value -eq $localServiceSid
+            }
+            if ($sharedLocalServiceAccess) {
               throw "Shared LocalService must not receive access to the protected data root."
             }
 
