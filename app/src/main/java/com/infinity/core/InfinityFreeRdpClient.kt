@@ -1,5 +1,7 @@
 package com.infinity.core
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
@@ -74,6 +76,13 @@ internal class InfinityFreeRdpClient(
     private val instanceLock = Any()
     private val sessionLock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val clipboardManager =
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    private val clipboardLock = Any()
+    @Volatile private var lastRemoteClipboardText: String? = null
+    @Volatile private var clipboardListenerRegistered = false
+    private val localClipboardListener =
+        ClipboardManager.OnPrimaryClipChangedListener { publishLocalClipboardIfChanged() }
     private val closed = AtomicBoolean(false)
     @Volatile private var session: SessionState? = null
     private val keyboardMapper = KeyboardMapper()
@@ -129,7 +138,7 @@ internal class InfinityFreeRdpClient(
                 .appendPath("connect")
                 .appendQueryParameter("sec", "nla")
                 .appendQueryParameter("cert", "fingerprint:sha256:$expectedRdpPin")
-                .appendQueryParameter("clipboard", "-")
+                .appendQueryParameter("clipboard", "+")
                 .build()
 
             val created = GlobalApp.createSession(uri, context)
@@ -142,7 +151,12 @@ internal class InfinityFreeRdpClient(
                         override fun onConnectionSuccess() {
                             if (closed.get()) return
                             connected = true
-                            mainHandler.post { if (!closed.get()) listener.onConnected() }
+                            mainHandler.post {
+                                if (!closed.get()) {
+                                    registerClipboardListener()
+                                    listener.onConnected()
+                                }
+                            }
                         }
 
                         override fun onConnectionFailure() {
@@ -260,7 +274,20 @@ internal class InfinityFreeRdpClient(
             replaceFrame(owner, width, height)
         }
 
-        override fun OnRemoteClipboardChanged(data: String) = Unit
+        override fun OnRemoteClipboardChanged(data: String) {
+            if (closed.get() || !connected || data.length > MAX_CLIPBOARD_CHARS) return
+            mainHandler.post {
+                if (closed.get() || !connected) return@post
+                if (readLocalClipboardText() == data) return@post
+                synchronized(clipboardLock) { lastRemoteClipboardText = data }
+                runCatching {
+                    clipboardManager.setPrimaryClip(ClipData.newPlainText("Windows", data))
+                }.onFailure {
+                    synchronized(clipboardLock) { lastRemoteClipboardText = null }
+                }
+            }
+        }
+
         override fun OnRemoteClipboardImageChanged(data: ByteArray) = Unit
         override fun OnPointerSet(pixels: IntArray, width: Int, height: Int, hotX: Int, hotY: Int) = Unit
         override fun OnPointerSetNull() = Unit
@@ -332,6 +359,39 @@ internal class InfinityFreeRdpClient(
         }
     }
 
+    private fun registerClipboardListener() {
+        if (closed.get() || clipboardListenerRegistered) return
+        clipboardManager.addPrimaryClipChangedListener(localClipboardListener)
+        clipboardListenerRegistered = true
+    }
+
+    private fun unregisterClipboardListener() {
+        if (!clipboardListenerRegistered) return
+        runCatching { clipboardManager.removePrimaryClipChangedListener(localClipboardListener) }
+        clipboardListenerRegistered = false
+    }
+
+    private fun readLocalClipboardText(): String? = runCatching {
+        val clip = clipboardManager.primaryClip ?: return null
+        if (clip.itemCount != 1) return null
+        clip.getItemAt(0).coerceToText(context)?.toString()?.takeIf {
+            it.length <= MAX_CLIPBOARD_CHARS
+        }
+    }.getOrNull()
+
+    private fun publishLocalClipboardIfChanged() {
+        if (closed.get() || !connected) return
+        val text = readLocalClipboardText() ?: return
+        synchronized(clipboardLock) {
+            if (lastRemoteClipboardText == text) {
+                lastRemoteClipboardText = null
+                return
+            }
+        }
+        val current = session ?: return
+        runCatching { LibFreeRDP.sendClipboardData(current.instance, text) }
+    }
+
     /** x/y are remote desktop coordinates; flags use FreeRDP's Mouse event bitmask. */
     fun sendPointer(x: Int, y: Int, flags: Int): Boolean {
         if (!canSendInput()) return false
@@ -389,6 +449,7 @@ internal class InfinityFreeRdpClient(
         if (!closed.compareAndSet(false, true)) return@withContext
         frameCopyScope.cancel()
         frameSnapshotGate.release()
+        mainHandler.post { unregisterClipboardListener() }
         credentials.clear()
         runCatching { keyboardMapper.clearlAllModifiers() }
         val current = synchronized(sessionLock) {
@@ -422,6 +483,7 @@ internal class InfinityFreeRdpClient(
 
     companion object {
         private const val MAX_FRAME_PIXELS = 8_388_608L
+        private const val MAX_CLIPBOARD_CHARS = 1_048_576
         private const val FRAME_SNAPSHOT_INTERVAL_MS = 33L
 
         internal fun normalizeRdpFingerprint(value: String): String? {
