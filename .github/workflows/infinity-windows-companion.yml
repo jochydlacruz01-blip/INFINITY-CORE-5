@@ -10,6 +10,7 @@ on:
     paths:
       - "windows/**"
       - "app/src/main/**"
+      - "app/src/test/**"
       - "app/build.gradle.kts"
       - ".github/workflows/infinity-windows-companion.yml"
 
@@ -20,6 +21,7 @@ on:
     paths:
       - "windows/**"
       - "app/src/main/**"
+      - "app/src/test/**"
       - "app/build.gradle.kts"
       - ".github/workflows/infinity-windows-companion.yml"
 
