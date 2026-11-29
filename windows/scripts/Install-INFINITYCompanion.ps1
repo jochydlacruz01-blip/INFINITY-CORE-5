@@ -226,7 +226,9 @@ function Grant-ServiceSidAccess([string]$Path, [string]$Rights) {
     }
 }
 
-# Keep the shared ProgramData parent non-writable. Grant only the exact runtime subtree:
+# The shared ProgramData parent is traversable/readable but never writable by the service.
+# Child DACLs are protected and receive narrower grants below.
+Grant-ServiceSidAccess -Path $dataRoot -Rights "RX"
 # binaries RX, PFX/DPAPI Read, audit Modify (rotation), transfers FullControl.
 Grant-ServiceSidAccess -Path $installRoot -Rights "RX"
 Grant-ServiceSidAccess -Path $configRoot -Rights "R"
