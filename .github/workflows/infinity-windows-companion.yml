@@ -148,7 +148,7 @@ jobs:
             $dataRoot = Join-Path $env:ProgramData "INFINITY\\WindowsCompanion"
             $auditPath = Join-Path $dataRoot "audit.jsonl"
             if (-not (Test-Path $auditPath)) { throw "LocalService could not write the audit log." }
-            $audit = Get-Content -Raw $auditPath | ConvertFrom-Json
+            $audit = @(Get-Content $auditPath | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
             if (-not ($audit | Where-Object { $_.EventCode -eq "service.started" })) {
               throw "Service startup audit record was not written."
             }
