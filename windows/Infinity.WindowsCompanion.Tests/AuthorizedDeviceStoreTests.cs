@@ -303,6 +303,46 @@ public sealed class AuthorizedDeviceStoreTests
     }
 
     [Fact]
+    public void RemoteCapabilitiesRequireExplicitPerDeviceAdministratorGrantAndCanBeCleared()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        LocalEnrollmentCertificateAuthority.Initialize();
+        using var certificate = CreateIssuedClientCertificate();
+        var path = Path.Combine(Path.GetTempPath(), $"infinity-capabilities-{Guid.NewGuid():N}.cer");
+        var pin = CertificatePinning.ComputeSha256Pin(certificate);
+        try
+        {
+            File.WriteAllBytes(path, certificate.Export(X509ContentType.Cert));
+            Assert.Equal(pin, AuthorizedDeviceStore.ApproveFromLocalConsole(path));
+            var store = new AuthorizedDeviceStore();
+
+            // Newly approved and legacy devices have no remote capabilities by default.
+            Assert.Empty(store.GetGrantedCapabilities(pin));
+            Assert.True(AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(
+                pin, new[] { "remote.display", "remote.input", "file.transfer" }));
+            var granted = store.GetGrantedCapabilities(pin);
+            Assert.Equal(3, granted.Count);
+            Assert.Contains("remote.display", granted);
+            Assert.Contains("remote.input", granted);
+            Assert.Contains("file.transfer", granted);
+
+            Assert.Throws<ArgumentException>(() =>
+                AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(pin, new[] { "remote.display" }));
+            Assert.Throws<ArgumentException>(() =>
+                AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(pin, new[] { "unknown.capability" }));
+
+            Assert.True(AuthorizedDeviceStore.SetCapabilitiesFromLocalConsole(pin, Array.Empty<string>()));
+            Assert.Empty(store.GetGrantedCapabilities(pin));
+        }
+        finally
+        {
+            AuthorizedDeviceStore.RevokeFromLocalConsole(pin);
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void AuthenticatedDeviceCannotRevokeItsOwnAuthorization()
     {
         // Permanent device authorization changes are restricted to the elevated
