@@ -132,16 +132,28 @@ public sealed class SecureFileTransferStoreTests : IDisposable
         {
             var security = new DirectoryInfo(directoryPath).GetAccessControl();
             Assert.True(security.AreAccessRulesProtected);
-            var rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier))
+            var rules = security.GetAccessRules(true, false, typeof(SecurityIdentifier))
                 .Cast<FileSystemAccessRule>()
                 .ToArray();
-            var allowedSids = rules
-                .Where(rule => rule.AccessControlType == AccessControlType.Allow)
+            var currentUser = WindowsIdentity.GetCurrent().User
+                ?? throw new InvalidOperationException("The Windows test identity has no user SID.");
+            var expectedPrincipals = new HashSet<string>(requiredPrincipals, StringComparer.Ordinal)
+            {
+                currentUser.Value
+            };
+            var actualPrincipals = rules
                 .Select(rule => ((SecurityIdentifier)rule.IdentityReference).Value)
                 .ToHashSet(StringComparer.Ordinal);
 
-            Assert.Empty(allowedSids.Intersect(broadPrincipals));
-            Assert.True(requiredPrincipals.IsSubsetOf(allowedSids));
+            Assert.Empty(actualPrincipals.Intersect(broadPrincipals));
+            Assert.True(expectedPrincipals.SetEquals(actualPrincipals));
+            Assert.All(rules, rule =>
+            {
+                Assert.Equal(AccessControlType.Allow, rule.AccessControlType);
+                Assert.Equal(FileSystemRights.FullControl, rule.FileSystemRights);
+                Assert.Equal(InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, rule.InheritanceFlags);
+                Assert.Equal(PropagationFlags.None, rule.PropagationFlags);
+            });
         }
     }
 
