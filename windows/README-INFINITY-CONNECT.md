@@ -155,6 +155,7 @@ La siguiente tabla resume las operaciones del servicio. El instalador ya provisi
 | Clave privada de la CA de enrolamiento | No requerido por el flujo del servicio | La emisión y administración de certificados se ejecutan desde consola elevada; la ACL permanece SYSTEM/Administrators. |
 | Registro de dispositivos autorizados | Lectura | El servicio consulta el estado aprobado/bloqueado/revocado. |
 | Registro de metadatos de dispositivos | Lectura y SetValue | `TouchLastSeen` abre una clave existente; no crea subclaves ni reescribe la ACL. La provisión de ACL permanece en la consola local elevada. |
+| Registro de permisos por dispositivo | Solo lectura | `AuthorizedDeviceCapabilities` es independiente de LastSeen; solo SYSTEM/Administrators pueden conceder o retirar permisos. El service SID no recibe SetValue. |
 | Directorio ProgramData Transfers | Control sobre archivos y subdirectorios | Está separado de Configuration; DACL protegida y FullControl para el service SID en Transfers. Falta probar create/read/delete con token SCM real. |
 | Directorio Audit | Crear, anexar y rotar | DACL protegida y Modify para el service SID en Audit. Falta probar append/rotation con token SCM real. |
 | Evento global de revocación | Crear/esperar; consola local abre y señala | DACL SDDL protegida y explícita para SYSTEM, Administrators y service SID, con ModifyState + Synchronize. Falta probar señalización cruzada con token SCM real. |
