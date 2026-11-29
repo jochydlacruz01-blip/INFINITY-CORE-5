@@ -32,7 +32,8 @@ internal class InfinityConnectHttpStatusException(val statusCode: Int) :
 internal class InfinityConnectMtlsTransport(
     private val keyStore: KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) },
     private val connectTimeoutMs: Int = DEFAULT_TIMEOUT_MS,
-    private val readTimeoutMs: Int = DEFAULT_TIMEOUT_MS
+    private val readTimeoutMs: Int = DEFAULT_TIMEOUT_MS,
+    private val trustedServerCa: X509Certificate? = null
 ) {
     data class VerifiedIdentity(
         val deviceId: String,
@@ -70,7 +71,7 @@ internal class InfinityConnectMtlsTransport(
             init(keyStore, null)
         }
         val sslContext = SSLContext.getInstance("TLSv1.3")
-        sslContext.init(keyManagers.keyManagers, arrayOf<TrustManager>(PinnedServerTrustManager(serverPin)), null)
+        sslContext.init(keyManagers.keyManagers, arrayOf<TrustManager>(PinnedServerTrustManager(serverPin, trustedServerCa)), null)
 
         val connection = (url.openConnection() as? HttpsURLConnection)
             ?: throw IllegalArgumentException("The Companion endpoint must use HTTPS.")
@@ -764,7 +765,7 @@ internal class InfinityConnectMtlsTransport(
         val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
             init(keyStore, null)
         }
-        val trustManager = PinnedServerTrustManager(serverPin)
+        val trustManager = PinnedServerTrustManager(serverPin, trustedServerCa)
         val sslContext = SSLContext.getInstance("TLSv1.3")
         sslContext.init(keyManagers.keyManagers, arrayOf<TrustManager>(trustManager), null)
         return sslContext to trustManager
@@ -775,14 +776,24 @@ internal class InfinityConnectMtlsTransport(
      * constraint, not a replacement for path validation. HttpsURLConnection retains its
      * default hostname verifier; this trust manager never disables endpoint identification.
      */
-    @SuppressLint("CustomX509TrustManager") // Intentional pinning wrapper: delegates PKIX to Android before enforcing the user-approved leaf pin.
-    private class PinnedServerTrustManager(private val expectedPin: String) : X509TrustManager {
-        private val platformTrustManager: X509TrustManager = run {
+    @SuppressLint("CustomX509TrustManager") // Delegates PKIX to Android or the explicitly imported CA, then enforces the user-approved leaf pin.
+    private class PinnedServerTrustManager(
+        private val expectedPin: String,
+        private val privateServerCa: X509Certificate?
+    ) : X509TrustManager {
+        private val platformTrustManager: X509TrustManager = createTrustManager(null)
+        private val privateCaTrustManager: X509TrustManager? = privateServerCa?.let { createTrustManager(it) }
+
+        private fun createTrustManager(ca: X509Certificate?): X509TrustManager {
+            val anchors = if (ca == null) null else KeyStore.getInstance(KeyStore.getDefaultType()).apply {
+                load(null)
+                setCertificateEntry("infinity-private-server-ca", ca)
+            }
             val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-            factory.init(null as KeyStore?)
-            factory.trustManagers.filterIsInstance<X509TrustManager>().singleOrNull()
+            factory.init(anchors)
+            return factory.trustManagers.filterIsInstance<X509TrustManager>().singleOrNull()
                 ?: throw java.security.cert.CertificateException(
-                    "Android platform X.509 trust manager is unavailable."
+                    "An X.509 trust manager could not be initialized."
                 )
         }
 
@@ -793,15 +804,26 @@ internal class InfinityConnectMtlsTransport(
         }
 
         override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-            if (chain.isNullOrEmpty() || chain.size > MAX_CHAIN_CERTIFICATES) {
+            if (chain.isNullOrEmpty() || chain.size > MAX_CHAIN_CERTIFICATES || authType.isNullOrBlank()) {
                 throw java.security.cert.CertificateException(
-                    "Windows certificate chain is missing or too large."
+                    "Windows certificate chain or authentication type is missing or invalid."
                 )
             }
 
-            // Delegates complete PKIX path validation (trust anchor, signatures, constraints,
-            // critical extensions, validity and platform policy) to Android's configured trust store.
-            platformTrustManager.checkServerTrusted(chain, authType)
+            // Prefer the Android system trust store. Only if it rejects the chain may the
+            // explicitly imported, fingerprint-confirmed private CA be used as a PKIX anchor.
+            try {
+                platformTrustManager.checkServerTrusted(chain, authType)
+            } catch (platformFailure: java.security.cert.CertificateException) {
+                val privateTrust = privateCaTrustManager
+                    ?: throw platformFailure
+                try {
+                    privateTrust.checkServerTrusted(chain, authType)
+                } catch (privateFailure: java.security.cert.CertificateException) {
+                    privateFailure.addSuppressed(platformFailure)
+                    throw privateFailure
+                }
+            }
 
             val leaf = chain[0]
             val eku = try { leaf.extendedKeyUsage } catch (error: Exception) {
