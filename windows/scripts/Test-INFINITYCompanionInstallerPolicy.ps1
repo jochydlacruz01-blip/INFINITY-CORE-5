@@ -45,7 +45,7 @@ if ($startGuard -lt 0 -or $startElse -lt 0 -or $serviceStart -gt $startElse) {
 
 
 function Assert-Accepted([string]$Value, [string]$Expected) {
-    $actual = @(Resolve-RestrictedRemoteAddress -Value $Value) -join ","
+    $actual = [string]::Join(",", [string[]](Resolve-RestrictedRemoteAddress -Value $Value))
     if ($actual -ne $Expected) {
         throw "Expected '$Value' to normalize to '$Expected'; received '$actual'."
     }
