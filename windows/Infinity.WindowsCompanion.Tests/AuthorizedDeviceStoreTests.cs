@@ -27,28 +27,30 @@ public sealed class AuthorizedDeviceStoreTests
             var authority = Assert.Single(matches.Cast<X509Certificate2>());
             using var ecdsa = authority.GetECDsaPrivateKey();
             var cng = Assert.IsType<ECDsaCng>(ecdsa);
-            using var machineKey = CngKey.Open(
-                cng.Key.UniqueName ?? throw new CryptographicException("The enrollment CA machine key has no stable provider name."),
-                CngProvider.MicrosoftSoftwareKeyStorageProvider,
-                CngKeyOpenOptions.MachineKey);
+            var uniqueName = cng.Key.UniqueName
+                ?? throw new CryptographicException("The enrollment CA machine key has no stable provider name.");
+            var keyPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                "Microsoft", "Crypto", "Keys", uniqueName);
+            var keyFile = new FileInfo(keyPath);
+            Assert.True(keyFile.Exists, "The persisted enrollment CA key file must exist.");
 
-            var descriptorBytes = machineKey
-                .GetProperty("Security Descr", CngPropertyOptions.None)
-                .GetValue()
-                ?? throw new CryptographicException("The enrollment CA key security descriptor could not be read.");
-            try
-            {
-                var descriptor = new RawSecurityDescriptor(descriptorBytes, 0);
-                Assert.NotNull(descriptor.DiscretionaryAcl);
-                Assert.True((descriptor.ControlFlags & ControlFlags.DiscretionaryAclProtected) != 0);
-                Assert.Equal(
-                    "D:P(A;;GA;;;SY)(A;;GA;;;BA)",
-                    descriptor.GetSddlForm(AccessControlSections.Access));
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(descriptorBytes);
-            }
+            var security = keyFile.GetAccessControl(AccessControlSections.Access);
+            Assert.True(security.AreAccessRulesProtected);
+            var rules = security.GetAccessRules(true, false, typeof(SecurityIdentifier))
+                .Cast<FileSystemAccessRule>()
+                .Where(rule => rule.AccessControlType == AccessControlType.Allow)
+                .ToArray();
+            var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            Assert.Contains(rules, rule => rule.IdentityReference == system &&
+                (rule.FileSystemRights & FileSystemRights.FullControl) == FileSystemRights.FullControl);
+            Assert.Contains(rules, rule => rule.IdentityReference == administrators &&
+                (rule.FileSystemRights & FileSystemRights.FullControl) == FileSystemRights.FullControl);
+            Assert.All(rules, rule => Assert.True(
+                rule.IdentityReference == system || rule.IdentityReference == administrators,
+                "Unexpected principal has access to the enrollment CA private key."));
+            Assert.Equal(2, rules.Length);
         }
         finally
         {
