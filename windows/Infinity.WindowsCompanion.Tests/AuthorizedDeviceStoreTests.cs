@@ -110,6 +110,15 @@ public sealed class AuthorizedDeviceStoreTests
                 AssertRegistryAcl(metadataKey!, RegistryRights.ReadKey | RegistryRights.SetValue);
             }
 
+            // The service may update LastSeen metadata but must have read-only access
+            // to the separate administrator-owned capability grant registry.
+            using (var capabilitiesKey = Registry.LocalMachine.OpenSubKey(
+                @"SOFTWARE\INFINITY\WindowsCompanion\AuthorizedDeviceCapabilities", writable: false))
+            {
+                Assert.NotNull(capabilitiesKey);
+                AssertRegistryAcl(capabilitiesKey!, RegistryRights.ReadKey);
+            }
+
             Assert.True(AuthorizedDeviceStore.RevokeFromLocalConsole(pin));
             Assert.False(store.IsAuthorized(certificate));
             Assert.False(AuthorizedDeviceStore.RevokeFromLocalConsole(pin));
