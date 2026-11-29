@@ -244,8 +244,13 @@ private fun Infinity08App() {
     }
     var themeChoice by remember {
         val initialWorkspace = infinityNormalizeWorkspace(prefs.getInt("active_workspace", 1))
+        val defaultTheme = when (initialWorkspace) {
+            2 -> "emerald"
+            3 -> "violet"
+            else -> prefs.getString("theme_choice", "midnight") ?: "midnight"
+        }
         mutableStateOf(infinityNormalizeThemeChoice(
-            prefs.getString("workspace_theme_choice_$initialWorkspace", prefs.getString("theme_choice", "midnight"))
+            prefs.getString("workspace_theme_choice_$initialWorkspace", defaultTheme)
         ))
     }
     var iconPack by remember { mutableStateOf(infinityNormalizeDesktopTheme(prefs.getString("icon_pack", "infinity"))) }
@@ -463,8 +468,13 @@ private fun Infinity08App() {
     fun switchWorkspace(target: Int) {
         val normalizedTarget = infinityNormalizeWorkspace(target)
         workspace = normalizedTarget
+        val defaultWorkspaceTheme = when (normalizedTarget) {
+            2 -> "emerald"
+            3 -> "violet"
+            else -> prefs.getString("theme_choice", "midnight") ?: "midnight"
+        }
         themeChoice = infinityNormalizeThemeChoice(
-            prefs.getString("workspace_theme_choice_$normalizedTarget", prefs.getString("theme_choice", "midnight"))
+            prefs.getString("workspace_theme_choice_$normalizedTarget", defaultWorkspaceTheme)
         )
         iconSize = infinityNormalizeIconSize(
             prefs.getFloat("workspace_icon_size_$normalizedTarget", prefs.getFloat("icon_size", 48f))
@@ -2108,7 +2118,7 @@ Row(
                         }
                         Text("FONDOS", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("nebula" to "Nebula", "interstellar" to "Interestelar", "punk" to "Punk", "aurora" to "Aurora").forEach { (preset, label) ->
+                            listOf("workspace_default" to "Escenario propio", "nebula" to "Nebula", "interstellar" to "Interestelar", "punk" to "Punk", "aurora" to "Aurora").forEach { (preset, label) ->
                                 FilterChip(selected = backgroundPreset == preset, onClick = {
                                     backgroundPreset = preset
                                     wallpaperUri = null
