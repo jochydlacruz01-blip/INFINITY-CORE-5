@@ -38,6 +38,14 @@ class InfinityConnectCertificateTrustTest {
         assertEquals("trusted_ca", result.reason)
     }
 
+    @Test fun rejectsServerLeafCertificateWhenImportedAsPrivateCa() {
+        val certificate = testServerLeaf()
+        val pin = InfinityConnectCertificateTrust.sha256Fingerprint(certificate)
+        val result = InfinityConnectCertificateTrust.verifyPrivateServerCa(certificate, pin)
+        assertFalse(result.trusted)
+        assertEquals("ca.basic_constraints.required", result.reason)
+    }
+
     @Test fun rejectsPrivateCaWhenFingerprintDoesNotMatch() {
         val certificate = testRootCa()
         val result = InfinityConnectCertificateTrust.verifyPrivateServerCa(certificate, "A".repeat(64))
