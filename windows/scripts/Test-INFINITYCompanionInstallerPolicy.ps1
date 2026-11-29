@@ -31,9 +31,10 @@ if ($installerText.Contains('"start=", "delayed-auto"')) {
     throw "The Companion service must not be configured for automatic startup."
 }
 $serviceStart = $installerText.IndexOf('Invoke-Sc @("start", $serviceName)')
+if ($serviceStart -lt 0) { throw "The explicit service start command is missing." }
 $startGuard = $installerText.LastIndexOf('if ($StartService)', $serviceStart)
-$startElse = $installerText.IndexOf('} else {', $startGuard)
-if ($serviceStart -lt 0 -or $startGuard -lt 0 -or $startElse -lt 0 -or $serviceStart -gt $startElse) {
+$startElse = if ($startGuard -ge 0) { $installerText.IndexOf('} else {', $startGuard) } else { -1 }
+if ($startGuard -lt 0 -or $startElse -lt 0 -or $serviceStart -gt $startElse) {
     throw "The service start command must remain inside the explicit -StartService branch."
 }
 
