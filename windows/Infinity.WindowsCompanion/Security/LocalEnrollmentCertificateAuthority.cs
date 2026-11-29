@@ -272,7 +272,7 @@ public sealed class LocalEnrollmentCertificateAuthority
         {
             var actual = new RawSecurityDescriptor(persisted, 0);
             var expected = new RawSecurityDescriptor("O:SYG:SYD:P(A;;GA;;;SY)(A;;GA;;;BA)");
-            if (!actual.DiscretionaryAclProtected ||
+            if ((actual.ControlFlags & ControlFlags.DiscretionaryAclProtected) == 0 ||
                 !string.Equals(
                     actual.GetSddlForm(AccessControlSections.Access),
                     expected.GetSddlForm(AccessControlSections.Access),
