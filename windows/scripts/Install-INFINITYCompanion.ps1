@@ -206,6 +206,33 @@ Invoke-Sc @("description", $serviceName, "Secure INFINITY Companion endpoint; TL
 Invoke-Sc @("failure", $serviceName, "reset=", "86400", "actions=", "restart/5000/restart/15000/restart/60000")
 Invoke-Sc @("failureflag", $serviceName, "1")
 
+# Enable the service SID as a supplemental token group without changing LocalSystem.
+# The service remains manual-start and stopped unless -StartService was explicitly supplied.
+Invoke-Sc @("sidtype", $serviceName, "unrestricted")
+$sidOutput = & sc.exe showsid $serviceName 2>&1
+if ($LASTEXITCODE -ne 0) { throw "Could not resolve the Companion service SID: $($sidOutput -join ' ')" }
+$sidMatch = [regex]::Match(
+    ($sidOutput -join "`n"),
+    'SERVICE SID:\s*(S-1-5-80-(?:\d+-){4}\d+)',
+    [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+if (-not $sidMatch.Success) { throw "SCM did not return a valid INFINITY Companion service SID." }
+$serviceSid = $sidMatch.Groups[1].Value
+[Environment]::SetEnvironmentVariable("INFINITY_SERVICE_SID", $serviceSid, "Machine")
+
+function Grant-ServiceSidAccess([string]$Path, [string]$Rights) {
+    & icacls.exe $Path /grant:r "*$($serviceSid):(OI)(CI)$Rights" /T /C | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not provision service SID '$serviceSid' with '$Rights' on '$Path'."
+    }
+}
+
+# Keep the shared ProgramData parent non-writable. Grant only the exact runtime subtree:
+# binaries RX, PFX/DPAPI RX, audit Modify (rotation), transfers FullControl.
+Grant-ServiceSidAccess -Path $installRoot -Rights "RX"
+Grant-ServiceSidAccess -Path $configRoot -Rights "RX"
+Grant-ServiceSidAccess -Path $auditRoot -Rights "M"
+Grant-ServiceSidAccess -Path $transferRoot -Rights "F"
+
 Remove-NetFirewallRule -DisplayName $firewallRule -ErrorAction SilentlyContinue
 if ($StartService) {
     New-NetFirewallRule -DisplayName $firewallRule -Direction Inbound -Action Allow `
