@@ -14,13 +14,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Hard stop: the current service account is still LocalSystem. Until a separate
-# Windows CI integration test proves a virtual/restricted service token can access
-# every required resource, activation and firewall creation are intentionally blocked.
-if ($StartService) {
-    throw "INFINITY Companion activation is blocked: the service still runs as LocalSystem. No files, service settings, or firewall rules were changed. Complete the real SCM-token least-privilege validation before enabling service startup."
-}
-
 function Resolve-RestrictedRemoteAddress([string]$Value) {
     $entries = @($Value -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_.Length -gt 0 })
     if ($entries.Count -eq 0) { throw "RemoteAddress must contain LocalSubnet or explicit private/VPN IP addresses." }
@@ -68,6 +61,26 @@ $exeName = "Infinity.WindowsCompanion.exe"
 function Invoke-Sc([string[]]$Arguments) {
     & sc.exe @Arguments
     if ($LASTEXITCODE -ne 0) { throw "sc.exe failed ($LASTEXITCODE): $($Arguments -join ' ')" }
+}
+
+# First neutralize any older installation, before PFX validation or file replacement.
+# Remove the inbound rule, disable SCM startup, and stop an already-running instance.
+Remove-NetFirewallRule -DisplayName $firewallRule -ErrorAction SilentlyContinue
+$existingService = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+if ($null -ne $existingService) {
+    Invoke-Sc @("config", $serviceName, "start=", "disabled")
+    if ($existingService.Status -eq "StopPending") {
+        $existingService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+    } elseif ($existingService.Status -ne "Stopped") {
+        Stop-Service -Name $serviceName -Force
+        $existingService.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+    }
+}
+
+# LocalSystem is not approved for activation. If requested, leave the old instance
+# disabled/stopped with its inbound firewall rule removed, then refuse installation.
+if ($StartService) {
+    throw "INFINITY Companion activation is blocked: the existing service was disabled/stopped and its inbound firewall rule removed. LocalSystem is not an approved runtime identity; complete real SCM-token least-privilege validation before enabling service startup."
 }
 
 $validatedRemoteAddresses = Resolve-RestrictedRemoteAddress -Value $RemoteAddress
@@ -203,10 +216,7 @@ $existing = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 if ($null -eq $existing) {
     Invoke-Sc @("create", $serviceName, "binPath=", "`"$exe`"", "start=", "disabled", "obj=", "LocalSystem")
 } else {
-    if ($existing.Status -ne "Stopped") {
-        Stop-Service -Name $serviceName -Force
-        $existing.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
-    }
+    # The preflight above already stopped and disabled this instance.
     Invoke-Sc @("config", $serviceName, "binPath=", "`"$exe`"", "start=", "disabled", "obj=", "LocalSystem")
 }
 Invoke-Sc @("description", $serviceName, "Secure INFINITY Companion endpoint; TLS 1.3 mutual authentication required.")
@@ -214,7 +224,7 @@ Invoke-Sc @("failure", $serviceName, "reset=", "86400", "actions=", "restart/500
 Invoke-Sc @("failureflag", $serviceName, "1")
 
 # Enable the service SID as a supplemental token group without changing LocalSystem.
-# The service remains manual-start and stopped unless -StartService was explicitly supplied.
+# The service remains disabled and stopped; activation is blocked until real SCM-token tests pass.
 Invoke-Sc @("sidtype", $serviceName, "unrestricted")
 $sidOutput = & sc.exe showsid $serviceName 2>&1
 if ($LASTEXITCODE -ne 0) { throw "Could not resolve the Companion service SID: $($sidOutput -join ' ')" }
@@ -247,7 +257,6 @@ Grant-ServiceSidAccess -Path $configRoot -Rights "R"
 Grant-ServiceSidAccess -Path $auditRoot -Rights "M"
 Grant-ServiceSidAccess -Path $transferRoot -Rights "F"
 
-Remove-NetFirewallRule -DisplayName $firewallRule -ErrorAction SilentlyContinue
 Write-Host "INFINITY Windows Companion installed but remains DISABLED and STOPPED." -ForegroundColor Yellow
 Write-Host "No inbound firewall rule was created. Activation is blocked until a virtual/restricted service identity passes real SCM-token tests."
 Write-Host "Certificate host: $CertificateHostName"
