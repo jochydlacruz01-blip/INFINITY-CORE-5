@@ -6,6 +6,14 @@ plugins {
 val freeRdpRoot = "../external/FreeRDP/client/Android/Studio/freeRDPCore"
 val buildFreeRdpNative = providers.gradleProperty("INFINITY_BUILD_FREERDP_NATIVE").orNull == "true"
 
+
+val checkoutPinnedFreeRdpSource = tasks.register<Exec>("checkoutPinnedFreeRdpSource") {
+    group = "build setup"
+    description = "Checks out the exact verified FreeRDP Android source revision."
+    workingDir(rootProject.projectDir)
+    commandLine("bash", "tools/rdp/checkout-freerdp-source.sh")
+}
+
 android {
     // Pinned upstream FreeRDP Android sources contain legacy lint findings.
     // App lint remains strict; keep the third-party module report visible without failing the app gate.
@@ -78,6 +86,7 @@ android {
 }
 
 val prepareFreeRdpJavaSources = tasks.register<Sync>("prepareFreeRdpJavaSources") {
+    dependsOn(checkoutPinnedFreeRdpSource)
     from("$freeRdpRoot/src/main/java")
     // INFINITY supplies its own GlobalApp and does not expose FreeRDP's sample print UI.
     // Exclude the unused sample print pipeline so Android 13 POST_NOTIFICATIONS is not
@@ -97,6 +106,9 @@ android.sourceSets.getByName("main").java.srcDir(
 )
 
 tasks.configureEach {
+    if (name == "preBuild" || name.startsWith("merge") && name.endsWith("NativeLibs")) {
+        dependsOn(checkoutPinnedFreeRdpSource)
+    }
     if (name.startsWith("compile") &&
         (name.endsWith("Kotlin") || name.endsWith("JavaWithJavac"))) {
         dependsOn(prepareFreeRdpJavaSources)
