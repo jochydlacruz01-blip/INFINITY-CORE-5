@@ -109,7 +109,7 @@ public sealed class DeviceRegistryLoadValidationTests
             var entry = """
                 {"DeviceId":"tablet-duplicate","CertificateSha256":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","ApprovedAtUtc":"2026-01-01T00:00:00+00:00","LastSeenUtc":"2026-01-01T00:00:00+00:00"}
                 """;
-            File.WriteAllText(path,
+            WriteRegistryFile(path,
                 "{\"SchemaVersion\":1,\"Approved\":[" + entry + "," + entry + "],\"Revoked\":[]}");
             Assert.Throws<InvalidDataException>(() => new DeviceRegistry(path));
         }
@@ -125,7 +125,7 @@ public sealed class DeviceRegistryLoadValidationTests
             const string entry = """
                 {"DeviceId":"tablet-conflict","CertificateSha256":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","ApprovedAtUtc":"2026-01-01T00:00:00+00:00","LastSeenUtc":"2026-01-01T00:00:00+00:00"}
                 """;
-            File.WriteAllText(path,
+            WriteRegistryFile(path,
                 "{\"SchemaVersion\":1,\"Approved\":[" + entry + "],\"Revoked\":[\"tablet-conflict\"]}");
             Assert.Throws<InvalidDataException>(() => new DeviceRegistry(path));
         }
@@ -138,7 +138,7 @@ public sealed class DeviceRegistryLoadValidationTests
         var path = NewRegistryPath();
         try
         {
-            File.WriteAllText(path, "{\"SchemaVersion\":1,\"Approved\":[null],\"Revoked\":[]}");
+            WriteRegistryFile(path, "{\"SchemaVersion\":1,\"Approved\":[null],\"Revoked\":[]}");
             Assert.Throws<InvalidDataException>(() => new DeviceRegistry(path));
         }
         finally { DeleteRegistryDirectory(path); }
@@ -146,6 +146,12 @@ public sealed class DeviceRegistryLoadValidationTests
 
     private static string NewRegistryPath() =>
         Path.Combine(Path.GetTempPath(), "infinity-registry-load-tests", Guid.NewGuid().ToString("N"), "devices.json");
+
+    private static void WriteRegistryFile(string path, string contents)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, contents);
+    }
 
     private static void DeleteRegistryDirectory(string path)
     {
