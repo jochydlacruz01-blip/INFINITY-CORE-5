@@ -96,6 +96,7 @@ jobs:
           retention-days: 14
 
   build-release-validation:
+    if: false # DISABLED: user has not authorized APK generation; source-only validation remains active.
     needs: verify
     permissions:
       contents: read
