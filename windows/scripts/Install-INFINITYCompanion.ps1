@@ -14,6 +14,13 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# Hard stop: the current service account is still LocalSystem. Until a separate
+# Windows CI integration test proves a virtual/restricted service token can access
+# every required resource, activation and firewall creation are intentionally blocked.
+if ($StartService) {
+    throw "INFINITY Companion activation is blocked: the service still runs as LocalSystem. No files, service settings, or firewall rules were changed. Complete the real SCM-token least-privilege validation before enabling service startup."
+}
+
 function Resolve-RestrictedRemoteAddress([string]$Value) {
     $entries = @($Value -split "," | ForEach-Object { $_.Trim() } | Where-Object { $_.Length -gt 0 })
     if ($entries.Count -eq 0) { throw "RemoteAddress must contain LocalSubnet or explicit private/VPN IP addresses." }
@@ -194,13 +201,13 @@ try {
 $exe = Join-Path $installRoot $exeName
 $existing = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 if ($null -eq $existing) {
-    Invoke-Sc @("create", $serviceName, "binPath=", "`"$exe`"", "start=", "demand", "obj=", "LocalSystem")
+    Invoke-Sc @("create", $serviceName, "binPath=", "`"$exe`"", "start=", "disabled", "obj=", "LocalSystem")
 } else {
     if ($existing.Status -ne "Stopped") {
         Stop-Service -Name $serviceName -Force
         $existing.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
     }
-    Invoke-Sc @("config", $serviceName, "binPath=", "`"$exe`"", "start=", "demand", "obj=", "LocalSystem")
+    Invoke-Sc @("config", $serviceName, "binPath=", "`"$exe`"", "start=", "disabled", "obj=", "LocalSystem")
 }
 Invoke-Sc @("description", $serviceName, "Secure INFINITY Companion endpoint; TLS 1.3 mutual authentication required.")
 Invoke-Sc @("failure", $serviceName, "reset=", "86400", "actions=", "restart/5000/restart/15000/restart/60000")
@@ -225,7 +232,7 @@ if ($translatedServiceSid -ne $serviceSid) {
 [Environment]::SetEnvironmentVariable("INFINITY_SERVICE_SID", $null, "Machine") # Remove legacy SID environment override; runtime resolves NT SERVICE identity directly.
 
 function Grant-ServiceSidAccess([string]$Path, [string]$Rights) {
-    & icacls.exe $Path /grant:r "*$($serviceSid):(OI)(CI)$Rights" /T /C | Out-Null
+    & icacls.exe $Path /grant:r "*$($serviceSid):(OI)(CI)$Rights" /T | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "Could not provision service SID '$serviceSid' with '$Rights' on '$Path'."
     }
@@ -241,28 +248,7 @@ Grant-ServiceSidAccess -Path $auditRoot -Rights "M"
 Grant-ServiceSidAccess -Path $transferRoot -Rights "F"
 
 Remove-NetFirewallRule -DisplayName $firewallRule -ErrorAction SilentlyContinue
-if ($StartService) {
-    New-NetFirewallRule -DisplayName $firewallRule -Direction Inbound -Action Allow `
-        -Program $exe -Protocol TCP -LocalAddress $BindAddress -LocalPort $Port `
-        -RemoteAddress $validatedRemoteAddresses -Profile Private | Out-Null
-
-    Invoke-Sc @("start", $serviceName)
-    $deadline = (Get-Date).AddSeconds(30)
-    do {
-        Start-Sleep -Seconds 1
-        $service = Get-Service -Name $serviceName
-        if ($service.Status -eq "Running") { break }
-    } while ((Get-Date) -lt $deadline)
-    if ($service.Status -ne "Running") {
-        throw "Service did not reach Running state. Inspect Event Viewer > Windows Logs > Application and the INFINITY audit directory."
-    }
-    Write-Host "INFINITY Windows Companion installed and started by explicit request." -ForegroundColor Green
-    Write-Host "Endpoint: https://$($address.ToString()):$Port (mTLS required)"
-    Write-Host "Firewall remote scope: $($validatedRemoteAddresses -join ', ')"
-} else {
-    Write-Host "INFINITY Windows Companion installed but remains STOPPED. No inbound firewall rule was created."
-    Write-Host "After security review, rerun this installer with -StartService to activate it."
-}
+Write-Host "INFINITY Windows Companion installed but remains DISABLED and STOPPED." -ForegroundColor Yellow
+Write-Host "No inbound firewall rule was created. Activation is blocked until a virtual/restricted service identity passes real SCM-token tests."
 Write-Host "Certificate host: $CertificateHostName"
-Write-Host "SCM recovery: restart after 5s, 15s, then 60s after an explicitly started service fails."
-Write-Host "Service identity: LocalSystem with unrestricted service SID enabled; account unchanged."
+Write-Host "Service identity: LocalSystem (temporary, not approved for activation); unrestricted service SID is only an ACL principal, not a privilege reduction."
