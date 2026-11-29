@@ -104,6 +104,7 @@ public sealed class AuthorizedDeviceStore
         ValidateClientCertificate(certificate);
         var pin = CertificatePinning.ComputeSha256Pin(certificate);
         using var revocations = OpenWritableRevocationKey();
+        using var metadataKey = OpenWritableMetadataKey();
         using var key = OpenWritableAuthorizationKey();
         var existing = key.GetValue(pin) as string;
         if (string.Equals(existing, "revoked", StringComparison.Ordinal) ||
