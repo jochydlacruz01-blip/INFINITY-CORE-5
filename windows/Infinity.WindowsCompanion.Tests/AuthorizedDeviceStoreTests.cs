@@ -294,29 +294,11 @@ public sealed class AuthorizedDeviceStoreTests
     }
 
     [Fact]
-    public void AuthenticatedDeviceCanOnlyRevokeItsOwnFingerprint()
+    public void AuthenticatedDeviceCannotRevokeItsOwnAuthorization()
     {
-        if (!OperatingSystem.IsWindows()) return;
-
-        LocalEnrollmentCertificateAuthority.Initialize();
-        using var certificate = CreateIssuedClientCertificate();
-        var path = Path.Combine(Path.GetTempPath(), $"infinity-self-revoke-{Guid.NewGuid():N}.cer");
-        var pin = CertificatePinning.ComputeSha256Pin(certificate);
-        try
-        {
-            File.WriteAllBytes(path, certificate.Export(X509ContentType.Cert));
-            AuthorizedDeviceStore.ApproveFromLocalConsole(path);
-            var store = new AuthorizedDeviceStore();
-            Assert.False(store.RevokeAuthenticatedDevice("not-a-fingerprint"));
-            Assert.True(store.RevokeAuthenticatedDevice(pin));
-            Assert.False(store.IsFingerprintAuthorized(pin));
-            Assert.Equal("revoked", store.GetDevice(pin)?.Status);
-            Assert.False(store.RevokeAuthenticatedDevice(pin));
-        }
-        finally
-        {
-            AuthorizedDeviceStore.RevokeFromLocalConsole(pin);
-            File.Delete(path);
-        }
+        // Permanent device authorization changes are restricted to the elevated
+        // Windows administration console. The runtime store must expose no
+        // authenticated-device revocation method.
+        Assert.Null(typeof(AuthorizedDeviceStore).GetMethod("RevokeAuthenticatedDevice"));
     }
 }
