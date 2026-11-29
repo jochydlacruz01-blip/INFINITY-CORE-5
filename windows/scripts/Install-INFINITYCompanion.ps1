@@ -217,7 +217,12 @@ $sidMatch = [regex]::Match(
     [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
 if (-not $sidMatch.Success) { throw "SCM did not return a valid INFINITY Companion service SID." }
 $serviceSid = $sidMatch.Groups[1].Value
-[Environment]::SetEnvironmentVariable("INFINITY_SERVICE_SID", $serviceSid, "Machine")
+$translatedServiceSid = ([System.Security.Principal.NTAccount]::new("NT SERVICE", $serviceName)).Translate(
+    [System.Security.Principal.SecurityIdentifier]).Value
+if ($translatedServiceSid -ne $serviceSid) {
+    throw "The SCM service SID does not match the NT SERVICE account translation used by the runtime."
+}
+[Environment]::SetEnvironmentVariable("INFINITY_SERVICE_SID", $null, "Machine") # Remove legacy SID environment override; runtime resolves NT SERVICE identity directly.
 
 function Grant-ServiceSidAccess([string]$Path, [string]$Rights) {
     & icacls.exe $Path /grant:r "*$($serviceSid):(OI)(CI)$Rights" /T /C | Out-Null
