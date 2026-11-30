@@ -19,8 +19,16 @@
       </Directory>
     </StandardDirectory>
 
-    <StandardDirectory Id="CommonProgramsFolder">
-      <Directory Id="INFINITYMENUDIR" Name="INFINITY CONNECT" />
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="INFINITYMICROSOFTDIR" Name="Microsoft">
+        <Directory Id="INFINITYWINDOWSDIR" Name="Windows">
+          <Directory Id="INFINITYSTARTMENUDIR" Name="Start Menu">
+            <Directory Id="INFINITYPROGRAMSDIR" Name="Programs">
+              <Directory Id="INFINITYMENUDIR" Name="INFINITY CONNECT" />
+            </Directory>
+          </Directory>
+        </Directory>
+      </Directory>
     </StandardDirectory>
 
     <Feature Id="MainFeature" Title="INFINITY CONNECT" Level="1">
