@@ -369,6 +369,15 @@ public sealed class PersistentEnrollmentRequestStore
                 return;
             if (state == RequestState.Approved)
             {
+                // A request without any issued-certificate material cannot be approved.
+                // Partial or malformed material still fails closed in the integrity reader.
+                var hasIssuedMaterial =
+                    entry.GetValue("issuedClientCertificateDer") is not null ||
+                    entry.GetValue("issuedCertificateChainDer") is not null ||
+                    entry.GetValue("issuedClientCertificateSha256") is not null ||
+                    entry.GetValue("issuedCertificateChainSha256") is not null;
+                if (!hasIssuedMaterial) return;
+
                 var issued = ReadIssuedCertificateFromEntry(entry, requestId);
                 CryptographicOperations.ZeroMemory(issued.ClientCertificateDer);
                 CryptographicOperations.ZeroMemory(issued.CertificateChainDer);
