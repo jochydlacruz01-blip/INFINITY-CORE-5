@@ -2,6 +2,9 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Authentication;
+using System.Net;
+using System.Text;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 
@@ -31,6 +34,30 @@ builder.Host.UseWindowsService(options => options.ServiceName = "INFINITYWindows
 
 var port = builder.Configuration.GetValue("Companion:Port", 7443);
 if (port is < 1024 or > 65535) throw new InvalidOperationException("Companion:Port must be between 1024 and 65535.");
+var enrollmentEnabled = builder.Configuration.GetValue<bool>("Enrollment:Enabled");
+var enrollmentPort = builder.Configuration.GetValue("Enrollment:Port", 7444);
+IPAddress? enrollmentBindAddress = null;
+var enrollmentCompanionId = Guid.Empty;
+EnrollmentRequestStore? enrollmentStore = null;
+var enrollmentRateLimiter = new EnrollmentRateLimiter();
+if (enrollmentEnabled)
+{
+    if (enrollmentPort is < 1024 or > 65535 || enrollmentPort == port)
+        throw new InvalidOperationException("Enrollment:Port must be a separate port between 1024 and 65535.");
+    var bindText = builder.Configuration["Enrollment:BindAddress"];
+    if (!IPAddress.TryParse(bindText, out enrollmentBindAddress) ||
+        !EnrollmentRateLimiter.IsPrivateBindAddress(enrollmentBindAddress!))
+        throw new InvalidOperationException("Enrollment:BindAddress must be a private LAN/VPN IP address, never a public or loopback address.");
+    var companionIdText = builder.Configuration["Enrollment:CompanionDeviceId"];
+    if (!Guid.TryParseExact(companionIdText, "D", out enrollmentCompanionId) ||
+        enrollmentCompanionId == Guid.Empty || enrollmentCompanionId.ToString("D") != companionIdText)
+        throw new InvalidOperationException("Enrollment:CompanionDeviceId must be a canonical non-empty UUID.");
+    var enrollmentStorePath = builder.Configuration["Enrollment:RequestStorePath"]
+        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            "INFINITY", "data", "enrollment-requests.json");
+    enrollmentStore = new EnrollmentRequestStore(enrollmentStorePath);
+}
+
 var serverCertificatePath = builder.Configuration["Companion:ServerCertificatePath"]
     ?? throw new InvalidOperationException("Companion:ServerCertificatePath is required.");
 var caCertificatePath = builder.Configuration["Companion:ClientCaCertificatePath"]
@@ -82,10 +109,33 @@ builder.WebHost.ConfigureKestrel(options =>
                 certificate is not null && certificatePolicy.Validate(certificate);
         });
     });
+    if (enrollmentEnabled)
+    {
+        options.Listen(enrollmentBindAddress!, enrollmentPort, listen =>
+        {
+            listen.UseHttps(https =>
+            {
+                https.ServerCertificate = serverCertificate;
+                https.SslProtocols = SslProtocols.Tls13;
+                https.ClientCertificateMode = ClientCertificateMode.NoCertificate;
+            });
+        });
+    }
 });
 
 var app = builder.Build();
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
+app.Use(async (context, next) =>
+{
+    var enrollmentListener = enrollmentEnabled && context.Connection.LocalPort == enrollmentPort;
+    var enrollmentPath = context.Request.Path.StartsWithSegments("/v1/enrollment");
+    if (enrollmentListener != enrollmentPath)
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+    await next();
+});
 app.Use(async (context, next) =>
 {
     context.Response.Headers.CacheControl = "no-store";
@@ -93,6 +143,10 @@ app.Use(async (context, next) =>
     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     await next();
 });
+
+if (enrollmentEnabled)
+    EnrollmentEndpointMapping.Map(app, enrollmentStore!, enrollmentRateLimiter,
+        clientCaCertificate, expectedCaSha256, enrollmentCompanionId);
 
 app.MapGet("/v1/identity", async (HttpContext context) =>
 {
