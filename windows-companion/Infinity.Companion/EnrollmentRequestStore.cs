@@ -20,6 +20,8 @@ internal sealed class EnrollmentRequestStore
     internal const int MaxProofBytes = 256;
     internal const int MaxCertificateChainBytes = 64 * 1024;
     internal const int MaxChallengeLifetimeSeconds = 300;
+    internal const int MaxPendingRequestLifetimeHours = 24;
+    private const int MaxPendingRequestsPerDevice = 5;
     private const int SchemaVersion = 1;
     private const int MaxStoreBytes = 4 * 1024 * 1024;
     private const int MaxRequests = 5000;
@@ -54,7 +56,8 @@ internal sealed class EnrollmentRequestStore
         ReadOnlySpan<byte> csrDer,
         ReadOnlySpan<byte> proofSignature,
         ReadOnlySpan<byte> challengeNonce,
-        DateTimeOffset challengeExpiresAtUtc)
+        DateTimeOffset challengeExpiresAtUtc,
+        DateTimeOffset requestExpiresAtUtc)
     {
         var now = _timeProvider.GetUtcNow();
         if (requestId == Guid.Empty || !DeviceIdPattern.IsMatch(deviceId ?? "") ||
@@ -63,7 +66,9 @@ internal sealed class EnrollmentRequestStore
             proofSignature.Length is < 8 or > MaxProofBytes ||
             challengeNonce.Length != 32 ||
             challengeExpiresAtUtc <= now ||
-            challengeExpiresAtUtc > now.AddSeconds(MaxChallengeLifetimeSeconds))
+            challengeExpiresAtUtc > now.AddSeconds(MaxChallengeLifetimeSeconds) ||
+            requestExpiresAtUtc <= now ||
+            requestExpiresAtUtc > now.AddHours(MaxPendingRequestLifetimeHours))
             return false;
 
         var nonceHash = Convert.ToHexString(SHA256.HashData(challengeNonce));
@@ -76,6 +81,7 @@ internal sealed class EnrollmentRequestStore
             ExpireDueRequests();
             PruneExpiredNonces();
             if (_ledger.Requests.Count >= MaxRequests ||
+                _ledger.Requests.Count(x => x.DeviceId == deviceId && x.Status == EnrollmentRequestStatus.Pending) >= MaxPendingRequestsPerDevice ||
                 _ledger.Requests.Any(x => x.RequestId == requestId.ToString("D")) ||
                 _ledger.ConsumedNonces.Any(x => x.NonceSha256 == nonceHash))
                 return false;
@@ -89,7 +95,7 @@ internal sealed class EnrollmentRequestStore
                 ProofSignatureBase64 = proof,
                 CsrSha256 = csrHash,
                 CreatedAtUtc = now,
-                ExpiresAtUtc = challengeExpiresAtUtc,
+                ExpiresAtUtc = requestExpiresAtUtc,
                 Status = EnrollmentRequestStatus.Pending
             });
             _ledger.ConsumedNonces.Add(new ConsumedNonce

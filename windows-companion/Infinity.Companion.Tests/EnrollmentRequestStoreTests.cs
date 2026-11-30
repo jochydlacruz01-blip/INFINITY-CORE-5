@@ -16,11 +16,11 @@ public sealed class EnrollmentRequestStoreTests
         try
         {
             var first = new EnrollmentRequestStore(path, time);
-            Assert.True(first.TryCreatePending(id, "tablet-001", Encoding.UTF8.GetBytes("{}"), csr, proof, nonce, time.GetUtcNow().AddMinutes(5)));
+            Assert.True(first.TryCreatePending(id, "tablet-001", Encoding.UTF8.GetBytes("{}"), csr, proof, nonce, time.GetUtcNow().AddMinutes(5), time.GetUtcNow().AddHours(24)));
             var restarted = new EnrollmentRequestStore(path, time);
             Assert.Equal(EnrollmentRequestStatus.Pending, restarted.Get(id)!.Status);
             Assert.False(restarted.TryCreatePending(Guid.NewGuid(), "tablet-002", Encoding.UTF8.GetBytes("{}"), csr, proof, nonce,
-                time.GetUtcNow().AddMinutes(5)));
+                time.GetUtcNow().AddMinutes(5), time.GetUtcNow().AddHours(24)));
             Assert.True(restarted.TryGetPendingMaterial(id, out var material));
             Assert.Equal(Encoding.UTF8.GetBytes("{}"), material!.ChallengePayload);
             Assert.Equal(csr, material.CsrDer);
@@ -39,7 +39,7 @@ public sealed class EnrollmentRequestStoreTests
         {
             var store = new EnrollmentRequestStore(path, time);
             Assert.True(store.TryCreatePending(id, "tablet-003", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8],
-                new byte[32], time.GetUtcNow().AddMinutes(1)));
+                new byte[32], time.GetUtcNow().AddMinutes(5), time.GetUtcNow().AddMinutes(1)));
             time.Advance(TimeSpan.FromMinutes(2));
             Assert.Equal(EnrollmentRequestStatus.Expired, store.Get(id)!.Status);
             Assert.False(store.Approve(id, new byte[] { 1, 2, 3 }));
@@ -59,7 +59,7 @@ public sealed class EnrollmentRequestStoreTests
         {
             var store = new EnrollmentRequestStore(path, time);
             Assert.True(store.TryCreatePending(id, "tablet-004", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8],
-                RandomNumberGenerator.GetBytes(32), time.GetUtcNow().AddMinutes(5)));
+                RandomNumberGenerator.GetBytes(32), time.GetUtcNow().AddMinutes(5), time.GetUtcNow().AddHours(24)));
             Assert.Null(store.GetApprovedCertificateChain(id));
             Assert.True(store.Approve(id, certificate));
             Assert.Equal(certificate, store.GetApprovedCertificateChain(id));
@@ -78,7 +78,7 @@ public sealed class EnrollmentRequestStoreTests
         {
             var store = new EnrollmentRequestStore(path, time);
             Assert.True(store.TryCreatePending(id, "tablet-005", Encoding.UTF8.GetBytes("{}"), new byte[] { 1, 2 }, new byte[8],
-                RandomNumberGenerator.GetBytes(32), time.GetUtcNow().AddMinutes(5)));
+                RandomNumberGenerator.GetBytes(32), time.GetUtcNow().AddMinutes(5), time.GetUtcNow().AddHours(24)));
             Assert.True(store.Reject(id));
             Assert.False(store.TryGetPendingMaterial(id, out _));
             Assert.False(store.Approve(id, new byte[] { 1 }));
@@ -95,13 +95,14 @@ public sealed class EnrollmentRequestStoreTests
         try
         {
             var store = new EnrollmentRequestStore(path, time);
-            var expires = time.GetUtcNow().AddMinutes(5);
-            Assert.False(store.TryCreatePending(Guid.NewGuid(), "bad id", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[32], expires));
-            Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[0], new byte[8], new byte[32], expires));
-            Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[7], new byte[32], expires));
-            Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[31], expires));
-            Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[32], expires.AddSeconds(1)));
-            Assert.False(store.TryCreatePending(Guid.Empty, "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[32], expires));
+            var challengeExpires = time.GetUtcNow().AddMinutes(5);
+            var requestExpires = time.GetUtcNow().AddHours(24);
+            Assert.False(store.TryCreatePending(Guid.NewGuid(), "bad id", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[32], challengeExpires, requestExpires));
+            Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[0], new byte[8], new byte[32], challengeExpires, requestExpires));
+            Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[7], new byte[32], challengeExpires, requestExpires));
+            Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[31], challengeExpires, requestExpires));
+            Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[32], challengeExpires.AddSeconds(1), requestExpires));
+            Assert.False(store.TryCreatePending(Guid.Empty, "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[32], challengeExpires, requestExpires));
         }
         finally { DeletePath(path); }
     }
