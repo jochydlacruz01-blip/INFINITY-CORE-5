@@ -71,8 +71,9 @@ internal object InfinityConnectPairingChallengeV1 {
             // A pinned certificate must explicitly authorize certificate signing; absent KeyUsage is not trusted.
             if (usage == null || usage.size <= 5 || !usage[5]) return false
             val key = cert.publicKey as? ECPublicKey ?: return false
-            if (key.params.curve.field.fieldSize != 384) return false
-            Signature.getInstance("SHA384withECDSA").run {
+            // Windows local CA generation and CSR issuance are ECDSA P-256 / SHA-256.
+            if (key.params.curve.field.fieldSize != 256) return false
+            Signature.getInstance("SHA256withECDSA").run {
                 initVerify(key)
                 update(signatureInput(challenge))
                 verify(challenge.signature)

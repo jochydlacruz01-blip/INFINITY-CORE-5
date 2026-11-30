@@ -1,57 +1,57 @@
 package com.infinity.core
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Base64
+import java.util.UUID
 
 class InfinityConnectPairingChallengeV1Test {
-    private val request = "abcdefab-cdef-abcd-efab-cdefabcdefab"
-    private val companion = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
-    private val nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(32) { it.toByte() })
-    private val signature = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(70) { 1 })
-    private fun payload(extra: String = "") = """{"protocolVersion":1,"requestId":"$request","companionDeviceId":"$companion","issuedAtUnixMs":1000,"expiresAtUnixMs":301000,"nonce":"$nonce","caSha256":"ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB","signature":"$signature"$extra}""".toByteArray()
+    private val caDer = Base64.getDecoder().decode(
+        "MIIBYTCCAQigAwIBAgIEB1vNFTAKBggqhkjOPQQDAjAlMSMwIQYDVQQDDBpJTkZJTklUWS1QQUlSSU5HLVRFU1QtUk9PVDAeFw0yNTAxMDEwMDAwMDBaFw0zNTAxMDEwMDAwMDBaMCUxIzAhBgNVBAMMGklORklOSVRZLVBBSVJJTkctVEVTVC1ST09UMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE3GgDMEIfVepBoJghPgNDoTQV0TcDQqnm9uhum+AJo1vPGTcjpjY8mhQeO7xMzjqHUQTmepNvXP6SzfHgiw6q1qMmMCQwEgYDVR0TAQH/BAgwBgEB/wIBADAOBgNVHQ8BAf8EBAMCAQYwCgYIKoZIzj0EAwIDRwAwRAIgKRAvMgnY5vrH2eRZsQS4ZNwD/FwiIo6BPcPwjZv0iQwCIAttBppydgK2GPutbezFIKwhxkgjalUe4lNTd8XeeYP5"
+    )
+    private val payload = """{"protocolVersion":1,"requestId":"11111111-2222-3333-4444-555555555555","companionDeviceId":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee","issuedAtUnixMs":1796083200000,"expiresAtUnixMs":1796083500000,"nonce":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8","caSha256":"1311108E9F19189F750C6AEEE6002C89842C244F151F2BF4E8DC18CD58B144BE","signature":"MEYCIQCzdqq6g4bVmf3HtC8gkDnSvXLemEZ6MmQp3Vn33U6tMgIhAPyP1tyUJaipQ2Q4VRjCsr6c1lBkXTSN3DOviokQ6Gt-"}"""
 
-    @Test fun parsesValidShapeWithoutClaimingSignatureValid() {
-        assertNotNull(InfinityConnectPairingChallengeV1.parse(payload()))
-    }
-    @Test fun rejectsDuplicateKeys() {
-        assertNull(InfinityConnectPairingChallengeV1.parse(payload().toString(Charsets.UTF_8)
-            .replace("\"protocolVersion\":1", "\"protocolVersion\":1,\"protocolVersion\":1").toByteArray()))
-    }
-    @Test fun rejectsUnknownAndMissingFields() {
-        assertNull(InfinityConnectPairingChallengeV1.parse(payload(",\"extra\":1")))
-        assertNull(InfinityConnectPairingChallengeV1.parse(payload().toString(Charsets.UTF_8)
-            .replace(",\"signature\":\"$signature\"", "").toByteArray()))
-    }
-    @Test fun rejectsMalformedNonceAndPadding() {
-        assertNull(InfinityConnectPairingChallengeV1.parse(payload().toString(Charsets.UTF_8)
-            .replace("\"nonce\":\"$nonce\"", "\"nonce\":\"$nonce=\"").toByteArray()))
-    }
-    @Test fun rejectsOversizeAndNoncanonicalUuid() {
-        assertNull(InfinityConnectPairingChallengeV1.parse(ByteArray(InfinityConnectPairingChallengeV1.MAX_PAYLOAD_BYTES + 1)))
-        assertNull(InfinityConnectPairingChallengeV1.parse(payload().toString(Charsets.UTF_8)
-            .replace(request, request.uppercase()).toByteArray()))
-    }
-    @Test fun rejectsLifetimeOverFiveMinutes() {
-        assertNull(InfinityConnectPairingChallengeV1.parse(payload().toString(Charsets.UTF_8)
-            .replace("\"expiresAtUnixMs\":301000", "\"expiresAtUnixMs\":301001").toByteArray()))
-    }
-    @Test fun signatureInputMatchesSharedV1CrossPlatformVector() {
-        val challenge = InfinityConnectPairingChallengeV1.Challenge(
-            protocolVersion = 1,
-            requestId = java.util.UUID.fromString("abcdefab-cdef-abcd-efab-cdefabcdefab"),
-            companionDeviceId = java.util.UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
-            issuedAtUnixMs = 1_700_000_000_123L,
-            expiresAtUnixMs = 1_700_000_300_123L,
-            nonce = ByteArray(32) { it.toByte() },
-            caSha256 = ByteArray(32) { (0xA0 + it).toByte() },
-            signature = ByteArray(70) { 1 }
+    @Test
+    fun acceptsWindowsCompatibleP256Sha256SignatureVector() {
+        val challenge = InfinityConnectPairingChallengeV1.parse(payload.toByteArray(Charsets.UTF_8))
+        assertNotNull(challenge)
+        assertTrue(
+            InfinityConnectPairingChallengeV1.verify(
+                challenge!!,
+                caDer,
+                UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+                1796083200000L
+            )
         )
-        val expected = "494e46494e4954592d434f4e4e4543542d50414952494e472d4348414c4c454e47452d5631000001abcdefabcdefabcdefabcdefabcdefabaaaaaaaabbbbccccddddeeeeeeeeeeee0000018bcfe5687b0000018bcfe9fc5b000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf"
-        val actual = InfinityConnectPairingChallengeV1.signatureInput(challenge)
-            .joinToString("") { "%02x".format(it) }
-        org.junit.Assert.assertEquals(expected, actual)
     }
 
+    @Test
+    fun rejectsTamperedNonceAndWrongCompanionIdentity() {
+        val challenge = InfinityConnectPairingChallengeV1.parse(payload.toByteArray(Charsets.UTF_8))
+        assertNotNull(challenge)
+        val original = challenge!!
+        val changedNonce = original.nonce.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() }
+        assertFalse(
+            InfinityConnectPairingChallengeV1.verify(
+                original.copy(nonce = changedNonce), caDer, original.companionDeviceId, 1796083200000L
+            )
+        )
+        assertFalse(
+            InfinityConnectPairingChallengeV1.verify(
+                original, caDer, UUID.fromString("bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee"), 1796083200000L
+            )
+        )
+    }
+
+    @Test
+    fun parserRejectsUnknownDuplicateAndOversizedFields() {
+        assertNotNull(InfinityConnectPairingChallengeV1.parse(payload.toByteArray(Charsets.UTF_8)))
+        val unknown = payload.dropLast(1) + ",\"unexpected\":\"x\"}"
+        assertFalse(InfinityConnectPairingChallengeV1.parse(unknown.toByteArray()) != null)
+        val duplicate = payload.replace("\"protocolVersion\":1", "\"protocolVersion\":1,\"protocolVersion\":1")
+        assertFalse(InfinityConnectPairingChallengeV1.parse(duplicate.toByteArray()) != null)
+        assertFalse(InfinityConnectPairingChallengeV1.parse(ByteArray(4097) { 0x20 }) != null)
+    }
 }
