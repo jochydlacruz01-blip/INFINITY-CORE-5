@@ -802,6 +802,15 @@ internal class InfinityConnectMtlsTransport(
             output.toByteArray()
         }
 
+    /** Server-auth-only TLS 1.3 context for the isolated enrollment listener. No client key or certificate is presented. */
+    internal fun createEnrollmentTls13Context(trustedServerSha256: String): SSLContext {
+        val serverPin = normalizePin(trustedServerSha256)
+            ?: throw IllegalArgumentException("A valid Windows server SHA-256 fingerprint is required.")
+        return SSLContext.getInstance("TLSv1.3").apply {
+            init(null, arrayOf<TrustManager>(PinnedServerTrustManager(serverPin)), null)
+        }
+    }
+
     internal fun createPinnedTls13Context(
         clientKeyAlias: String,
         trustedServerSha256: String
