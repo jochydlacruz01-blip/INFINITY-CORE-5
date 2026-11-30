@@ -43,7 +43,7 @@ public sealed class TailscaleDiscoveryTests
     [InlineData("-invalid.tailnet.ts.net", null)]
     public void NormalizesOnlyValidMagicDnsNames(string dnsName, string? expected)
     {
-        var json = $"""
+        var json = $$"""
         {
           "BackendState": "Running",
           "Self": {
