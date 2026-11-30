@@ -118,6 +118,41 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Build INFINITY CONNECT x64 MSI package
+        run: dotnet build .\\windows\\Infinity.WindowsInstaller.Package\\Infinity.WindowsInstaller.Package.wixproj --configuration Release
+
+      - name: Validate and stage INFINITY CONNECT MSI
+        shell: pwsh
+        run: |
+          $packageDir = ".\\windows\\Infinity.WindowsInstaller.Package\\bin\\Release"
+          $msi = Get-ChildItem -Path $packageDir -Filter "*.msi" -File -Recurse |
+            Sort-Object LastWriteTimeUtc -Descending |
+            Select-Object -First 1
+          if ($null -eq $msi -or $msi.Length -lt 1MB) {
+            throw "WiX did not produce a non-empty INFINITY CONNECT MSI package."
+          }
+          $stream = [IO.File]::OpenRead($msi.FullName)
+          try {
+            $header = New-Object byte[] 8
+            if ($stream.Read($header, 0, 8) -ne 8) { throw "MSI header is incomplete." }
+          } finally { $stream.Dispose() }
+          $expected = [byte[]](0xD0,0xCF,0x11,0xE0,0xA1,0xB1,0x1A,0xE1)
+          if (-not [Linq.Enumerable]::SequenceEqual[byte]($header, $expected)) {
+            throw "The generated file does not have the Windows Installer compound-file signature."
+          }
+          New-Item -ItemType Directory -Force -Path ".\\artifacts\\infinity-connect-msi" | Out-Null
+          Copy-Item -LiteralPath $msi.FullName -Destination ".\\artifacts\\infinity-connect-msi\\INFINITY-CONNECT-0.11.0-x64.msi" -Force
+          Get-Item ".\\artifacts\\infinity-connect-msi\\INFINITY-CONNECT-0.11.0-x64.msi" |
+            Select-Object Name, Length, LastWriteTimeUtc | Format-List
+
+      - name: Upload INFINITY CONNECT MSI package
+        uses: actions/upload-artifact@v7
+        with:
+          name: INFINITY-CONNECT-MSI-PAYLOAD-x64
+          path: artifacts/infinity-connect-msi/INFINITY-CONNECT-0.11.0-x64.msi
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Include service installation scripts and guide
         shell: pwsh
         run: |
