@@ -52,8 +52,10 @@
           </StackPanel>
         </Border>
         <Border Background="#102C3B" CornerRadius="12" Padding="18">
-          <TextBlock Text="PRIVACIDAD Y SEGURIDAD" Foreground="#8EDFFF" FontWeight="Bold" FontSize="12"/>
+          <StackPanel>
+            <TextBlock Text="PRIVACIDAD Y SEGURIDAD" Foreground="#8EDFFF" FontWeight="Bold" FontSize="12"/>
           <TextBlock Text="• No solicitaremos tu IP ni puerto manualmente.&#10;• No guardaremos contraseñas de Tailscale.&#10;• No se habilitará el puerto 3389 público.&#10;• La aprobación de la PC será local y explícita." TextWrapping="Wrap" Margin="0,10,0,0" LineHeight="23"/>
+          </StackPanel>
         </Border>
         <TextBlock x:Name="OverallStatus" Text="Ejecuta la comprobación para continuar." Foreground="#AAB8CC" TextWrapping="Wrap" Margin="0,16,0,0"/>
       </StackPanel>
