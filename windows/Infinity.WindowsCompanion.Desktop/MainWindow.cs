@@ -32,6 +32,12 @@ public sealed class MainWindow : Window
     };
     private readonly TextBlock serviceState = new() { FontSize = 16, FontWeight = FontWeights.SemiBold };
     private readonly TextBlock configState = new() { Foreground = Brushes.LightGray, Margin = new Thickness(0, 5, 0, 0) };
+    private readonly TextBlock tailscaleState = new()
+    {
+        Foreground = Brushes.LightGray,
+        TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(0, 6, 0, 0)
+    };
     private readonly TextBlock feedback = new() { Foreground = Brushes.LightGray, Margin = new Thickness(0, 12, 0, 0), TextWrapping = TextWrapping.Wrap };
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(8) };
     private bool refreshing;
@@ -48,6 +54,7 @@ public sealed class MainWindow : Window
         Foreground = Brushes.White;
 
         var root = new Grid { Margin = new Thickness(22) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -68,6 +75,7 @@ public sealed class MainWindow : Window
 
         var toolbar = new WrapPanel { Margin = new Thickness(0, 18, 0, 14), Background = new SolidColorBrush(Color.FromRgb(23, 32, 51)) };
         AddButton(toolbar, "Actualizar", RefreshAsync);
+        AddButton(toolbar, "Detectar Tailscale", RefreshAsync);
         AddButton(toolbar, "Iniciar servicio", StartServiceAsync);
         AddButton(toolbar, "Detener servicio", StopServiceAsync);
         AddButton(toolbar, "Inicializar CA local", InitializeEnrollmentCaAsync);
@@ -79,10 +87,39 @@ public sealed class MainWindow : Window
         Grid.SetRow(toolbar, 1);
         root.Children.Add(toolbar);
 
-        Grid.SetRow(devices, 2);
+        var networkCard = new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(23, 32, 51)),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(42, 62, 91)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(14),
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        var networkPanel = new StackPanel();
+        networkPanel.Children.Add(new TextBlock
+        {
+            Text = "RED PRIVADA · TAILSCALE",
+            FontWeight = FontWeights.SemiBold,
+            Foreground = Brushes.DeepSkyBlue
+        });
+        tailscaleState.Text = "Comprobando el estado local de Tailscale…";
+        networkPanel.Children.Add(tailscaleState);
+        networkPanel.Children.Add(new TextBlock
+        {
+            Text = "Las direcciones detectadas son referencias de transporte; no autentican la PC ni sustituyen el emparejamiento.",
+            Foreground = Brushes.Gray,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 5, 0, 0)
+        });
+        networkCard.Child = networkPanel;
+        Grid.SetRow(networkCard, 2);
+        root.Children.Add(networkCard);
+
+        Grid.SetRow(devices, 3);
         root.Children.Add(devices);
         feedback.Text = "La administración local requiere privilegios de administrador. Las funciones remotas permanecen deshabilitadas hasta superar la aceptación física.";
-        Grid.SetRow(feedback, 3);
+        Grid.SetRow(feedback, 4);
         root.Children.Add(feedback);
         Content = root;
 
@@ -120,6 +157,21 @@ public sealed class MainWindow : Window
             devices.ItemsSource = currentDevices;
             serviceState.Text = $"Servicio: {service.State}";
             configState.Text = ConfigurationSummary();
+            try
+            {
+                var node = await TailscaleDiscovery.DiscoverLocalNodeAsync();
+                tailscaleState.Text = $"Conectado · {node.HostName}\nDirecciones privadas: {string.Join(", ", node.Addresses)}";
+                tailscaleState.Foreground = Brushes.LightGreen;
+            }
+            catch (Exception networkError) when (
+                networkError is FileNotFoundException ||
+                networkError is InvalidOperationException ||
+                networkError is TimeoutException ||
+                networkError is System.ComponentModel.Win32Exception)
+            {
+                tailscaleState.Text = $"No disponible: {networkError.Message}";
+                tailscaleState.Foreground = Brushes.Orange;
+            }
             feedback.Text = $"Dispositivos: {currentDevices.Count} · Última actualización: {DateTimeOffset.Now:T}";
         }
         catch (Exception error)
