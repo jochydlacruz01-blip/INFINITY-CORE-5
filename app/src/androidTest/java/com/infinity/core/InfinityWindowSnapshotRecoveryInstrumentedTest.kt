@@ -137,9 +137,9 @@ class InfinityWindowSnapshotRecoveryInstrumentedTest {
         val uri = android.net.Uri.parse("content://invalid.infinity.test/not-granted")
         assertFalse(infinityHasPersistedWallpaperReadPermission(context, uri))
         assertFalse(infinityTakePersistableWallpaperReadPermission(context, uri))
-        prefs.edit().putString(infinityVirtualDesktopWallpaperKey(2), uri.toString()).commit()
-        assertEquals(uri.toString(),
-            prefs.getString(infinityVirtualDesktopWallpaperKey(2), null))
+        val workspaceWallpaperKey = "workspace_wallpaper_uri_2"
+        prefs.edit().putString(workspaceWallpaperKey, uri.toString()).commit()
+        assertEquals(uri.toString(), prefs.getString(workspaceWallpaperKey, null))
         assertFalse(infinityHasPersistedWallpaperReadPermission(context, uri))
     }
 
