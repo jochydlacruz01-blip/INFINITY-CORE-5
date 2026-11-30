@@ -89,7 +89,7 @@ fun InfinityAdvancedPanel(
     }
     val overviewState by overviewPresenter.state.collectAsState()
     val overview = (overviewState as? InfinityAdvancedOverviewUiState.Content)?.snapshot
-    val themeBackgroundStops = infinityAdvancedThemeBackgroundStops(themeId, lightMode = false)
+    val themeBackgroundStops = infinityAdvancedThemeBackgroundStops(themeId)
     val AdvancedBackground = when (desktopTheme) {
         "windows11" -> Color(0xF21B3554)
         else -> themeBackgroundStops.first().copy(alpha = .95f)
