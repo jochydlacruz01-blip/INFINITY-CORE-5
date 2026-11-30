@@ -113,6 +113,123 @@ public sealed class PersistentEnrollmentRequestStore
         return result.OrderBy(item => item.ReceivedAtUnixMs).ToArray();
     }
 
+    public sealed record IssuedCertificateRecord(
+        Guid RequestId,
+        string CsrSha256,
+        string ClientCertificateSha256,
+        string AuthoritySha256,
+        long IssuedAtUnixMs,
+        byte[] ClientCertificateDer,
+        byte[] CertificateChainDer);
+
+    /// <summary>
+    /// Durably records the public certificate material before local approval/export.
+    /// Repeating the exact write is idempotent; a different certificate for the same
+    /// request is rejected so recovery can never silently replace an issued identity.
+    /// </summary>
+    public bool SaveIssuedCertificate(
+        Guid requestId,
+        string csrSha256,
+        byte[] clientCertificateDer,
+        byte[] certificateChainDer,
+        string clientCertificateSha256,
+        string authoritySha256,
+        long issuedAtUnixMs)
+    {
+        if (requestId == Guid.Empty) throw new ArgumentException("Request ID is required.", nameof(requestId));
+        ArgumentNullException.ThrowIfNull(clientCertificateDer);
+        ArgumentNullException.ThrowIfNull(certificateChainDer);
+        if (!IsSha256(csrSha256) || !IsSha256(clientCertificateSha256) || !IsSha256(authoritySha256) ||
+            clientCertificateDer.Length is <= 0 or > 16 * 1024 ||
+            certificateChainDer.Length is <= 0 or > 64 * 1024 ||
+            issuedAtUnixMs < 0 ||
+            !CryptographicOperations.FixedTimeEquals(
+                SHA256.HashData(clientCertificateDer), Convert.FromHexString(clientCertificateSha256)))
+            throw new CryptographicException("Issued certificate metadata or public DER material is invalid.");
+
+        var saved = false;
+        WithExclusiveRoot(root =>
+        {
+            using var entry = root.OpenSubKey(requestId.ToString("N"), writable: true);
+            if (entry is null) throw new InvalidOperationException("Enrollment request does not exist.");
+            if (!string.Equals(entry.GetValue("state") as string, RequestState.Pending.ToString(), StringComparison.Ordinal))
+                throw new InvalidOperationException("Only a pending enrollment request can store issued certificate material.");
+            if (!string.Equals(entry.GetValue("csrSha256") as string, csrSha256, StringComparison.OrdinalIgnoreCase))
+                throw new CryptographicException("Issued certificate does not match the persisted CSR.");
+
+            var existingCertificate = entry.GetValue("issuedClientCertificateDer") as string;
+            var existingChain = entry.GetValue("issuedCertificateChainDer") as string;
+            if (existingCertificate is not null || existingChain is not null)
+            {
+                if (existingCertificate is null || existingChain is null ||
+                    !string.Equals(entry.GetValue("issuedClientCertificateSha256") as string, clientCertificateSha256, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(entry.GetValue("issuedAuthoritySha256") as string, authoritySha256, StringComparison.OrdinalIgnoreCase) ||
+                    !CryptographicOperations.FixedTimeEquals(
+                        SHA256.HashData(Convert.FromBase64String(existingCertificate)), SHA256.HashData(clientCertificateDer)) ||
+                    !CryptographicOperations.FixedTimeEquals(
+                        SHA256.HashData(Convert.FromBase64String(existingChain)), SHA256.HashData(certificateChainDer)))
+                    throw new CryptographicException("A different certificate is already bound to this enrollment request.");
+                return;
+            }
+
+            entry.SetValue("issuedCsrSha256", csrSha256.ToUpperInvariant(), RegistryValueKind.String);
+            entry.SetValue("issuedClientCertificateSha256", clientCertificateSha256.ToUpperInvariant(), RegistryValueKind.String);
+            entry.SetValue("issuedAuthoritySha256", authoritySha256.ToUpperInvariant(), RegistryValueKind.String);
+            entry.SetValue("issuedAtUnixMs", issuedAtUnixMs, RegistryValueKind.QWord);
+            entry.SetValue("issuedClientCertificateDer", Convert.ToBase64String(clientCertificateDer), RegistryValueKind.String);
+            entry.SetValue("issuedCertificateChainDer", Convert.ToBase64String(certificateChainDer), RegistryValueKind.String);
+            entry.Flush();
+            root.Flush();
+            saved = true;
+        });
+        return saved;
+    }
+
+    public IssuedCertificateRecord? GetIssuedCertificate(Guid requestId)
+    {
+        if (requestId == Guid.Empty) throw new ArgumentException("Request ID is required.", nameof(requestId));
+        IssuedCertificateRecord? result = null;
+        WithExclusiveRoot(root =>
+        {
+            using var entry = root.OpenSubKey(requestId.ToString("N"), writable: false);
+            if (entry is null) return;
+            var csrHash = entry.GetValue("issuedCsrSha256") as string;
+            var clientHash = entry.GetValue("issuedClientCertificateSha256") as string;
+            var authorityHash = entry.GetValue("issuedAuthoritySha256") as string;
+            var certificateText = entry.GetValue("issuedClientCertificateDer") as string;
+            var chainText = entry.GetValue("issuedCertificateChainDer") as string;
+            if (csrHash is null && clientHash is null && authorityHash is null &&
+                certificateText is null && chainText is null) return;
+            if (!IsSha256(csrHash) || !IsSha256(clientHash) || !IsSha256(authorityHash) ||
+                !string.Equals(entry.GetValue("csrSha256") as string, csrHash, StringComparison.OrdinalIgnoreCase) ||
+                !long.TryParse(entry.GetValue("issuedAtUnixMs")?.ToString(), out var issuedAt) ||
+                string.IsNullOrEmpty(certificateText) || string.IsNullOrEmpty(chainText))
+                throw new CryptographicException("Persisted issued certificate metadata is malformed.");
+            byte[] certificateDer;
+            byte[] chainDer;
+            try
+            {
+                certificateDer = Convert.FromBase64String(certificateText);
+                chainDer = Convert.FromBase64String(chainText);
+            }
+            catch (FormatException error)
+            {
+                throw new CryptographicException("Persisted issued certificate DER is malformed.", error);
+            }
+            if (certificateDer.Length is <= 0 or > 16 * 1024 ||
+                chainDer.Length is <= 0 or > 64 * 1024 ||
+                !CryptographicOperations.FixedTimeEquals(SHA256.HashData(certificateDer), Convert.FromHexString(clientHash)))
+            {
+                CryptographicOperations.ZeroMemory(certificateDer);
+                CryptographicOperations.ZeroMemory(chainDer);
+                throw new CryptographicException("Persisted issued certificate integrity check failed.");
+            }
+            result = new IssuedCertificateRecord(
+                requestId, csrHash, clientHash, authorityHash, issuedAt, certificateDer, chainDer);
+        });
+        return result;
+    }
+
     public bool SetState(Guid requestId, RequestState state)
     {
         if (requestId == Guid.Empty) throw new ArgumentException("Request ID is required.", nameof(requestId));

@@ -54,6 +54,45 @@ public sealed class PersistentEnrollmentRequestStoreTests : IDisposable
         CryptographicOperations.ZeroMemory(csr);
     }
 
+    [Fact]
+    public void PersistsIssuedCertificateAndMakesExactRetryIdempotent()
+    {
+        var csr = RandomNumberGenerator.GetBytes(96);
+        var certificate = RandomNumberGenerator.GetBytes(512);
+        var chain = RandomNumberGenerator.GetBytes(1024);
+        var csrHash = Convert.ToHexString(SHA256.HashData(csr));
+        var certificateHash = Convert.ToHexString(SHA256.HashData(certificate));
+        var authorityHash = new string('C', 64);
+        var request = new PairingRequestV1.VerifiedRequest(
+            Guid.NewGuid(), Guid.NewGuid(), csr, csrHash, new string('D', 64),
+            DateTimeOffset.UtcNow.AddMinutes(3).ToUnixTimeMilliseconds());
+        var store = new PersistentEnrollmentRequestStore(registryPath);
+        store.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+        Assert.True(store.SaveIssuedCertificate(request.RequestId, csrHash, certificate, chain,
+            certificateHash, authorityHash, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        var reopened = new PersistentEnrollmentRequestStore(registryPath);
+        var persisted = Assert.IsType<PersistentEnrollmentRequestStore.IssuedCertificateRecord>(
+            reopened.GetIssuedCertificate(request.RequestId));
+        Assert.Equal(certificate, persisted.ClientCertificateDer);
+        Assert.Equal(chain, persisted.CertificateChainDer);
+        Assert.False(reopened.SaveIssuedCertificate(request.RequestId, csrHash, certificate, chain,
+            certificateHash, authorityHash, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+
+        var replacement = RandomNumberGenerator.GetBytes(512);
+        Assert.Throws<CryptographicException>(() => reopened.SaveIssuedCertificate(
+            request.RequestId, csrHash, replacement, chain,
+            Convert.ToHexString(SHA256.HashData(replacement)), authorityHash,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+
+        CryptographicOperations.ZeroMemory(persisted.ClientCertificateDer);
+        CryptographicOperations.ZeroMemory(persisted.CertificateChainDer);
+        CryptographicOperations.ZeroMemory(csr);
+        CryptographicOperations.ZeroMemory(certificate);
+        CryptographicOperations.ZeroMemory(chain);
+        CryptographicOperations.ZeroMemory(replacement);
+    }
+
     public void Dispose()
     {
         try { Registry.LocalMachine.DeleteSubKeyTree(registryPath, throwOnMissingSubKey: false); }
