@@ -389,6 +389,19 @@ public sealed class MainWindow : Window
             }
             finally { CryptographicOperations.ZeroMemory(caDer); }
 
+            // Persist the cryptographically verified request before any interactive UI.
+            // The original five-minute challenge is already consumed; recovery uses the durable queue.
+            var enrollmentQueue = new PersistentEnrollmentRequestStore();
+            try
+            {
+                enrollmentQueue.SavePending(verified, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(verified.CsrDer);
+                throw;
+            }
+
             var confirmation =
                 $"Se verificó la solicitud y se consumió su desafío de un solo uso.\n\n" +
                 $"ID Android: {verified.AndroidDeviceId:D}\n" +
@@ -396,12 +409,13 @@ public sealed class MainWindow : Window
                 $"SHA-256 del CSR: {verified.CsrSha256}\n" +
                 $"SHA-256 de la clave pública: {verified.PublicKeySha256}\n" +
                 $"Vence: {DateTimeOffset.FromUnixTimeMilliseconds(verified.ChallengeExpiresAtUnixMs):O}\n\n" +
-                "¿Apruebas emitir una identidad para este dispositivo? Si rechazas, el desafío queda consumido y habrá que generar un QR nuevo.";
+                "¿Apruebas emitir una identidad para este dispositivo? La solicitud verificada quedará guardada para recuperación local.";
             if (MessageBox.Show(this, confirmation, "Aprobación local INFINITY CONNECT",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
             {
-                CryptographicOperations.ZeroMemory(verified.CsrDer);
-                feedback.Text = "Solicitud rechazada. El desafío fue consumido y no podrá reutilizarse.";
+                try { enrollmentQueue.SetState(verified.RequestId, PersistentEnrollmentRequestStore.RequestState.Rejected); }
+                finally { CryptographicOperations.ZeroMemory(verified.CsrDer); }
+                feedback.Text = "Solicitud rechazada localmente. El desafío permanece consumido.";
                 return Task.CompletedTask;
             }
 
@@ -416,7 +430,7 @@ public sealed class MainWindow : Window
             if (save.ShowDialog(this) != true)
             {
                 CryptographicOperations.ZeroMemory(verified.CsrDer);
-                feedback.Text = "Exportación cancelada. El desafío ya fue consumido; genera un QR nuevo para reintentar.";
+                feedback.Text = "Exportación cancelada. La solicitud verificada permanece pendiente y puede recuperarse desde la cola local.";
                 return Task.CompletedTask;
             }
 
@@ -445,7 +459,8 @@ public sealed class MainWindow : Window
                 if (MessageBox.Show(this, finalApproval, "Confirmación final de autorización",
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 {
-                    feedback.Text = "Certificado emitido pero NO autorizado. No se instaló en Android.";
+                    enrollmentQueue.SetState(verified.RequestId, PersistentEnrollmentRequestStore.RequestState.Rejected);
+                    feedback.Text = "Certificado emitido pero NO autorizado. La solicitud quedó cerrada localmente; no se instaló en Android.";
                     return Task.CompletedTask;
                 }
 
@@ -470,6 +485,11 @@ public sealed class MainWindow : Window
                     throw;
                 }
 
+                if (!enrollmentQueue.SetState(verified.RequestId, PersistentEnrollmentRequestStore.RequestState.Approved))
+                {
+                    AuthorizedDeviceStore.RevokeFromLocalConsole(issued.ClientCertificateSha256);
+                    throw new InvalidOperationException("No se pudo cerrar la solicitud como aprobada; el certificado recién autorizado fue revocado por seguridad.");
+                }
                 feedback.Text = $"Dispositivo {verified.AndroidDeviceId:D} aprobado localmente. Importa la cadena guardada en Android.";
                 MessageBox.Show(this,
                     $"Emparejamiento aprobado.\n\nCadena exportada: {save.FileName}\nHuella del certificado: {issued.ClientCertificateSha256}",
