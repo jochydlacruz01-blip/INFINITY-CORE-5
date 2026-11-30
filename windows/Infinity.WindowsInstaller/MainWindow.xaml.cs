@@ -57,13 +57,15 @@ public partial class MainWindow : Window
         var tailscale = FindTailscale();
         if (tailscale is null)
         {
-            TailscaleDetail.Text = "No se encontró Tailscale. El asistente podrá ofrecer su instalación oficial en una etapa posterior.";
-            checks.Add(new PreflightCheck { Icon = "○", Title = "Tailscale", Detail = "No instalado; no bloquea esta comprobación inicial.", Status = "PENDIENTE", StatusBrush = Brushes.Goldenrod });
+            TailscaleDetail.Text = "Tailscale no está instalado. Puedes abrir su página oficial, instalarlo con su asistente gráfico e iniciar sesión en la misma red privada que usarás en tu tablet.";
+            TailscaleDownloadButton.Visibility = Visibility.Visible;
+            checks.Add(new PreflightCheck { Icon = "○", Title = "Tailscale", Detail = "Pendiente: instala Tailscale e inicia sesión en la misma red privada de tu tablet.", Status = "PENDIENTE", StatusBrush = Brushes.Goldenrod });
         }
         else
         {
             var state = await ReadTailscaleStateAsync(tailscale);
             TailscaleDetail.Text = state ?? "Tailscale detectado; no fue posible confirmar todavía el estado de la red privada.";
+            TailscaleDownloadButton.Visibility = Visibility.Collapsed;
             checks.Add(new PreflightCheck { Icon = "✓", Title = "Tailscale", Detail = tailscale, Status = "DETECTADO", StatusBrush = Brushes.LightGreen });
         }
 
@@ -125,6 +127,23 @@ public partial class MainWindow : Window
     }
 
     private async void Rescan_Click(object sender, RoutedEventArgs e) => await RunPreflightAsync();
+
+    private void TailscaleDownload_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("https://tailscale.com/download/windows")
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            MessageBox.Show(this,
+                "No se pudo abrir el navegador. Visita https://tailscale.com/download/windows desde tu navegador e instala Tailscale con su asistente oficial.",
+                "INFINITY CONNECT · Tailscale", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
 
     private void Next_Click(object sender, RoutedEventArgs e)
     {

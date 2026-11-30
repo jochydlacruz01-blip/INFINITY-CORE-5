@@ -48,6 +48,7 @@
             <TextBlock Text="CONECTIVIDAD PRIVADA" Foreground="#35B9E9" FontWeight="Bold" FontSize="12"/>
             <TextBlock Text="Tailscale" FontSize="21" FontWeight="SemiBold" Margin="0,8,0,4"/>
             <TextBlock x:Name="TailscaleDetail" Text="Buscando instalación local…" Foreground="#AAB8CC" TextWrapping="Wrap"/>
+            <Button x:Name="TailscaleDownloadButton" Content="Instalar Tailscale desde su página oficial" Click="TailscaleDownload_Click" Visibility="Collapsed" HorizontalAlignment="Left" Padding="14,9" Margin="0,14,0,0" Background="#168FC0" Foreground="White" BorderThickness="0" Cursor="Hand"/>
             <TextBlock Text="La dirección privada solo localiza el equipo. La identidad se verificará mediante certificados y emparejamiento; no se abrirá RDP a Internet." Foreground="#AAB8CC" FontSize="11" TextWrapping="Wrap" Margin="0,12,0,0"/>
           </StackPanel>
         </Border>
