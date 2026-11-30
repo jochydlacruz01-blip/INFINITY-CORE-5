@@ -4,17 +4,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.UUID
 
 class InfinityConnectPairingDescriptorV2Test {
-    @Test fun acceptsOnlyStrictPrivateDnsStyleHostnames() {
-        assertEquals("tablet-pc.tailnet.example", InfinityConnectPairingDescriptorV2.normalizeDnsHost("Tablet-PC.Tailnet.Example."))
+    @Test fun acceptsOnlyTailscaleMagicDnsHostnames() {
+        assertEquals("tablet-pc.tailnet.ts.net", InfinityConnectPairingDescriptorV2.normalizeDnsHost("Tablet-PC.Tailnet.ts.net."))
         assertNull(InfinityConnectPairingDescriptorV2.normalizeDnsHost("100.64.0.2"))
-        assertNull(InfinityConnectPairingDescriptorV2.normalizeDnsHost("example.com/path"))
+        assertNull(InfinityConnectPairingDescriptorV2.normalizeDnsHost("example.com"))
+        assertNull(InfinityConnectPairingDescriptorV2.normalizeDnsHost("tablet-pc.tailnet.example"))
         assertNull(InfinityConnectPairingDescriptorV2.normalizeDnsHost("single-label"))
-        assertNull(InfinityConnectPairingDescriptorV2.normalizeDnsHost("-bad.example"))
+        assertNull(InfinityConnectPairingDescriptorV2.normalizeDnsHost("-bad.tailnet.ts.net"))
+        assertNull(InfinityConnectPairingDescriptorV2.normalizeDnsHost("pc.tailnet.ts.net/path"))
     }
 
     @Test fun rejectsTruncatedAndOversizedDescriptors() {
@@ -26,12 +26,11 @@ class InfinityConnectPairingDescriptorV2Test {
     }
 
     @Test fun descriptorMagicAndVersionAreRequired() {
-        val bytes = ByteArray(160)
         assertNull(InfinityConnectPairingDescriptorV2.parseAndVerify(
-            bytes, ByteArray(1), challenge(), 1000))
+            ByteArray(160), ByteArray(1), challenge(), 1000))
     }
 
-    @Test fun protocolMagicHasExpectedEightByteLength() {
+    @Test fun protocolChallengeHasExpectedIdentifiersAndNonce() {
         val challenge = challenge()
         assertTrue(challenge.nonce.size == 32)
         assertEquals(36, challenge.requestId.toString().length)

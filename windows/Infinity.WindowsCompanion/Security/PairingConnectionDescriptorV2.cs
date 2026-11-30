@@ -46,7 +46,7 @@ public static class PairingConnectionDescriptorV2
             challenge.ExpiresAtUnixMs - challenge.IssuedAtUnixMs > PairingChallengeV1.MaximumLifetimeMilliseconds)
             throw new CryptographicException("The V1 pairing challenge lifetime is invalid.");
         var normalizedHost = NormalizeDnsHost(host)
-            ?? throw new ArgumentException("The QR locator must use a valid private DNS hostname.", nameof(host));
+            ?? throw new ArgumentException("The QR locator must use a valid Tailscale MagicDNS hostname.", nameof(host));
         if (port is < 1024 or > 65535)
             throw new ArgumentOutOfRangeException(nameof(port));
         var serverPin = DecodePin(serverCertificateSha256, nameof(serverCertificateSha256));
@@ -174,9 +174,11 @@ public static class PairingConnectionDescriptorV2
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
         var host = value.Trim().TrimEnd('.').ToLowerInvariant();
-        if (host.Length is < 1 or > 253 || IPAddress.TryParse(host, out _)) return null;
+        if (host.Length is < 7 or > 253 || !host.EndsWith(".ts.net", StringComparison.Ordinal))
+            return null;
+        if (IPAddress.TryParse(host, out _)) return null;
         var labels = host.Split('.');
-        if (labels.Length < 2 || labels.Any(label => label.Length is < 1 or > 63 ||
+        if (labels.Length < 3 || labels.Any(label => label.Length is < 1 or > 63 ||
             label[0] == '-' || label[^1] == '-' ||
             label.Any(character => !(character is >= 'a' and <= 'z' or >= '0' and <= '9' or '-'))))
             return null;

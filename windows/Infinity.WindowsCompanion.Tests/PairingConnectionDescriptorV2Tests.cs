@@ -16,12 +16,12 @@ public sealed class PairingConnectionDescriptorV2Tests
         var challenge = PairingChallengeV1.Create(key, Guid.NewGuid(), certificate.RawData, 10_000);
         var serverPin = new string('A', 64);
         var encoded = PairingConnectionDescriptorV2.Create(
-            key, challenge, "infinity-pc.tailnet.example", 7443, serverPin);
+            key, challenge, "infinity-pc.tailnet.ts.net", 7443, serverPin);
 
         Assert.True(PairingConnectionDescriptorV2.TryParseAndVerify(
             encoded, certificate, challenge, 11_000, out var descriptor));
         Assert.NotNull(descriptor);
-        Assert.Equal("infinity-pc.tailnet.example", descriptor!.Host);
+        Assert.Equal("infinity-pc.tailnet.ts.net", descriptor!.Host);
         Assert.Equal(7443, descriptor.Port);
         Assert.Equal(caPin, Convert.ToHexString(descriptor.AuthoritySha256));
         Assert.Equal(serverPin, Convert.ToHexString(descriptor.ServerCertificateSha256));
@@ -34,7 +34,7 @@ public sealed class PairingConnectionDescriptorV2Tests
         using var certificate = CreateAuthorityCertificate(key);
         var challenge = PairingChallengeV1.Create(key, Guid.NewGuid(), certificate.RawData, 20_000);
         var encoded = PairingConnectionDescriptorV2.Create(
-            key, challenge, "infinity-pc.tailnet.example", 7443, new string('B', 64));
+            key, challenge, "infinity-pc.tailnet.ts.net", 7443, new string('B', 64));
 
         var tampered = encoded.ToArray();
         tampered[40] ^= 0x01;
@@ -52,10 +52,12 @@ public sealed class PairingConnectionDescriptorV2Tests
     [Theory]
     [InlineData("host")]
     [InlineData("host/path.example")]
-    [InlineData("bad..tailnet.example")]
-    [InlineData("-bad.tailnet.example")]
+    [InlineData("bad..tailnet.ts.net")]
+    [InlineData("-bad.tailnet.ts.net")]
     [InlineData("127.0.0.1")]
-    public void RejectsNonDnsLocator(string host)
+    [InlineData("example.com")]
+    [InlineData("pc.tailnet.example")]
+    public void RejectsNonTailscaleDnsLocator(string host)
     {
         Assert.Null(PairingConnectionDescriptorV2.NormalizeDnsHost(host));
     }

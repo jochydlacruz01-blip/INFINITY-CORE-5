@@ -64,68 +64,47 @@ public sealed class MainWindow : Window
         var titleStack = new StackPanel();
         titleStack.Children.Add(new TextBlock { Text = "INFINITY", Foreground = Brushes.DeepSkyBlue, FontWeight = FontWeights.Bold, FontSize = 13 });
         titleStack.Children.Add(new TextBlock { Text = "WINDOWS COMPANION", FontSize = 27, FontWeight = FontWeights.SemiBold });
-        titleStack.Children.Add(new TextBlock { Text = "Panel local de seguridad y administración del equipo", Foreground = Brushes.LightGray });
         header.Children.Add(titleStack);
-        var statusStack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        statusStack.Children.Add(serviceState);
-        statusStack.Children.Add(configState);
-        DockPanel.SetDock(statusStack, Dock.Right);
-        header.Children.Add(statusStack);
+        Grid.SetRow(header, 0);
         root.Children.Add(header);
 
-        var toolbar = new WrapPanel { Margin = new Thickness(0, 18, 0, 14), Background = new SolidColorBrush(Color.FromRgb(23, 32, 51)) };
+        var toolbar = new WrapPanel { Margin = new Thickness(0, 14, 0, 8) };
         AddButton(toolbar, "Actualizar", RefreshAsync);
-        AddButton(toolbar, "Detectar Tailscale", RefreshAsync);
-        AddButton(toolbar, "Iniciar servicio", StartServiceAsync);
-        AddButton(toolbar, "Detener servicio", StopServiceAsync);
-        AddButton(toolbar, "Inicializar CA local", InitializeEnrollmentCaAsync);
+        AddButton(toolbar, "Iniciar servicio", () => ControlServiceAsync("start"), Color.FromRgb(0, 115, 105));
+        AddButton(toolbar, "Detener servicio", () => ControlServiceAsync("stop"), Color.FromRgb(150, 65, 65));
+        AddButton(toolbar, "Inicializar CA", InitializeEnrollmentCaAsync);
         AddButton(toolbar, "Generar QR firmado", GeneratePairingQrAsync);
         AddButton(toolbar, "Revisar solicitud Android", ImportPairingRequestAsync);
-        AddButton(toolbar, "Bloquear", BlockAsync);
-        AddButton(toolbar, "Habilitar", EnableAsync);
-        AddButton(toolbar, "Revocar definitivamente", RevokeAsync, Color.FromRgb(115, 42, 52));
         Grid.SetRow(toolbar, 1);
         root.Children.Add(toolbar);
 
-        var networkCard = new Border
+        var networkPanel = new StackPanel
         {
-            Background = new SolidColorBrush(Color.FromRgb(23, 32, 51)),
-            BorderBrush = new SolidColorBrush(Color.FromRgb(42, 62, 91)),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(10),
-            Padding = new Thickness(14),
-            Margin = new Thickness(0, 0, 0, 12)
+            Margin = new Thickness(0, 8, 0, 12),
+            Background = new SolidColorBrush(Color.FromRgb(17, 27, 45))
         };
-        var networkPanel = new StackPanel();
         networkPanel.Children.Add(new TextBlock
         {
             Text = "RED PRIVADA · TAILSCALE",
+            Foreground = Brushes.DeepSkyBlue,
             FontWeight = FontWeights.SemiBold,
-            Foreground = Brushes.DeepSkyBlue
+            Margin = new Thickness(10, 8, 10, 0)
         });
         tailscaleState.Text = "Comprobando el estado local de Tailscale…";
         networkPanel.Children.Add(tailscaleState);
-        networkPanel.Children.Add(new TextBlock
-        {
-            Text = "Las direcciones detectadas son referencias de transporte; no autentican la PC ni sustituyen el emparejamiento.",
-            Foreground = Brushes.Gray,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 5, 0, 0)
-        });
-        networkCard.Child = networkPanel;
-        Grid.SetRow(networkCard, 2);
-        root.Children.Add(networkCard);
+        Grid.SetRow(networkPanel, 2);
+        root.Children.Add(networkPanel);
 
         Grid.SetRow(devices, 3);
         root.Children.Add(devices);
-        feedback.Text = "La administración local requiere privilegios de administrador. Las funciones remotas permanecen deshabilitadas hasta superar la aceptación física.";
+        feedback.Text = "INFINITY CONNECT listo para revisar el estado local.";
         Grid.SetRow(feedback, 4);
         root.Children.Add(feedback);
         Content = root;
 
+        Loaded += async (_, _) => await RefreshAsync();
         timer.Tick += async (_, _) => await RefreshAsync();
-        Loaded += async (_, _) => { timer.Start(); await RefreshAsync(); };
-        Closed += (_, _) => timer.Stop();
+        timer.Start();
     }
 
     private static void AddButton(Panel panel, string label, Func<Task> action, Color? background = null)
@@ -208,8 +187,8 @@ public sealed class MainWindow : Window
     {
         var result = await RunScAsync("query", ServiceName);
         if (result.ExitCode != 0) return ("No instalado / inaccesible", result.Output);
-        var match = Regex.Match(result.Output, @"STATE\s*:\s*\d+\s+(\w+)", RegexOptions.IgnoreCase);
-        return (match.Success ? match.Groups[1].Value : "desconocido", result.Output);
+        var state = Regex.Match(result.Output, @"STATE\s*:\s*\d+\s+(\w+)", RegexOptions.IgnoreCase);
+        return (state.Success ? state.Groups[1].Value : "Desconocido", result.Output);
     }
 
     private static async Task<(int ExitCode, string Output)> RunScAsync(params string[] arguments)
@@ -218,63 +197,62 @@ public sealed class MainWindow : Window
         {
             StartInfo = new ProcessStartInfo
             {
-                FileName = "sc.exe",
+                FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "sc.exe"),
                 UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
                 RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
+                RedirectStandardError = true
             }
         };
         foreach (var argument in arguments) process.StartInfo.ArgumentList.Add(argument);
-        if (!process.Start()) throw new InvalidOperationException("No se pudo iniciar Service Control Manager.");
-        var stdout = process.StandardOutput.ReadToEndAsync();
-        var stderr = process.StandardError.ReadToEndAsync();
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        try { await process.WaitForExitAsync(timeout.Token); }
-        catch (OperationCanceledException)
-        {
-            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            throw new TimeoutException("La operación del servicio excedió 15 segundos.");
-        }
-        return (process.ExitCode, (await stdout) + (await stderr));
+        process.Start();
+        var outputTask = process.StandardOutput.ReadToEndAsync();
+        var errorTask = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        return (process.ExitCode, (await outputTask) + (await errorTask));
     }
-
-    private AuthorizedDeviceStore.AuthorizedDeviceInfo? SelectedDevice() =>
-        devices.SelectedItem as AuthorizedDeviceStore.AuthorizedDeviceInfo;
-
-    private async Task RunAdminActionAsync(string success, Func<Task> action)
-    {
-        try
-        {
-            await action();
-            feedback.Text = success;
-            await RefreshAsync();
-        }
-        catch (Exception error)
-        {
-            feedback.Text = $"Operación no completada: {error.Message}";
-            MessageBox.Show(this, error.Message, "INFINITY Windows Companion", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
-
 
     private Task InitializeEnrollmentCaAsync() => RunAdminActionAsync(
         "Autoridad local lista. La clave de firma permanece en el almacén de certificados de Windows.",
         () => Task.Run(() => LocalEnrollmentCertificateAuthority.Initialize()));
 
-    private Task GeneratePairingQrAsync()
+    private async Task GeneratePairingQrAsync()
     {
+        byte[]? caDer = null;
+        byte[]? challengeJson = null;
+        byte[]? descriptorBytes = null;
+        byte[]? png = null;
         try
         {
-            var companionText = Environment.GetEnvironmentVariable("INFINITY_DEVICE_ID");
-            if (!Guid.TryParseExact(companionText, "D", out var companionId) || companionId == Guid.Empty)
+            var settings = CompanionSettings.LoadFromEnvironment();
+            if (!Guid.TryParseExact(settings.DeviceId, "D", out var companionId) || companionId == Guid.Empty)
                 throw new InvalidOperationException("INFINITY_DEVICE_ID debe ser un GUID válido configurado por el instalador.");
+
+            var node = await TailscaleDiscovery.DiscoverLocalNodeAsync();
+            var dnsName = PairingConnectionDescriptorV2.NormalizeDnsHost(node.DnsName)
+                ?? throw new InvalidOperationException(
+                    "Tailscale está conectado, pero no informó un MagicDNS válido terminado en .ts.net. Revisa MagicDNS y vuelve a intentar.");
+
+            using var serverCertificate = new X509Certificate2(
+                settings.ServerCertificatePath,
+                settings.ServerCertificatePassword,
+                X509KeyStorageFlags.EphemeralKeySet);
+            if (!CertificatePinning.IsUsableServerCertificate(serverCertificate))
+                throw new CryptographicException("El certificado TLS configurado no es válido para autenticar el servidor.");
+
             var pairing = LocalEnrollmentCertificateAuthority.CreatePairingChallenge(companionId);
-            var challengeJson = PairingChallengeV1.Serialize(pairing.Challenge);
-            var qrPayload = Encoding.UTF8.GetString(challengeJson) + "\n" + EncodeBase64Url(pairing.CaCertificateDer);
+            caDer = pairing.CaCertificateDer;
+            challengeJson = PairingChallengeV1.Serialize(pairing.Challenge);
+            descriptorBytes = LocalEnrollmentCertificateAuthority.CreatePairingConnectionDescriptor(
+                pairing.Challenge, dnsName, settings.Port, serverCertificate);
+
+            var qrPayload = Encoding.UTF8.GetString(challengeJson) + "\n" +
+                            EncodeBase64Url(caDer) + "\n" +
+                            EncodeBase64Url(descriptorBytes);
             using var generator = new QRCodeGenerator();
             using var qrData = generator.CreateQrCode(qrPayload, QRCodeGenerator.ECCLevel.Q);
-            var png = new PngByteQRCode(qrData).GetGraphic(8);
+            png = new PngByteQRCode(qrData).GetGraphic(8);
             var bitmap = new BitmapImage();
             using (var stream = new MemoryStream(png))
             {
@@ -297,138 +275,140 @@ public sealed class MainWindow : Window
             details.Children.Add(image);
             details.Children.Add(new TextBlock
             {
-                Text = $"PC: {companionId:D}\nHuella SHA-256 de la CA (verifícala en Android):\n{pairing.Challenge.CaSha256}\n\nVence: {DateTimeOffset.FromUnixTimeMilliseconds(pairing.Challenge.ExpiresAtUnixMs):O}\n\nEste QR no abre ningún puerto. La dirección privada/VPN y el pin TLS del Companion se configuran aparte.",
+                Text = $"PC: {companionId:D}\nConexión privada: {dnsName}:{settings.Port}\n" +
+                       $"Huella SHA-256 del certificado TLS:\n{CertificatePinning.ComputeSha256Pin(serverCertificate)}\n" +
+                       $"Huella SHA-256 de la CA:\n{pairing.Challenge.CaSha256}\n\n" +
+                       $"Vence: {DateTimeOffset.FromUnixTimeMilliseconds(pairing.Challenge.ExpiresAtUnixMs):O}\n\n" +
+                       "El QR contiene un localizador MagicDNS firmado. No contiene contraseñas, tokens ni claves privadas. " +
+                       "La identidad del PC se confirma mediante el pin TLS y el certificado de cliente.",
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = Brushes.White,
                 Margin = new Thickness(8)
             });
             var qrWindow = new Window
             {
-                Title = "INFINITY CONNECT — QR firmado",
+                Title = "INFINITY CONNECT — QR seguro V2",
                 Owner = this,
-                Width = 440,
-                Height = 590,
+                Width = 470,
+                Height = 680,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Background = new SolidColorBrush(Color.FromRgb(11, 18, 32)),
                 Foreground = Brushes.White,
                 Content = details
             };
             qrWindow.ShowDialog();
-            CryptographicOperations.ZeroMemory(pairing.CaCertificateDer);
-            CryptographicOperations.ZeroMemory(challengeJson);
-            CryptographicOperations.ZeroMemory(png);
-            feedback.Text = "QR firmado generado. Expira en un máximo de cinco minutos; genera otro si la solicitud se rechaza o caduca.";
+            feedback.Text = "QR seguro V2 generado. Incluye MagicDNS, puerto y pin TLS firmados; caduca junto con el desafío en cinco minutos.";
         }
         catch (Exception error)
         {
-            feedback.Text = $"No se pudo generar el QR: {error.Message}";
+            feedback.Text = $"No se pudo generar el QR V2: {error.Message}";
             MessageBox.Show(this, error.Message, "INFINITY CONNECT", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-        return Task.CompletedTask;
+        finally
+        {
+            if (caDer is not null) CryptographicOperations.ZeroMemory(caDer);
+            if (challengeJson is not null) CryptographicOperations.ZeroMemory(challengeJson);
+            if (descriptorBytes is not null) CryptographicOperations.ZeroMemory(descriptorBytes);
+            if (png is not null) CryptographicOperations.ZeroMemory(png);
+        }
     }
 
     private Task ImportPairingRequestAsync()
     {
-        var open = new OpenFileDialog
+        var dialog = new OpenFileDialog
         {
             Title = "Importar solicitud firmada desde Android",
             Filter = "INFINITY pairing request (*.infpair)|*.infpair|JSON (*.json)|*.json",
-            CheckFileExists = true,
-            Multiselect = false
+            CheckFileExists = true
         };
-        if (open.ShowDialog(this) != true) return Task.CompletedTask;
+        if (dialog.ShowDialog(this) != true) return Task.CompletedTask;
+
         try
         {
-            var companionText = Environment.GetEnvironmentVariable("INFINITY_DEVICE_ID");
-            if (!Guid.TryParseExact(companionText, "D", out var companionId) || companionId == Guid.Empty)
-                throw new InvalidOperationException("INFINITY_DEVICE_ID no está configurado correctamente.");
-            var info = new FileInfo(open.FileName);
+            var info = new FileInfo(dialog.FileName);
             if (!info.Exists || info.Length is <= 0 or > PairingRequestV1.MaximumRequestBytes)
-                throw new InvalidOperationException("La solicitud debe medir entre 1 y 32 KiB.");
+                throw new InvalidOperationException("El archivo de solicitud está vacío o supera 32 KiB.");
             var caDer = LocalEnrollmentCertificateAuthority.ExportAuthorityCertificate();
             PairingRequestV1.VerifiedRequest verified;
             try
             {
                 verified = PairingRequestV1.VerifyAndConsume(
-                    File.ReadAllBytes(open.FileName),
+                    File.ReadAllBytes(dialog.FileName),
                     caDer,
-                    companionId,
+                    Guid.Parse(Environment.GetEnvironmentVariable("INFINITY_DEVICE_ID") ?? string.Empty),
                     new PairingReplayStore(),
                     DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             }
-            finally { CryptographicOperations.ZeroMemory(caDer); }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(caDer);
+            }
 
-            var confirmation =
-                $"Se verificó la solicitud y se consumió su desafío de un solo uso.\n\n" +
-                $"ID Android: {verified.AndroidDeviceId:D}\n" +
+            var details =
+                $"Dispositivo Android: {verified.AndroidDeviceId:D}\n" +
                 $"Solicitud: {verified.RequestId:D}\n" +
-                $"SHA-256 del CSR: {verified.CsrSha256}\n" +
-                $"SHA-256 de la clave pública: {verified.PublicKeySha256}\n" +
+                $"CSR SHA-256: {verified.CsrSha256}\n" +
+                $"Clave pública SHA-256: {verified.PublicKeySha256}\n" +
                 $"Vence: {DateTimeOffset.FromUnixTimeMilliseconds(verified.ChallengeExpiresAtUnixMs):O}\n\n" +
                 "¿Apruebas emitir una identidad para este dispositivo? Si rechazas, el desafío queda consumido y habrá que generar un QR nuevo.";
-            if (MessageBox.Show(this, confirmation, "Aprobación local INFINITY CONNECT",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            if (MessageBox.Show(this, details, "Aprobar dispositivo INFINITY CONNECT",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
             {
-                CryptographicOperations.ZeroMemory(verified.CsrDer);
-                feedback.Text = "Solicitud rechazada. El desafío fue consumido y no podrá reutilizarse.";
+                feedback.Text = "Solicitud rechazada. El desafío fue consumido; genera un QR nuevo para reintentar.";
                 return Task.CompletedTask;
             }
 
+            var issued = LocalEnrollmentCertificateAuthority.IssueClientCertificate(
+                verified.CsrDer,
+                verified.AndroidDeviceId.ToString("D"));
             var save = new SaveFileDialog
             {
                 Title = "Guardar cadena de certificado para Android",
-                FileName = $"infinity-{verified.AndroidDeviceId:D}.chain.der",
-                Filter = "Cadena X.509 DER (*.der)|*.der",
+                FileName = $"infinity-{verified.AndroidDeviceId:D}.infchain",
+                Filter = "INFINITY certificate chain (*.infchain)|*.infchain",
                 AddExtension = true,
                 OverwritePrompt = true
             };
             if (save.ShowDialog(this) != true)
             {
-                CryptographicOperations.ZeroMemory(verified.CsrDer);
                 feedback.Text = "Exportación cancelada. El desafío ya fue consumido; genera un QR nuevo para reintentar.";
                 return Task.CompletedTask;
             }
 
-            LocalEnrollmentCertificateAuthority.IssuedClientCertificate issued;
+            var approved = false;
             try
             {
-                issued = LocalEnrollmentCertificateAuthority.IssueClientCertificate(
-                    verified.CsrDer, verified.AndroidDeviceId.ToString("D"));
-            }
-            finally { CryptographicOperations.ZeroMemory(verified.CsrDer); }
-
-            var temporaryCertificate = Path.Combine(Path.GetTempPath(), $"infinity-{Guid.NewGuid():N}.cer");
-            var destinationDirectory = Path.GetDirectoryName(save.FileName)
-                ?? throw new InvalidOperationException("No se pudo resolver la carpeta de exportación.");
-            var temporaryChain = Path.Combine(destinationDirectory, $".infinity-{Guid.NewGuid():N}.pending");
-            try
-            {
-                File.WriteAllBytes(temporaryCertificate, issued.ClientCertificateDer);
-                // Stage beside the destination; do not overwrite an existing file until approval succeeds.
-                File.WriteAllBytes(temporaryChain, issued.CertificateChainDer);
-                var finalApproval =
-                    $"Windows generó el certificado cliente para {verified.AndroidDeviceId:D}.\n\n" +
-                    $"Huella SHA-256 del certificado: {issued.ClientCertificateSha256}\n" +
-                    $"Huella SHA-256 de la clave pública: {verified.PublicKeySha256}\n\n" +
-                    "¿Confirmas la autorización de este certificado en este PC?";
-                if (MessageBox.Show(this, finalApproval, "Confirmación final de autorización",
-                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                var secondConfirmation = MessageBox.Show(
+                    this,
+                    $"Se emitirá un certificado cliente válido por 90 días para {verified.AndroidDeviceId:D}.\n\n" +
+                    $"Huella SHA-256: {issued.ClientCertificateSha256}\n\n" +
+                    "Confirma la aprobación local del dispositivo.",
+                    "Confirmar autorización INFINITY CONNECT",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+                if (secondConfirmation != MessageBoxResult.Yes)
                 {
-                    feedback.Text = "Certificado emitido pero NO autorizado. No se instaló en Android.";
+                    feedback.Text = "Aprobación cancelada. El desafío fue consumido; genera un QR nuevo para reintentar.";
                     return Task.CompletedTask;
                 }
 
-                AuthorizedDeviceStore.ApproveFromLocalConsole(temporaryCertificate);
+                new AuthorizedDeviceStore().ApproveFromLocalConsole(
+                    verified.AndroidDeviceId,
+                    issued.ClientCertificateSha256,
+                    verified.PublicKeySha256);
+                approved = true;
                 try
                 {
-                    File.Move(temporaryChain, save.FileName, overwrite: true);
+                    File.WriteAllBytes(save.FileName, issued.CertificateChainDer);
                 }
                 catch (Exception exportError)
                 {
                     try
                     {
-                        if (!AuthorizedDeviceStore.RevokeFromLocalConsole(issued.ClientCertificateSha256))
-                            throw new InvalidOperationException("No se pudo confirmar la revocación del certificado recién autorizado.");
+                        new AuthorizedDeviceStore().Revoke(
+                            verified.AndroidDeviceId,
+                            issued.ClientCertificateSha256,
+                            "Certificate export failed");
                     }
                     catch (Exception revokeError)
                     {
@@ -436,82 +416,53 @@ public sealed class MainWindow : Window
                             "Falló la exportación de la cadena y también la revocación de seguridad.",
                             exportError, revokeError);
                     }
-                    throw;
+                    throw new InvalidOperationException(
+                        "No se pudo exportar la cadena; se revocó el certificado emitido.",
+                        exportError);
                 }
-
                 feedback.Text = $"Dispositivo {verified.AndroidDeviceId:D} aprobado localmente. Importa la cadena guardada en Android.";
-                MessageBox.Show(this,
-                    $"Emparejamiento aprobado.\n\nCadena exportada: {save.FileName}\nHuella del certificado: {issued.ClientCertificateSha256}",
-                    "INFINITY CONNECT", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             finally
             {
-                try { File.Delete(temporaryCertificate); } catch (IOException) { }
-                try { File.Delete(temporaryChain); } catch (IOException) { }
                 CryptographicOperations.ZeroMemory(issued.ClientCertificateDer);
                 CryptographicOperations.ZeroMemory(issued.CertificateChainDer);
+                CryptographicOperations.ZeroMemory(verified.CsrDer);
             }
         }
         catch (Exception error)
         {
-            feedback.Text = $"Solicitud rechazada: {error.Message}";
-            MessageBox.Show(this, error.Message, "INFINITY CONNECT — Solicitud no aprobada",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            feedback.Text = $"No se pudo aprobar la solicitud: {error.Message}";
+            MessageBox.Show(this, error.Message, "INFINITY CONNECT", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         return Task.CompletedTask;
     }
 
-    private static string EncodeBase64Url(ReadOnlySpan<byte> value) =>
-        Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-    private Task BlockAsync()
+    private Task RunAdminActionAsync(string success, Func<Task> action)
     {
-        var device = SelectedDevice();
-        if (device is null) { feedback.Text = "Selecciona un dispositivo."; return Task.CompletedTask; }
-        if (MessageBox.Show(this, $"¿Bloquear temporalmente {device.DeviceId}?", "Confirmar bloqueo", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-            return Task.CompletedTask;
-        return RunAdminActionAsync("Dispositivo bloqueado; las sesiones activas se cancelan.", () =>
-            Task.Run(() => AuthorizedDeviceStore.BlockFromLocalConsole(device.Fingerprint)));
-    }
-
-    private Task EnableAsync()
-    {
-        var device = SelectedDevice();
-        if (device is null) { feedback.Text = "Selecciona un dispositivo."; return Task.CompletedTask; }
-        return RunAdminActionAsync("Dispositivo habilitado. Los certificados revocados no se pueden reactivar.", () =>
-            Task.Run(() => AuthorizedDeviceStore.EnableFromLocalConsole(device.Fingerprint)));
-    }
-
-    private Task RevokeAsync()
-    {
-        var device = SelectedDevice();
-        if (device is null) { feedback.Text = "Selecciona un dispositivo."; return Task.CompletedTask; }
-        if (MessageBox.Show(this, $"La revocación es definitiva para este certificado. ¿Revocar {device.DeviceId}?", "Confirmar revocación", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-            return Task.CompletedTask;
-        return RunAdminActionAsync("Certificado revocado; las sesiones y operaciones activas se cancelan.", () =>
-            Task.Run(() => AuthorizedDeviceStore.RevokeFromLocalConsole(device.Fingerprint)));
-    }
-
-    private Task StartServiceAsync() => RunAdminActionAsync(
-        "Solicitud de inicio enviada al Service Control Manager.",
-        async () =>
+        try
         {
-            var result = await RunScAsync("start", ServiceName);
-            if (result.ExitCode != 0 && !result.Output.Contains("1056", StringComparison.Ordinal))
-                throw new InvalidOperationException(result.Output);
-        });
-
-    private Task StopServiceAsync()
-    {
-        if (MessageBox.Show(this, "Detener el servicio desconectará las sesiones activas.", "Confirmar cierre", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
-            return Task.CompletedTask;
-        return RunAdminActionAsync(
-            "Solicitud de detención enviada; el servicio cerrará sus sesiones activas.",
-            async () =>
+            return action().ContinueWith(task => Dispatcher.Invoke(() =>
             {
-                var result = await RunScAsync("stop", ServiceName);
-                if (result.ExitCode != 0 && !result.Output.Contains("1062", StringComparison.Ordinal))
-                    throw new InvalidOperationException(result.Output);
-            });
+                if (task.IsFaulted)
+                {
+                    var error = task.Exception?.GetBaseException() ?? new InvalidOperationException("Unknown error.");
+                    feedback.Text = $"Operación no completada: {error.Message}";
+                    MessageBox.Show(this, error.Message, "INFINITY Windows Companion", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+                else
+                {
+                    feedback.Text = success;
+                }
+            }));
+        }
+        catch (Exception error)
+        {
+            feedback.Text = $"Operación no completada: {error.Message}";
+            MessageBox.Show(this, error.Message, "INFINITY Windows Companion", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return Task.CompletedTask;
+        }
     }
+    
+    private static string EncodeBase64Url(byte[] bytes) =>
+        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

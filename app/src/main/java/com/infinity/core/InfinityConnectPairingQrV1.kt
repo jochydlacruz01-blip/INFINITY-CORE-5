@@ -4,28 +4,44 @@ import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
 
-/** QR bootstrap and signed Android enrollment-request package. The QR contains no network listener URL. */
+/** QR bootstrap and signed Android enrollment-request package. V1 remains readable; V2 adds a signed private locator. */
 internal object InfinityConnectPairingQrV1 {
     data class Envelope(
         val challenge: InfinityConnectPairingChallengeV1.Challenge,
         val challengeJson: ByteArray,
-        val caCertificateDer: ByteArray
+        val caCertificateDer: ByteArray,
+        val connectionDescriptor: InfinityConnectPairingDescriptorV2.Descriptor? = null
     )
 
     fun parseQrPayload(payload: String): Envelope? {
-        if (payload.isEmpty() || payload.length > 96 * 1024 || payload.count { it == '\n' } != 1 ||
-            payload.contains('\r')) return null
-        val separator = payload.indexOf('\n')
-        if (separator !in 1 until payload.lastIndex) return null
-        val challengeJson = payload.substring(0, separator).toByteArray(Charsets.UTF_8)
-        val caText = payload.substring(separator + 1)
-        if (caText.isEmpty() || caText.length > 90 * 1024 ||
+        if (payload.isEmpty() || payload.length > 96 * 1024 ||
+            payload.count { it == '\n' } !in 1..2 || payload.contains('\r')) return null
+        val parts = payload.split('\n')
+        if (parts.size !in 2..3 || parts.any { it.isEmpty() }) return null
+        val challengeJson = parts[0].toByteArray(Charsets.UTF_8)
+        val caText = parts[1]
+        if (caText.length > 90 * 1024 ||
             caText.any { it !in 'A'..'Z' && it !in 'a'..'z' && it !in '0'..'9' && it != '-' && it != '_' }) return null
         val caDer = runCatching { Base64.getUrlDecoder().decode(caText) }.getOrNull() ?: return null
         if (caDer.isEmpty() || caDer.size > 64 * 1024 ||
             Base64.getUrlEncoder().withoutPadding().encodeToString(caDer) != caText) return null
         val challenge = InfinityConnectPairingChallengeV1.parse(challengeJson) ?: return null
-        return Envelope(challenge, challengeJson, caDer)
+        val descriptor = if (parts.size == 3) {
+            val locatorText = parts[2]
+            if (locatorText.isEmpty() || locatorText.length > 1400 ||
+                locatorText.any { it !in 'A'..'Z' && it !in 'a'..'z' && it !in '0'..'9' && it != '-' && it != '_' }) return null
+            val locator = runCatching { Base64.getUrlDecoder().decode(locatorText) }.getOrNull() ?: return null
+            if (locator.size > 1024 ||
+                Base64.getUrlEncoder().withoutPadding().encodeToString(locator) != locatorText) return null
+            val verified = InfinityConnectPairingDescriptorV2.parseAndVerify(
+                locator, caDer, challenge, System.currentTimeMillis()
+            ) ?: return null
+            if (!InfinityConnectPairingChallengeV1.verify(
+                    challenge, caDer, challenge.companionDeviceId, System.currentTimeMillis()
+                )) return null
+            verified
+        } else null
+        return Envelope(challenge, challengeJson, caDer, descriptor)
     }
 
     fun createRequestPackage(

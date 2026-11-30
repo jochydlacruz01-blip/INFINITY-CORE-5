@@ -1,6 +1,5 @@
 package com.infinity.core
 
-import java.net.InetAddress
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
@@ -70,6 +69,8 @@ internal object InfinityConnectPairingDescriptorV2 {
                 ?: return null
             certificate.checkValidity(java.util.Date(nowMillis))
             if (certificate.basicConstraints < 0) return null
+            val usage = certificate.keyUsage
+            if (usage == null || usage.size <= 5 || !usage[5]) return null
             val key = certificate.publicKey as? ECPublicKey ?: return null
             if (key.params.curve.field.fieldSize != 384) return null
             val actualCaPin = MessageDigest.getInstance("SHA-256").digest(authorityCertificateDer)
@@ -92,9 +93,9 @@ internal object InfinityConnectPairingDescriptorV2 {
     fun normalizeDnsHost(value: String?): String? {
         if (value.isNullOrBlank()) return null
         val host = value.trim().trimEnd('.').lowercase()
-        if (host.length !in 1..253 || runCatching { InetAddress.getByName(host) }.isSuccess) return null
+        if (host.length !in 7..253 || !host.endsWith(".ts.net")) return null
         val labels = host.split('.')
-        if (labels.size < 2 || labels.any { label ->
+        if (labels.size < 3 || labels.any { label ->
                 label.length !in 1..63 || label.first() == '-' || label.last() == '-' ||
                     label.any { it !in 'a'..'z' && it !in '0'..'9' && it != '-' }
             }) return null
