@@ -292,8 +292,8 @@ public sealed class MainWindow : Window
             descriptorBytes = LocalEnrollmentCertificateAuthority.CreatePairingConnectionDescriptor(
                 pairing.Challenge, dnsName, settings.Port, serverCertificate);
 
-            var qrPayload = Encoding.UTF8.GetString(challengeJson) + "\\n" +
-                            EncodeBase64Url(caDer) + "\\n" +
+            var qrPayload = Encoding.UTF8.GetString(challengeJson) + "\n" +
+                            EncodeBase64Url(caDer) + "\n" +
                             EncodeBase64Url(descriptorBytes);
             using var generator = new QRCodeGenerator();
             using var qrData = generator.CreateQrCode(qrPayload, QRCodeGenerator.ECCLevel.Q);
