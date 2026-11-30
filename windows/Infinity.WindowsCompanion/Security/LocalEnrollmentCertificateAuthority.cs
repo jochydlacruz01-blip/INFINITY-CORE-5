@@ -90,6 +90,27 @@ public sealed class LocalEnrollmentCertificateAuthority
         return authority.Export(X509ContentType.Cert);
     }
 
+    /// <summary>Creates a short-lived challenge signed by the machine-stored, non-exportable CA key.</summary>
+    public static (PairingChallengeV1.Challenge Challenge, byte[] CaCertificateDer) CreatePairingChallenge(
+        Guid companionDeviceId,
+        long? issuedAtUnixMs = null)
+    {
+        EnsureElevatedAdministrator();
+        if (companionDeviceId == Guid.Empty)
+            throw new ArgumentException("Companion device ID must be a non-empty UUID.", nameof(companionDeviceId));
+        using var authority = LoadAuthority();
+        ValidateAuthority(authority, requirePrivateKey: true);
+        var caDer = authority.Export(X509ContentType.Cert);
+        using var signingKey = authority.GetECDsaPrivateKey()
+            ?? throw new CryptographicException("The local enrollment CA signing key is unavailable.");
+        var challenge = PairingChallengeV1.Create(
+            signingKey,
+            companionDeviceId,
+            caDer,
+            issuedAtUnixMs ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        return (challenge, caDer);
+    }
+
     public static IssuedClientCertificate IssueClientCertificate(
         ReadOnlyMemory<byte> encodedCsr,
         string deviceId)

@@ -108,6 +108,10 @@ Terminal alternatives: `Rejected`, `Expired`, `Revoked`. Every transition is mon
 - Approval required, rejection, revocation, replacement identity and authorization separation.
 - Android and .NET implementations must pass the same shared test vectors before any UI or transport integration.
 
-## Current implementation status
+## Implementation status
 
-The existing Android challenge registry is a local primitive and is not connected to the enrollment UI. Windows currently issues and approves CSRs through local CLI operations. This document defines the next protocol boundary; it does **not** claim that pairing is implemented. No code path, network endpoint, or remote capability is enabled by this document.
+The signed QR assistant and offline `.infpair` request path are implemented in the INFINITY 0.11 development branch. The Windows desktop creates the QR from the machine-stored CA key, verifies Android proof-of-possession, persists challenge consumption in the protected machine registry, and requires local administrator approval before authorizing the issued certificate. Android scans the QR, verifies the CA fingerprint and challenge, signs the CSR transcript with its non-exportable Keystore key, and exports the request file.
+
+The legacy direct-CSR CLI issuance path is disabled. The implementation adds no enrollment listener and does not change the RDP loopback-only boundary. Automated CI and physical Android–Windows validation are still required before production acceptance.
+
+See [INFINITY CONNECT — Signed QR Pairing Assistant v1](INFINITY-CONNECT-PAIRING-ASSISTANT-V1.md) for the operator flow and trust boundaries.

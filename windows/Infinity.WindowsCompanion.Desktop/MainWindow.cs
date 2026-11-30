@@ -1,4 +1,10 @@
 using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Windows.Media.Imaging;
+using QRCoder;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
@@ -64,7 +70,9 @@ public sealed class MainWindow : Window
         AddButton(toolbar, "Actualizar", RefreshAsync);
         AddButton(toolbar, "Iniciar servicio", StartServiceAsync);
         AddButton(toolbar, "Detener servicio", StopServiceAsync);
-        AddButton(toolbar, "Aprobar certificado…", ApproveAsync);
+        AddButton(toolbar, "Inicializar CA local", InitializeEnrollmentCaAsync);
+        AddButton(toolbar, "Generar QR firmado", GeneratePairingQrAsync);
+        AddButton(toolbar, "Revisar solicitud Android", ImportPairingRequestAsync);
         AddButton(toolbar, "Bloquear", BlockAsync);
         AddButton(toolbar, "Habilitar", EnableAsync);
         AddButton(toolbar, "Revocar definitivamente", RevokeAsync, Color.FromRgb(115, 42, 52));
@@ -196,21 +204,190 @@ public sealed class MainWindow : Window
         }
     }
 
-    private Task ApproveAsync()
+
+    private Task InitializeEnrollmentCaAsync() => RunAdminActionAsync(
+        "Autoridad local lista. La clave de firma permanece en el almacén de certificados de Windows.",
+        () => Task.Run(() => LocalEnrollmentCertificateAuthority.Initialize()));
+
+    private Task GeneratePairingQrAsync()
     {
-        var dialog = new OpenFileDialog
+        try
         {
-            Title = "Seleccionar certificado cliente emitido por INFINITY",
-            Filter = "Certificados X.509 (*.cer)|*.cer",
+            var companionText = Environment.GetEnvironmentVariable("INFINITY_DEVICE_ID");
+            if (!Guid.TryParseExact(companionText, "D", out var companionId) || companionId == Guid.Empty)
+                throw new InvalidOperationException("INFINITY_DEVICE_ID debe ser un GUID válido configurado por el instalador.");
+            var pairing = LocalEnrollmentCertificateAuthority.CreatePairingChallenge(companionId);
+            var challengeJson = PairingChallengeV1.Serialize(pairing.Challenge);
+            var qrPayload = Encoding.UTF8.GetString(challengeJson) + "\n" + EncodeBase64Url(pairing.CaCertificateDer);
+            using var generator = new QRCodeGenerator();
+            using var qrData = generator.CreateQrCode(qrPayload, QRCodeGenerator.ECCLevel.Q);
+            var png = new PngByteQRCode(qrData).GetGraphic(8);
+            var bitmap = new BitmapImage();
+            using (var stream = new MemoryStream(png))
+            {
+                bitmap.BeginInit();
+                bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                bitmap.StreamSource = stream;
+                bitmap.EndInit();
+                bitmap.Freeze();
+            }
+
+            var image = new System.Windows.Controls.Image
+            {
+                Source = bitmap,
+                Width = 340,
+                Height = 340,
+                Stretch = System.Windows.Media.Stretch.Uniform,
+                Margin = new Thickness(12)
+            };
+            var details = new StackPanel { Margin = new Thickness(16) };
+            details.Children.Add(image);
+            details.Children.Add(new TextBlock
+            {
+                Text = $"PC: {companionId:D}\nHuella SHA-256 de la CA (verifícala en Android):\n{pairing.Challenge.CaSha256}\n\nVence: {DateTimeOffset.FromUnixTimeMilliseconds(pairing.Challenge.ExpiresAtUnixMs):O}\n\nEste QR no abre ningún puerto. La dirección privada/VPN y el pin TLS del Companion se configuran aparte.",
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = Brushes.White,
+                Margin = new Thickness(8)
+            });
+            var qrWindow = new Window
+            {
+                Title = "INFINITY CONNECT — QR firmado",
+                Owner = this,
+                Width = 440,
+                Height = 590,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Background = new SolidColorBrush(Color.FromRgb(11, 18, 32)),
+                Foreground = Brushes.White,
+                Content = details
+            };
+            qrWindow.ShowDialog();
+            CryptographicOperations.ZeroMemory(pairing.CaCertificateDer);
+            CryptographicOperations.ZeroMemory(challengeJson);
+            CryptographicOperations.ZeroMemory(png);
+            feedback.Text = "QR firmado generado. Expira en un máximo de cinco minutos; genera otro si la solicitud se rechaza o caduca.";
+        }
+        catch (Exception error)
+        {
+            feedback.Text = $"No se pudo generar el QR: {error.Message}";
+            MessageBox.Show(this, error.Message, "INFINITY CONNECT", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        return Task.CompletedTask;
+    }
+
+    private Task ImportPairingRequestAsync()
+    {
+        var open = new OpenFileDialog
+        {
+            Title = "Importar solicitud firmada desde Android",
+            Filter = "INFINITY pairing request (*.infpair)|*.infpair|JSON (*.json)|*.json",
             CheckFileExists = true,
             Multiselect = false
         };
-        if (dialog.ShowDialog(this) != true) return Task.CompletedTask;
-        var path = dialog.FileName;
-        return RunAdminActionAsync(
-            "Certificado aprobado. La emisión y la autorización son operaciones separadas.",
-            () => Task.Run(() => AuthorizedDeviceStore.ApproveFromLocalConsole(path)));
+        if (open.ShowDialog(this) != true) return Task.CompletedTask;
+        try
+        {
+            var companionText = Environment.GetEnvironmentVariable("INFINITY_DEVICE_ID");
+            if (!Guid.TryParseExact(companionText, "D", out var companionId) || companionId == Guid.Empty)
+                throw new InvalidOperationException("INFINITY_DEVICE_ID no está configurado correctamente.");
+            var info = new FileInfo(open.FileName);
+            if (!info.Exists || info.Length is <= 0 or > PairingRequestV1.MaximumRequestBytes)
+                throw new InvalidOperationException("La solicitud debe medir entre 1 y 32 KiB.");
+            var caDer = LocalEnrollmentCertificateAuthority.ExportAuthorityCertificate();
+            PairingRequestV1.VerifiedRequest verified;
+            try
+            {
+                verified = PairingRequestV1.VerifyAndConsume(
+                    File.ReadAllBytes(open.FileName),
+                    caDer,
+                    companionId,
+                    new PairingReplayStore(),
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            }
+            finally { CryptographicOperations.ZeroMemory(caDer); }
+
+            var confirmation =
+                $"Se verificó la solicitud y se consumió su desafío de un solo uso.\n\n" +
+                $"ID Android: {verified.AndroidDeviceId:D}\n" +
+                $"Solicitud: {verified.RequestId:D}\n" +
+                $"SHA-256 del CSR: {verified.CsrSha256}\n" +
+                $"SHA-256 de la clave pública: {verified.PublicKeySha256}\n" +
+                $"Vence: {DateTimeOffset.FromUnixTimeMilliseconds(verified.ChallengeExpiresAtUnixMs):O}\n\n" +
+                "¿Apruebas emitir una identidad para este dispositivo? Si rechazas, el desafío queda consumido y habrá que generar un QR nuevo.";
+            if (MessageBox.Show(this, confirmation, "Aprobación local INFINITY CONNECT",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            {
+                CryptographicOperations.ZeroMemory(verified.CsrDer);
+                feedback.Text = "Solicitud rechazada. El desafío fue consumido y no podrá reutilizarse.";
+                return Task.CompletedTask;
+            }
+
+            var save = new SaveFileDialog
+            {
+                Title = "Guardar cadena de certificado para Android",
+                FileName = $"infinity-{verified.AndroidDeviceId:D}.chain.der",
+                Filter = "Cadena X.509 DER (*.der)|*.der",
+                AddExtension = true,
+                OverwritePrompt = true
+            };
+            if (save.ShowDialog(this) != true)
+            {
+                CryptographicOperations.ZeroMemory(verified.CsrDer);
+                feedback.Text = "Exportación cancelada. El desafío ya fue consumido; genera un QR nuevo para reintentar.";
+                return Task.CompletedTask;
+            }
+
+            var issued = LocalEnrollmentCertificateAuthority.IssueClientCertificate(
+                verified.CsrDer, verified.AndroidDeviceId.ToString("D"));
+            CryptographicOperations.ZeroMemory(verified.CsrDer);
+            var temporaryCertificate = Path.Combine(Path.GetTempPath(), $"infinity-{Guid.NewGuid():N}.cer");
+            try
+            {
+                File.WriteAllBytes(temporaryCertificate, issued.ClientCertificateDer);
+                var finalApproval =
+                    $"Windows generó el certificado cliente para {verified.AndroidDeviceId:D}.\n\n" +
+                    $"Huella SHA-256 del certificado: {issued.ClientCertificateSha256}\n" +
+                    $"Huella SHA-256 de la clave pública: {verified.PublicKeySha256}\n\n" +
+                    "¿Confirmas la autorización de este certificado en este PC?";
+                if (MessageBox.Show(this, finalApproval, "Confirmación final de autorización",
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                {
+                    feedback.Text = "Certificado emitido pero NO autorizado. No se instaló en Android.";
+                    return Task.CompletedTask;
+                }
+
+                File.WriteAllBytes(save.FileName, issued.CertificateChainDer);
+                try
+                {
+                    AuthorizedDeviceStore.ApproveFromLocalConsole(temporaryCertificate);
+                }
+                catch
+                {
+                    try { File.Delete(save.FileName); } catch (IOException) { }
+                    throw;
+                }
+                feedback.Text = $"Dispositivo {verified.AndroidDeviceId:D} aprobado localmente. Importa la cadena guardada en Android.";
+                MessageBox.Show(this,
+                    $"Emparejamiento aprobado.\n\nCadena exportada: {save.FileName}\nHuella del certificado: {issued.ClientCertificateSha256}",
+                    "INFINITY CONNECT", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            finally
+            {
+                try { File.Delete(temporaryCertificate); } catch (IOException) { }
+                CryptographicOperations.ZeroMemory(issued.ClientCertificateDer);
+                CryptographicOperations.ZeroMemory(issued.CertificateChainDer);
+            }
+        }
+        catch (Exception error)
+        {
+            feedback.Text = $"Solicitud rechazada: {error.Message}";
+            MessageBox.Show(this, error.Message, "INFINITY CONNECT — Solicitud no aprobada",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        return Task.CompletedTask;
     }
+
+    private static string EncodeBase64Url(ReadOnlySpan<byte> value) =>
+        Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     private Task BlockAsync()
     {
