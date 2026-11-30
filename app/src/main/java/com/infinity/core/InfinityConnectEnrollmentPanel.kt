@@ -33,6 +33,21 @@ import kotlinx.coroutines.withContext
 
 private const val CONNECT_ENROLLMENT_PREFS = "infinity_connect_enrollment"
 private const val CONNECT_CLIENT_KEY_ALIAS = "infinity-connect-client-v1"
+private const val CONNECT_ENROLLMENT_PORT_DEFAULT = "7444"
+private suspend fun readConnectDocument(context: Context, uri: Uri, maximumBytes: Int): ByteArray =
+    withContext(Dispatchers.IO) {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(2048)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                require(output.size() + count <= maximumBytes) { "El archivo supera el tamaño permitido." }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        } ?: error("No se pudo abrir el archivo seleccionado.")
+    }
 
 /** User-mediated CSR export, certificate-chain installation and real mTLS identity verification. */
 @Composable
@@ -49,6 +64,9 @@ fun InfinityConnectEnrollmentPanel() {
     var clientDeviceId by remember { mutableStateOf(savedClientId) }
     var companionHost by remember { mutableStateOf(prefs.getString("host", "") ?: "") }
     var companionPort by remember { mutableStateOf(prefs.getString("port", "7443") ?: "7443") }
+    var enrollmentPort by remember { mutableStateOf(prefs.getString("enrollment_port", CONNECT_ENROLLMENT_PORT_DEFAULT) ?: CONNECT_ENROLLMENT_PORT_DEFAULT) }
+    var enrollmentCaDer by remember { mutableStateOf<ByteArray?>(null) }
+    var enrollmentChallenge by remember { mutableStateOf<ByteArray?>(null) }
     var caPin by remember { mutableStateOf(prefs.getString("ca_pin", "") ?: "") }
     var serverPin by remember { mutableStateOf(prefs.getString("server_pin", "") ?: "") }
     var expectedServerId by remember { mutableStateOf(prefs.getString("server_id", "") ?: "") }
@@ -77,6 +95,23 @@ fun InfinityConnectEnrollmentPanel() {
     var fileSessionExpiry by remember { mutableStateOf("") }
     var fileSessionToken by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val caDocumentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) status = "Selección de CA cancelada."
+        else scope.launch {
+            val loaded = runCatching { readConnectDocument(context, uri, 64 * 1024) }
+            enrollmentCaDer = loaded.getOrNull()
+            status = if (loaded.isSuccess) "Certificado público CA cargado." else "No se pudo leer la CA."
+        }
+    }
+    val challengeDocumentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) status = "Selección del desafío cancelada."
+        else scope.launch {
+            val loaded = runCatching { readConnectDocument(context, uri, InfinityConnectPairingChallengeV1.MAX_PAYLOAD_BYTES) }
+            val bytes = loaded.getOrNull()
+            enrollmentChallenge = bytes?.takeIf { InfinityConnectPairingChallengeV1.parse(it) != null }
+            status = if (enrollmentChallenge != null) "Desafío JSON cargado; se verificará firma y vigencia antes de enviar." else "Desafío inválido."
+        }
+    }
 
     val createCsrLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -158,6 +193,67 @@ fun InfinityConnectEnrollmentPanel() {
             Text(
                 "Este proceso crea una clave no exportable, genera un CSR firmado, instala el certificado emitido por el PC y verifica la identidad del Companion mediante TLS 1.3 con mTLS."
             )
+            Text("ENROLAMIENTO AUTOMÁTICO · LISTENER AISLADO", style = MaterialTheme.typography.titleSmall)
+            Text("Android valida el desafío firmado, envía CSR y prueba de posesión, consulta el estado y solo descarga el certificado tras la aprobación Windows.")
+            OutlinedButton(enabled = !busy, onClick = { caDocumentLauncher.launch(arrayOf("application/pkix-cert", "application/octet-stream")) }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (enrollmentCaDer == null) "1 · Seleccionar certificado público CA (DER)" else "CA pública cargada · cambiar")
+            }
+            OutlinedButton(enabled = !busy, onClick = { challengeDocumentLauncher.launch(arrayOf("application/json", "text/plain")) }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (enrollmentChallenge == null) "2 · Seleccionar desafío firmado Windows (JSON)" else "Desafío cargado · cambiar")
+            }
+            OutlinedTextField(value = enrollmentPort, onValueChange = { enrollmentPort = it.filter(Char::isDigit).take(5) },
+                label = { Text("Puerto HTTPS de enrolamiento (7444)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Button(
+                enabled = !busy && enrollmentCaDer != null && enrollmentChallenge != null &&
+                    runCatching { UUID.fromString(clientDeviceId) }.isSuccess &&
+                    runCatching { UUID.fromString(expectedServerId) }.isSuccess &&
+                    enrollmentPort.toIntOrNull()?.let { it in 1024..65535 } == true &&
+                    companionHost.isNotBlank() &&
+                    caPin.replace(":", "").replace(" ", "").matches(Regex("[A-Fa-f0-9]{64}")) &&
+                    serverPin.replace(":", "").replace(" ", "").matches(Regex("[A-Fa-f0-9]{64}")),
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        identityVerified = false
+                        status = "Validando desafío e iniciando enrolamiento seguro..."
+                        val result = runCatching {
+                            withContext(Dispatchers.IO) {
+                                val host = companionHost.trim()
+                                require(host.none { it.isWhitespace() || it == '/' || it == '@' }) { "Host privado/VPN inválido." }
+                                val formattedHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
+                                val enrolled = InfinityConnectEnrollmentTransport().enroll(
+                                    "https://$formattedHost:$enrollmentPort/",
+                                    serverPin, enrollmentCaDer!!, caPin, enrollmentChallenge!!,
+                                    UUID.fromString(clientDeviceId).toString(),
+                                    UUID.fromString(expectedServerId).toString(), CONNECT_CLIENT_KEY_ALIAS
+                                )
+                                val identity = InfinityConnectMtlsTransport().fetchWindowsIdentity(
+                                    "https://$formattedHost:$companionPort/",
+                                    CONNECT_CLIENT_KEY_ALIAS, serverPin, expectedServerId
+                                )
+                                enrolled to identity
+                            }
+                        }
+                        busy = false
+                        if (result.isSuccess) {
+                            val (enrolled, identity) = result.getOrThrow()
+                            prefs.edit().putString("host", companionHost.trim()).putString("port", companionPort)
+                                .putString("enrollment_port", enrollmentPort).putString("ca_pin", caPin)
+                                .putString("server_pin", serverPin).putString("server_id", expectedServerId)
+                                .putString("client_device_id", clientDeviceId).apply()
+                            identityVerified = true
+                            allowedCapabilities = identity.allowedCapabilities
+                            status = "ENROLAMIENTO APROBADO Y mTLS VERIFICADO · solicitud ${enrolled.requestId} · SHA-256 ${enrolled.certificateSha256}"
+                            enrollmentChallenge = null
+                        } else {
+                            identityVerified = false
+                            allowedCapabilities = setOf("identity.read")
+                            status = "Enrolamiento no completado: ${result.exceptionOrNull()?.message ?: "error de validación"}"
+                        }
+                    }
+                }, modifier = Modifier.fillMaxWidth()
+            ) { Text("3 · Enrolar automáticamente y verificar mTLS") }
+
             OutlinedTextField(
                 value = clientDeviceId,
                 onValueChange = { clientDeviceId = it.take(64) },
