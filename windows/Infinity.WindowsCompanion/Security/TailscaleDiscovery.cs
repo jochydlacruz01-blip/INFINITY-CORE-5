@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Net;
 using System.Text.Json;
 
@@ -18,19 +19,59 @@ public static class TailscaleDiscovery
 {
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(12);
 
+    /// <summary>
+    /// Resolves the installed CLI from its normal Windows install locations or PATH.
+    /// A caller may supply an explicit executable path for controlled deployments.
+    /// </summary>
+    public static string ResolveExecutablePath(string? executable = null)
+    {
+        if (!string.IsNullOrWhiteSpace(executable) &&
+            (Path.IsPathRooted(executable) || executable.Contains(Path.DirectorySeparatorChar)))
+        {
+            var explicitPath = Path.GetFullPath(executable);
+            if (File.Exists(explicitPath)) return explicitPath;
+            throw new FileNotFoundException("The configured Tailscale CLI was not found.", explicitPath);
+        }
+
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(executable))
+            candidates.Add(executable);
+
+        foreach (var folder in new[]
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)
+        }.Where(path => !string.IsNullOrWhiteSpace(path)))
+        {
+            candidates.Add(Path.Combine(folder, "Tailscale", "tailscale.exe"));
+        }
+
+        foreach (var pathEntry in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
+                     .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            candidates.Add(Path.Combine(pathEntry.Trim('"'), "tailscale.exe"));
+        }
+
+        var resolved = candidates
+            .Where(candidate => !string.IsNullOrWhiteSpace(candidate))
+            .Select(candidate => Path.GetFullPath(candidate))
+            .FirstOrDefault(File.Exists);
+
+        return resolved ?? throw new FileNotFoundException(
+            "Tailscale is not installed or its command-line client could not be located.");
+    }
+
     public static async Task<TailscaleNodeStatus> DiscoverLocalNodeAsync(
-        string executable = "tailscale.exe",
+        string? executable = null,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(executable))
-            throw new ArgumentException("A Tailscale executable path is required.", nameof(executable));
-
+        var executablePath = ResolveExecutablePath(executable);
         using var process = new Process
         {
             StartInfo = new ProcessStartInfo
             {
-                FileName = executable,
+                FileName = executablePath,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden,
@@ -49,7 +90,7 @@ public static class TailscaleDiscovery
         catch (System.ComponentModel.Win32Exception error)
         {
             throw new InvalidOperationException(
-                "Tailscale is not installed or its local client could not be found.", error);
+                "Tailscale is installed but its local client could not be started.", error);
         }
 
         var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
