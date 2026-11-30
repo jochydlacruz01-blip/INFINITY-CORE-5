@@ -124,8 +124,8 @@ jobs:
       - name: Validate and stage INFINITY CONNECT MSI
         shell: pwsh
         run: |
-          $packageDir = ".\\windows\\Infinity.WindowsInstaller.Package\\bin\\Release"
-          $msi = Get-ChildItem -Path $packageDir -Filter "*.msi" -File -Recurse |
+          $packageRoot = ".\\windows\\Infinity.WindowsInstaller.Package\\bin"
+          $msi = Get-ChildItem -Path $packageRoot -Filter "*.msi" -File -Recurse |
             Sort-Object LastWriteTimeUtc -Descending |
             Select-Object -First 1
           if ($null -eq $msi -or $msi.Length -lt 1MB) {
