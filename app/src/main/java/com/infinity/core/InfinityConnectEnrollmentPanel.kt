@@ -1,5 +1,7 @@
 package com.infinity.core
 
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -290,6 +292,7 @@ internal fun InfinityConnectEnrollmentPanel(
                             busy = false
                             if (result.isSuccess) {
                                 pendingPairingRequest = result.getOrThrow()
+                                caPin = envelope.challenge.caSha256.joinToString("") { "%02X".format(it) }
                                 prefs.edit().putString("ca_pin", caPin).apply()
                                 createPairingRequestLauncher.launch("infinity-${clientDeviceId}.infpair")
                             } else {
@@ -371,6 +374,8 @@ internal fun InfinityConnectEnrollmentPanel(
                                 .apply()
                             identityVerified = true
                             allowedCapabilities = identity.allowedCapabilities
+                            // Restore a grant only after a fresh mTLS identity check. The token
+                            // remains encrypted in the credential vault, never in preferences.
                             val restoredToken = InfinityConnectCredentialVault(context).retrieve(
                                 "windows-device:$expectedServerId", "remote-session:$expectedServerId"
                             )
@@ -405,6 +410,9 @@ internal fun InfinityConnectEnrollmentPanel(
                                 remoteSessionExpiry = ""
                                 prefs.edit().remove("remote_session_id").remove("remote_session_expiry").apply()
                             }
+
+                            // The user tap is explicit consent for one short-lived remote session.
+                            // Windows independently enforces its administrator capability policy.
                             if (!grantActive && InfinityConnectFeatureGates.isRemoteDesktopEnabled() &&
                                 !remoteRevocationPending &&
                                 identity.allowedCapabilities.containsAll(setOf("remote.display", "remote.input"))
@@ -437,3 +445,521 @@ internal fun InfinityConnectEnrollmentPanel(
                                 grantActive = true
                                 remoteSessionActive = true
                             }
+                            remoteSessionToken = if (grantActive) activeRemoteToken else ""
+                            onRemoteAuthorizationChanged(
+                                if (grantActive) InfinityConnectRemoteAuthorization(
+                                    companionHost = companionHost.trim(), companionPort = companionPort.toInt(),
+                                    clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS, companionServerPin = serverPin,
+                                    expectedWindowsDeviceId = expectedServerId, remoteSessionId = remoteSessionId,
+                                    remoteSessionToken = remoteSessionToken, remoteSessionExpiry = remoteSessionExpiry
+                                ) else null
+                            )
+                            status = if (grantActive) {
+                                "PC verificada · autorización remota activa hasta $remoteSessionExpiry"
+                            } else if (!InfinityConnectFeatureGates.isRemoteDesktopEnabled()) {
+                                "PC verificada · escritorio remoto bloqueado hasta completar la validación física."
+                            } else {
+                                "IDENTIDAD VERIFICADA: ${identity.product} · ${identity.deviceId} · ${identity.transportSecurity}"
+                            }
+                        } else {
+                            identityVerified = false
+                            remoteSessionActive = false
+                            remoteSessionToken = ""
+                            onRemoteAuthorizationChanged(null)
+                            allowedCapabilities = setOf("identity.read")
+                            status = infinityConnectSafeFailure("Autenticación mTLS", result.exceptionOrNull())
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Conectar y verificar PC") }
+            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+            if (identityVerified) {
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            val result = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    InfinityConnectMtlsTransport().fetchCurrentDeviceStatus(
+                                        companionBaseUrl(companionHost, companionPort),
+                                        CONNECT_CLIENT_KEY_ALIAS,
+                                        serverPin,
+                                        expectedServerId
+                                    )
+                                }
+                            }
+                            busy = false
+                            deviceStatus = result.getOrNull()?.let { device ->
+                                "Estado: ${device.status} · ID: ${device.deviceId} · Última conexión: ${device.lastSeenUtc ?: "sin registro"}"
+                            }
+                            if (result.isFailure) status = infinityConnectSafeFailure("Consultar dispositivo", result.exceptionOrNull())
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Consultar dispositivo autorizado") }
+                deviceStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = { confirmDeviceRevocation = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Revocar este dispositivo en Windows") }
+            }
+            if (identityVerified && !sessionActive) {
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = { confirmSessionConsent = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("4 · Autorizar sesión protegida (solo identidad)") }
+            }
+            if (identityVerified) {
+                Text(
+                    "Capacidades habilitadas por Windows: ${allowedCapabilities.sorted().joinToString()}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                if (remoteRevocationPending) {
+                    Text(
+                        "Revocación pendiente: Windows debe confirmar el cierre antes de autorizar otra sesión.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                if (InfinityConnectFeatureGates.isRemoteDesktopEnabled() && !remoteSessionActive &&
+                    !remoteRevocationPending &&
+                    allowedCapabilities.containsAll(setOf("remote.display", "remote.input"))) {
+                    OutlinedButton(
+                        enabled = !busy && !remoteRevocationPending,
+                        onClick = { confirmRemoteConsent = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Solicitar autorización de escritorio remoto") }
+                }
+                if (remoteSessionActive) {
+                    Text("Permisos de escritorio concedidos · vence: $remoteSessionExpiry")
+                    Text(
+                        if (InfinityConnectFeatureGates.isRemoteDesktopEnabled())
+                            "Autorización vinculada a la consola remota principal de INFINITY CONNECT."
+                        else
+                            "Conexión RDP bloqueada hasta aceptar la validación física de seguridad.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedButton(
+                        enabled = !busy,
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                val vault = InfinityConnectCredentialVault(context)
+                                val token = vault.retrieve("windows-device:$expectedServerId", "remote-session:$expectedServerId")
+                                val revoked = runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        token != null && InfinityConnectMtlsTransport().revokeIdentitySession(
+                                            companionBaseUrl(companionHost, companionPort),
+                                            CONNECT_CLIENT_KEY_ALIAS, serverPin, remoteSessionId, token, expectedServerId
+                                        )
+                                    }
+                                }.getOrDefault(false)
+                                busy = false
+                                if (revoked) {
+                                    val credentialDeleted = vault.delete(
+                                        "windows-device:$expectedServerId",
+                                        "remote-session:$expectedServerId"
+                                    )
+                                    val metadataDeleted = credentialDeleted && prefs.edit()
+                                        .remove("remote_session_id")
+                                        .remove("remote_session_expiry")
+                                        .remove("remote_revocation_pending_session_id")
+                                        .commit()
+                                    remoteSessionActive = false
+                                    remoteSessionToken = ""
+                                    onRemoteAuthorizationChanged(null)
+                                    if (credentialDeleted && metadataDeleted) {
+                                        remoteRevocationPending = false
+                                        remoteSessionId = ""
+                                        remoteSessionExpiry = ""
+                                        status = "Permisos de escritorio revocados en Windows y credenciales locales eliminadas."
+                                    } else {
+                                        // Keep the session reference so a later mTLS check can retry
+                                        // cleanup/revocation; never report local deletion as complete.
+                                        prefs.edit()
+                                            .putString("remote_revocation_pending_session_id", remoteSessionId)
+                                            .commit()
+                                        remoteRevocationPending = true
+                                        status = "Windows confirmó la revocación, pero la limpieza local quedó pendiente. No autorices otra sesión hasta resolverla."
+                                    }
+                                } else if (token != null) {
+                                    val queued = runCatching {
+                                        InfinityConnectSessionSupervisorRuntime.requestAuthenticatedRevocation(
+                                            context.applicationContext,
+                                            InfinityConnectSessionConfig(
+                                                baseUrl = companionBaseUrl(companionHost, companionPort),
+                                                clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS,
+                                                serverPin = serverPin,
+                                                expectedDeviceId = expectedServerId,
+                                                sessionId = remoteSessionId,
+                                                sessionToken = token
+                                            )
+                                        )
+                                    }.isSuccess
+                                    if (queued) {
+                                        remoteRevocationPending = true
+                                        remoteSessionActive = false
+                                        remoteSessionToken = ""
+                                        onRemoteAuthorizationChanged(null)
+                                        status = "Revocación pendiente: se seguirá intentando hasta recibir confirmación de Windows."
+                                    } else {
+                                        status = "No se pudo confirmar ni programar la revocación. Conserva la identidad para reintentar."
+                                    }
+                                } else status = "No se encontró el token cifrado para revocar la sesión."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Revocar permisos de escritorio") }
+                }
+                if (InfinityConnectFeatureGates.FILE_TRANSFER_VALIDATED && !fileSessionActive &&
+                    allowedCapabilities.contains("file.transfer")) {
+                    OutlinedButton(
+                        enabled = !busy,
+                        onClick = { confirmFileConsent = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Solicitar transferencia segura de archivos") }
+                }
+                if (fileSessionActive) {
+                    Text("Sesión de archivos autorizada · vence: $fileSessionExpiry")
+                    OutlinedButton(
+                        enabled = !busy,
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                val vault = InfinityConnectCredentialVault(context)
+                                val token = vault.retrieve("windows-device:$expectedServerId", "file-session:$expectedServerId")
+                                val revoked = runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        token != null && InfinityConnectMtlsTransport().revokeIdentitySession(
+                                            companionBaseUrl(companionHost, companionPort),
+                                            CONNECT_CLIENT_KEY_ALIAS, serverPin, fileSessionId, token, expectedServerId
+                                        )
+                                    }
+                                }.getOrDefault(false)
+                                busy = false
+                                if (revoked) {
+                                    vault.delete("windows-device:$expectedServerId", "file-session:$expectedServerId")
+                                    fileSessionActive = false
+                                    fileSessionId = ""
+                                    fileSessionToken = ""
+                                    status = "Sesión de transferencia revocada en Windows."
+                                } else status = "No se pudo confirmar la revocación de archivos."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Revocar sesión de archivos") }
+                    if (InfinityConnectFeatureGates.FILE_TRANSFER_VALIDATED && fileSessionToken.isNotBlank()) {
+                        InfinityConnectFileTransferPanel(
+                            baseUrl = companionBaseUrl(companionHost, companionPort),
+                            clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS,
+                            serverPin = serverPin,
+                            expectedServerId = expectedServerId,
+                            sessionId = fileSessionId,
+                            sessionToken = fileSessionToken
+                        )
+                    }
+                }
+            }
+            if (sessionActive) {
+                Text("Sesión de identidad autorizada · vence: $sessionExpiry")
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            val tokenVault = InfinityConnectCredentialVault(context)
+                            val token = tokenVault.retrieve("windows-device:$expectedServerId", "identity-session:$expectedServerId")
+                            val revoked = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    token != null && InfinityConnectMtlsTransport().revokeIdentitySession(
+                                        "https://${if (companionHost.contains(':') && !companionHost.startsWith("[")) "[$companionHost]" else companionHost}:${companionPort}/",
+                                        CONNECT_CLIENT_KEY_ALIAS,
+                                        serverPin,
+                                        activeSessionId,
+                                        token,
+                                        expectedServerId
+                                    )
+                                }
+                            }.getOrDefault(false)
+                            busy = false
+                            if (revoked) {
+                                tokenVault.delete("windows-device:$expectedServerId", "identity-session:$expectedServerId")
+                                prefs.edit().remove("session_id").remove("session_expiry").apply()
+                                sessionActive = false
+                                activeSessionId = ""
+                                status = "Sesión revocada en Windows."
+                            } else {
+                                status = "No se pudo confirmar la revocación. La sesión expira automáticamente en Windows en 15 minutos."
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Revocar sesión") }
+            }
+            Text(
+                "El CSR y la cadena son archivos públicos, pero la clave privada nunca se exporta. La emisión y aprobación siguen siendo operaciones locales del administrador de Windows. Esta verificación no habilita escritorio remoto.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedButton(
+                enabled = !busy,
+                onClick = { confirmForget = true },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Eliminar identidad y confianza de esta tablet") }
+        }
+    }
+    if (confirmDeviceRevocation) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) confirmDeviceRevocation = false },
+            title = { Text("Revocar este dispositivo") },
+            text = { Text("Windows marcará este certificado como revocado, cancelará sus sesiones y rechazará conexiones futuras. Después se eliminará la clave privada de Android Keystore. Esta acción no se puede deshacer; para volver a conectar habrá que emitir y aprobar un certificado nuevo.") },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        confirmDeviceRevocation = false
+                        scope.launch {
+                            busy = true
+                            val revoked = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    InfinityConnectMtlsTransport().revokeCurrentDevice(
+                                        companionBaseUrl(companionHost, companionPort),
+                                        CONNECT_CLIENT_KEY_ALIAS,
+                                        serverPin,
+                                        expectedServerId
+                                    )
+                                }
+                            }
+                            if (revoked.getOrDefault(false)) {
+                                runCatching { InfinityConnectIdentityKeyStore().delete(CONNECT_CLIENT_KEY_ALIAS) }
+                                val vault = InfinityConnectCredentialVault(context)
+                                vault.delete("windows-device:$expectedServerId", "identity-session:$expectedServerId")
+                                vault.delete("windows-device:$expectedServerId", "remote-session:$expectedServerId")
+                                vault.delete("windows-device:$expectedServerId", "file-session:$expectedServerId")
+                                prefs.edit().clear().apply()
+                                identityVerified = false
+                                remoteRevocationPending = false
+                                onRemoteAuthorizationChanged(null)
+                                sessionActive = false
+                                activeSessionId = ""
+                                remoteSessionActive = false
+                                remoteSessionId = ""
+                                remoteSessionToken = ""
+                                fileSessionActive = false
+                                fileSessionId = ""
+                                fileSessionToken = ""
+                                allowedCapabilities = setOf("identity.read")
+                                deviceStatus = "Revocado"
+                                status = "Dispositivo revocado en Windows. Sesiones canceladas y clave local eliminada."
+                            } else {
+                                status = "Windows no confirmó la revocación. La identidad local se conserva para permitir reintentar."
+                            }
+                            busy = false
+                        }
+                    }
+                ) { Text("Revocar definitivamente") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = { confirmDeviceRevocation = false }
+                ) { Text("Cancelar") }
+            }
+        )
+    }
+
+    if (confirmSessionConsent) {
+        AlertDialog(
+            onDismissRequest = { confirmSessionConsent = false },
+            title = { Text("Autorizar sesión INFINITY CONNECT") },
+            text = { Text("¿Autorizas una sesión protegida de 15 minutos? En esta etapa solo se concede identity.read. No se habilitan pantalla, teclado, ratón ni archivos.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmSessionConsent = false
+                    scope.launch {
+                        busy = true
+                        val result = runCatching {
+                            withContext(Dispatchers.IO) {
+                                val host = companionHost.trim()
+                                val formattedHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
+                                InfinityConnectMtlsTransport().createIdentitySession(
+                                    "https://$formattedHost:${companionPort}/",
+                                    CONNECT_CLIENT_KEY_ALIAS,
+                                    serverPin,
+                                    expectedServerId
+                                )
+                            }
+                        }
+                        busy = false
+                        if (result.isSuccess) {
+                            val grant = result.getOrThrow()
+                            val saved = InfinityConnectCredentialVault(context).save(
+                                "windows-device:$expectedServerId",
+                                "identity-session:$expectedServerId",
+                                grant.token
+                            )
+                            if (saved) {
+                                activeSessionId = grant.sessionId
+                                sessionExpiry = grant.expiresAtUtc
+                                sessionActive = true
+                                prefs.edit()
+                                    .putString("session_id", grant.sessionId)
+                                    .putString("session_expiry", grant.expiresAtUtc)
+                                    .apply()
+                                status = "Sesión autorizada por mTLS. Capacidad concedida: identity.read."
+                            } else {
+                                status = "Windows creó la sesión, pero no se pudo guardar su token cifrado. Revoca la sesión desde Windows."
+                            }
+                        } else {
+                            status = infinityConnectSafeFailure("Autorizar sesión", result.exceptionOrNull())
+                        }
+                    }
+                }) { Text("Autorizar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmSessionConsent = false }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    if (confirmRemoteConsent) {
+        AlertDialog(
+            onDismissRequest = { confirmRemoteConsent = false },
+            title = { Text("Autorizar escritorio remoto") },
+            text = { Text("¿Autorizas que esta tablet solicite una sesión de 15 minutos para ver la pantalla y controlar teclado/ratón? Windows debe tener habilitadas ambas capacidades. No se activa el túnel hasta superar las validaciones de seguridad.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRemoteConsent = false
+                    scope.launch {
+                        busy = true
+                        val result = runCatching {
+                            withContext(Dispatchers.IO) {
+                                InfinityConnectMtlsTransport().createRemoteSession(
+                                    companionBaseUrl(companionHost, companionPort),
+                                    CONNECT_CLIENT_KEY_ALIAS, serverPin, expectedServerId
+                                )
+                            }
+                        }
+                        busy = false
+                        if (result.isSuccess) {
+                            val grant = result.getOrThrow()
+                            val saved = InfinityConnectCredentialVault(context).save(
+                                "windows-device:$expectedServerId", "remote-session:$expectedServerId", grant.token
+                            )
+                            if (saved) {
+                                remoteSessionId = grant.sessionId
+                                remoteSessionToken = grant.token
+                                remoteSessionExpiry = grant.expiresAtUtc
+                                prefs.edit()
+                                    .putString("remote_session_id", grant.sessionId)
+                                    .putString("remote_session_expiry", grant.expiresAtUtc)
+                                    .apply()
+                                remoteSessionActive = true
+                                remoteRevocationPending = false
+                                onRemoteAuthorizationChanged(
+                                    InfinityConnectRemoteAuthorization(
+                                        companionHost = companionHost.trim(),
+                                        companionPort = companionPort.toInt(),
+                                        clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS,
+                                        companionServerPin = serverPin,
+                                        expectedWindowsDeviceId = expectedServerId,
+                                        remoteSessionId = grant.sessionId,
+                                        remoteSessionToken = grant.token,
+                                        remoteSessionExpiry = grant.expiresAtUtc
+                                    )
+                                )
+                                status = "Permisos de escritorio concedidos por Windows. El túnel sigue protegido por validación."
+                            } else status = "No se pudo guardar el token cifrado. Revoca la sesión desde Windows."
+                        } else status = infinityConnectSafeFailure("Autorizar escritorio", result.exceptionOrNull())
+                    }
+                }) { Text("Autorizar escritorio") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRemoteConsent = false }) { Text("Cancelar") } }
+        )
+    }
+
+    if (confirmFileConsent) {
+        AlertDialog(
+            onDismissRequest = { confirmFileConsent = false },
+            title = { Text("Autorizar transferencia de archivos") },
+            text = { Text("¿Autorizas una sesión de 15 minutos para enviar y recibir archivos? Cada archivo tiene un límite de 50 MiB y se verifica mediante SHA-256. Windows debe habilitar file.transfer.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmFileConsent = false
+                    scope.launch {
+                        busy = true
+                        val result = runCatching {
+                            withContext(Dispatchers.IO) {
+                                InfinityConnectMtlsTransport().createFileTransferSession(
+                                    companionBaseUrl(companionHost, companionPort),
+                                    CONNECT_CLIENT_KEY_ALIAS, serverPin, expectedServerId
+                                )
+                            }
+                        }
+                        busy = false
+                        if (result.isSuccess) {
+                            val grant = result.getOrThrow()
+                            val saved = InfinityConnectCredentialVault(context).save(
+                                "windows-device:$expectedServerId", "file-session:$expectedServerId", grant.token
+                            )
+                            if (saved) {
+                                fileSessionId = grant.sessionId
+                                fileSessionExpiry = grant.expiresAtUtc
+                                fileSessionToken = grant.token
+                                fileSessionActive = true
+                                status = "Sesión de transferencia autorizada por Windows."
+                            } else status = "No se pudo guardar el token cifrado. Revoca la sesión desde Windows."
+                        } else status = infinityConnectSafeFailure("Autorizar archivos", result.exceptionOrNull())
+                    }
+                }) { Text("Autorizar archivos") }
+            },
+            dismissButton = { TextButton(onClick = { confirmFileConsent = false }) { Text("Cancelar") } }
+        )
+    }
+
+    if (confirmForget) {
+        AlertDialog(
+            onDismissRequest = { confirmForget = false },
+            title = { Text("Eliminar identidad local") },
+            text = { Text("Se borrará la clave privada de Android Keystore y los pins guardados. El PC deberá revocar también el certificado emitido.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching { InfinityConnectIdentityKeyStore().delete(CONNECT_CLIENT_KEY_ALIAS) }
+                    val vault = InfinityConnectCredentialVault(context)
+                    vault.delete("windows-device:$expectedServerId", "identity-session:$expectedServerId")
+                    vault.delete("windows-device:$expectedServerId", "remote-session:$expectedServerId")
+                    vault.delete("windows-device:$expectedServerId", "file-session:$expectedServerId")
+                    identityVerified = false
+                    allowedCapabilities = setOf("identity.read")
+                    sessionActive = false
+                    activeSessionId = ""
+                    remoteSessionActive = false
+                    remoteSessionId = ""
+                    remoteSessionToken = ""
+                    fileSessionActive = false
+                    fileSessionId = ""
+                    fileSessionToken = ""
+                    prefs.edit().clear().apply()
+                    remoteRevocationPending = false
+                    onRemoteAuthorizationChanged(null)
+                    confirmForget = false
+                    status = "Identidad local eliminada. Revoca el certificado en Windows para cerrar su autorización."
+                }) { Text("Eliminar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmForget = false }) { Text("Cancelar") }
+            },
+            properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = false)
+        )
+    }
+}
+
+
+private fun companionBaseUrl(hostValue: String, port: String): String {
+    val host = hostValue.trim()
+    val formattedHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
+    return "https://$formattedHost:$port/"
+}
