@@ -54,6 +54,7 @@ public partial class MainWindow : Window
             });
         }
 
+        var tailscaleReady = false;
         var tailscale = FindTailscale();
         if (tailscale is null)
         {
@@ -64,16 +65,26 @@ public partial class MainWindow : Window
         else
         {
             var state = await ReadTailscaleStateAsync(tailscale);
-            TailscaleDetail.Text = state ?? "Tailscale detectado; no fue posible confirmar todavía el estado de la red privada.";
+            tailscaleReady = state.IsReady;
+            TailscaleDetail.Text = state.Detail;
             TailscaleDownloadButton.Visibility = Visibility.Collapsed;
-            checks.Add(new PreflightCheck { Icon = "✓", Title = "Tailscale", Detail = tailscale, Status = "DETECTADO", StatusBrush = Brushes.LightGreen });
+            checks.Add(new PreflightCheck
+            {
+                Icon = tailscaleReady ? "✓" : "○",
+                Title = "Tailscale",
+                Detail = state.Detail,
+                Status = tailscaleReady ? "CONECTADO" : "PENDIENTE",
+                StatusBrush = tailscaleReady ? Brushes.LightGreen : Brushes.Goldenrod
+            });
         }
 
-        var ready = evaluation.CanContinue;
+        var ready = evaluation.CanContinue && tailscaleReady;
         NextButton.IsEnabled = ready;
-        OverallStatus.Text = ready
-            ? "Comprobaciones básicas superadas. La instalación y la configuración de red se habilitarán en la siguiente etapa validada."
-            : "Este equipo no cumple uno o más requisitos básicos. Corrige los elementos marcados antes de continuar.";
+        OverallStatus.Text = !evaluation.CanContinue
+            ? "Este equipo no cumple uno o más requisitos básicos. Corrige los elementos marcados antes de continuar."
+            : !tailscaleReady
+                ? "Conecta Tailscale e inicia sesión en la misma red privada que utilizarás en tu tablet. Después pulsa «Volver a comprobar»."
+                : "Requisitos básicos y conectividad privada confirmados. La instalación de servicios y el emparejamiento se habilitarán en una etapa posterior validada.";
         OverallStatus.Foreground = ready ? Brushes.LightGreen : Brushes.Orange;
         RescanButton.IsEnabled = true;
     }
@@ -92,7 +103,7 @@ public partial class MainWindow : Window
                    .FirstOrDefault(File.Exists);
     }
 
-    private static async Task<string?> ReadTailscaleStateAsync(string executable)
+    private static async Task<TailscalePreflightStatus> ReadTailscaleStateAsync(string executable)
     {
         using var process = new Process
         {
@@ -109,20 +120,20 @@ public partial class MainWindow : Window
         process.StartInfo.ArgumentList.Add("--json");
         try
         {
-            if (!process.Start()) return null;
+            if (!process.Start())
+                return new TailscalePreflightStatus(false, "Tailscale está instalado, pero no se pudo iniciar el cliente local.");
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
             var outputTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
             await process.WaitForExitAsync(timeout.Token);
             var json = await outputTask;
-            if (process.ExitCode != 0) return "Instalado; inicia sesión o conecta el dispositivo desde la aplicación oficial de Tailscale.";
-            using var document = JsonDocument.Parse(json);
-            var state = document.RootElement.TryGetProperty("BackendState", out var value) ? value.GetString() : null;
-            return state == "Running" ? "Conectado a la red privada." : $"Estado de Tailscale: {state ?? "desconocido"}.";
+            if (process.ExitCode != 0)
+                return new TailscalePreflightStatus(false, "Tailscale está instalado. Inicia sesión y conecta este PC a tu red privada.");
+            return TailscalePreflightEvaluator.EvaluateJson(json);
         }
-        catch (Exception error) when (error is OperationCanceledException or IOException or JsonException or InvalidOperationException)
+        catch (Exception error) when (error is OperationCanceledException or IOException or JsonException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             try { if (!process.HasExited) process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            return "Tailscale detectado; estado no confirmado (tiempo de espera o respuesta no válida).";
+            return new TailscalePreflightStatus(false, "No se pudo confirmar la conexión de Tailscale. Comprueba su aplicación y vuelve a intentarlo.");
         }
     }
 
