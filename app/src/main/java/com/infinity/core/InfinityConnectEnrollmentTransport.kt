@@ -32,8 +32,8 @@ internal class InfinityConnectEnrollmentTransport(
         keyAlias: String
     ): Result {
         require(InfinityConnectIdentityKeyStore.isValidAlias(keyAlias))
-        require(deviceId.matches(UUID_PATTERN) && canonicalUuid(deviceId))
-        require(companionDeviceId.matches(UUID_PATTERN) && canonicalUuid(companionDeviceId))
+        require(deviceId.matches(Regex(UUID_PATTERN)) && canonicalUuid(deviceId))
+        require(companionDeviceId.matches(Regex(UUID_PATTERN)) && canonicalUuid(companionDeviceId))
         require(caCertificateDer.isNotEmpty() && caCertificateDer.size <= MAX_CA_BYTES)
         require(challengePayload.isNotEmpty() && challengePayload.size <= InfinityConnectPairingChallengeV1.MAX_PAYLOAD_BYTES)
         val normalizedCaPin = normalizePin(caSha256)
@@ -91,7 +91,8 @@ internal class InfinityConnectEnrollmentTransport(
                 "Windows devolvió una expiración de solicitud inválida."
             }
 
-            while (java.time.Instant.now().isBefore(expiresAt)) {
+            val pollingDeadline = minOf(expiresAt, java.time.Instant.now().plusSeconds(MAX_POLL_SECONDS))
+            while (java.time.Instant.now().isBefore(pollingDeadline)) {
                 sleep(POLL_INTERVAL_MS)
                 val statusConnection = open(base, "/v1/enrollment/requests/$requestId", tls)
                 val status = try {
@@ -138,7 +139,7 @@ internal class InfinityConnectEnrollmentTransport(
                     else -> throw SecurityException("Windows devolvió un estado de enrolamiento desconocido.")
                 }
             }
-            throw java.util.concurrent.TimeoutException("La solicitud no fue aprobada antes de su expiración.")
+            throw java.util.concurrent.TimeoutException("La solicitud sigue pendiente en Windows. Vuelve a consultar su estado o inicia un nuevo enrolamiento si expiró.")
         } finally {
             csr.fill(0)
             proofInput.fill(0)
@@ -212,7 +213,8 @@ internal class InfinityConnectEnrollmentTransport(
         private const val MAX_CERTIFICATE_CHAIN_BYTES = 64 * 1024
         private const val MAX_TIMEOUT_MS = 30_000
         private const val POLL_INTERVAL_MS = 3_000L
-        private const val MAX_PENDING_SECONDS = 30 * 60L
+        private const val MAX_PENDING_SECONDS = 24 * 60 * 60L
+        private const val MAX_POLL_SECONDS = 30 * 60L
         private const val UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
     }
 }
