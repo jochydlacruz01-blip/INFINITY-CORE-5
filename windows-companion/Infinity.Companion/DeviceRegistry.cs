@@ -82,7 +82,7 @@ internal sealed class DeviceRegistry
         var fingerprint = Convert.ToHexString(SHA256.HashData(certificate.RawData));
         lock (_sync)
         {
-            if (_revoked.Contains(deviceId) || !_approved.TryGetValue(deviceId, out var existing))
+            if (!IsValidDeviceId(deviceId) || _revoked.Contains(deviceId) || !_approved.TryGetValue(deviceId, out var existing))
                 return false;
             if (existing.CertificateSha256.Length != 64 ||
                 !FixedTimeHexEquals(existing.CertificateSha256, fingerprint))
@@ -163,8 +163,8 @@ internal sealed class DeviceRegistry
         }
     }
 
-    private static bool IsValidDeviceId(string value) =>
-        value.Length is >= 1 and <= 64 &&
+    private static bool IsValidDeviceId(string? value) =>
+        !string.IsNullOrEmpty(value) && value.Length is >= 1 and <= 64 &&
         value.All(character => character is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or
             >= '0' and <= '9' or '.' or '_' or '-');
 
