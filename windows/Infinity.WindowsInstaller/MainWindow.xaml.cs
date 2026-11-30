@@ -4,6 +4,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
+using Infinity.WindowsInstaller.Core;
 
 namespace Infinity.WindowsInstaller;
 
@@ -35,13 +36,23 @@ public partial class MainWindow : Window
         checks.Clear();
 
         var osSupported = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041);
-        AddCheck("Sistema operativo", $"{Environment.OSVersion.VersionString} · Windows 10 2004 o posterior / Windows 11", osSupported);
-        AddCheck("Arquitectura", Environment.Is64BitOperatingSystem ? "Windows x64" : "Se requiere Windows de 64 bits", Environment.Is64BitOperatingSystem);
-
         var root = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
         var drive = string.IsNullOrWhiteSpace(root) ? null : new DriveInfo(root);
-        var freeGb = drive?.AvailableFreeSpace / 1024d / 1024d / 1024d ?? 0;
-        AddCheck("Espacio disponible", $"{freeGb:F1} GB libres · se recomiendan al menos 1 GB", freeGb >= 1);
+        var evaluation = PreflightRequirementEvaluator.Evaluate(
+            osSupported,
+            Environment.Is64BitOperatingSystem,
+            drive?.AvailableFreeSpace ?? 0);
+        foreach (var requirement in evaluation.Requirements)
+        {
+            checks.Add(new PreflightCheck
+            {
+                Icon = requirement.IsSatisfied ? "✓" : "!",
+                Title = requirement.Title,
+                Detail = requirement.Detail,
+                Status = requirement.IsSatisfied ? "CORRECTO" : "REQUERIDO",
+                StatusBrush = requirement.IsSatisfied ? Brushes.LightGreen : Brushes.Orange
+            });
+        }
 
         var tailscale = FindTailscale();
         if (tailscale is null)
@@ -56,7 +67,7 @@ public partial class MainWindow : Window
             checks.Add(new PreflightCheck { Icon = "✓", Title = "Tailscale", Detail = tailscale, Status = "DETECTADO", StatusBrush = Brushes.LightGreen });
         }
 
-        var ready = osSupported && Environment.Is64BitOperatingSystem && freeGb >= 1;
+        var ready = evaluation.CanContinue;
         NextButton.IsEnabled = ready;
         OverallStatus.Text = ready
             ? "Comprobaciones básicas superadas. La instalación y la configuración de red se habilitarán en la siguiente etapa validada."
@@ -64,16 +75,6 @@ public partial class MainWindow : Window
         OverallStatus.Foreground = ready ? Brushes.LightGreen : Brushes.Orange;
         RescanButton.IsEnabled = true;
     }
-
-    private void AddCheck(string title, string detail, bool passed) =>
-        checks.Add(new PreflightCheck
-        {
-            Icon = passed ? "✓" : "!",
-            Title = title,
-            Detail = detail,
-            Status = passed ? "CORRECTO" : "REQUERIDO",
-            StatusBrush = passed ? Brushes.LightGreen : Brushes.Orange
-        });
 
     private static string? FindTailscale()
     {
