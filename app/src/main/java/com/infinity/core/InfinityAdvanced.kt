@@ -50,6 +50,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+private fun infinityAdvancedThemeBackgroundStops(themeId: String): List<Color> =
+    when (themeId.lowercase(Locale.ROOT)) {
+        "ocean" -> listOf(Color(0xFF082F49), Color(0xFF0C4A6E), Color(0xFF155E75))
+        "violet" -> listOf(Color(0xFF24113E), Color(0xFF3B1F5D), Color(0xFF563477))
+        "emerald" -> listOf(Color(0xFF0C3028), Color(0xFF164B3C), Color(0xFF20634E))
+        "sunset" -> listOf(Color(0xFF3D1F27), Color(0xFF63313B), Color(0xFF854B46))
+        else -> listOf(Color(0xFF0D1B2A), Color(0xFF162A42), Color(0xFF203A57))
+    }
+
+private fun infinityAdvancedThemeAccentColor(themeId: String): Color =
+    when (themeId.lowercase(Locale.ROOT)) {
+        "ocean" -> Color(0xFF45B7FF)
+        "violet" -> Color(0xFFB69CFF)
+        "emerald" -> Color(0xFF55D6A4)
+        "sunset" -> Color(0xFFFFA66B)
+        else -> Color(0xFF56D6C9)
+    }
+
 @Composable
 fun InfinityAdvancedPanel(
     onClose: () -> Unit,
@@ -71,12 +89,12 @@ fun InfinityAdvancedPanel(
     }
     val overviewState by overviewPresenter.state.collectAsState()
     val overview = (overviewState as? InfinityAdvancedOverviewUiState.Content)?.snapshot
-    val themeBackgroundStops = infinityThemeBackgroundStops(themeId, lightMode = false)
+    val themeBackgroundStops = infinityAdvancedThemeBackgroundStops(themeId, lightMode = false)
     val AdvancedBackground = when (desktopTheme) {
         "windows11" -> Color(0xF21B3554)
         else -> themeBackgroundStops.first().copy(alpha = .95f)
     }
-    val AdvancedAccent = infinityThemeAccentColor(themeId)
+    val AdvancedAccent = infinityAdvancedThemeAccentColor(themeId)
     val AdvancedMuted = Color(0xFFB7C7D9)
     val sectionSurface = when (desktopTheme) {
         "windows11" -> Color(0xFF203F5D)

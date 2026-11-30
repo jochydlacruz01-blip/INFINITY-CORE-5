@@ -2237,6 +2237,73 @@ Row(
                     }
                 }
             }
+            if (controlOpen && controlMode == "device") {
+                LaunchedEffect(controlOpen, controlMode) {
+                    controlSnapshot = InfinityControlCenterSnapshot.read(context)
+                }
+                Box(
+                    Modifier.align(Alignment.TopEnd)
+                        .zIndex(16f)
+                        .padding(end = 14.dp, top = 76.dp, bottom = 112.dp)
+                        .widthIn(max = infinityControlDevicePanelMaxWidthDp(maxW.value).dp)
+                        .fillMaxWidth()
+                        .heightIn(max = (maxH - 188.dp).coerceAtLeast(220.dp))
+                ) {
+                    InfinityControlCenterPanel(
+                        snapshot = controlSnapshot,
+                        onDestinationClick = { destination ->
+                            if (destination == InfinityControlDestination.PERSONALIZATION) {
+                                controlMode = "personalization"
+                            } else {
+                                val opened = InfinityControlCenterActions.openSettings(context, destination)
+                                if (opened) {
+                                    controlOpen = false
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        "No se pudieron abrir los ajustes de Android.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
+                        onBrightnessChange = { value ->
+                            if (InfinityControlCenterActions.setBrightness(context, value)) {
+                                controlSnapshot = InfinityControlCenterSnapshot.read(context)
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Android no permitió cambiar el brillo.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onRequestBrightnessAccess = {
+                            if (!InfinityControlCenterActions.requestBrightnessAccess(context)) {
+                                Toast.makeText(
+                                    context,
+                                    "No se pudo abrir el permiso de brillo de Android.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        },
+                        onVolumeChange = { value ->
+                            if (InfinityControlCenterActions.setMediaVolumePercent(context, value)) {
+                                controlSnapshot = InfinityControlCenterSnapshot.read(context)
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Android no permitió cambiar el volumen multimedia.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onClose = { controlOpen = false },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
               // INFINITY ADVANCED — CENTRO DE NOTIFICACIONES Y ACCIONES RÁPIDAS.
             if (advancedOpen) {
                 Box(
@@ -3195,73 +3262,6 @@ private fun Infinity08Window(
                 }
             }
         }
-
-            if (controlOpen && controlMode == "device") {
-                LaunchedEffect(controlOpen, controlMode) {
-                    controlSnapshot = InfinityControlCenterSnapshot.read(context)
-                }
-                Box(
-                    Modifier.align(Alignment.TopEnd)
-                        .zIndex(16f)
-                        .padding(end = 14.dp, top = 76.dp, bottom = 112.dp)
-                        .widthIn(max = infinityControlDevicePanelMaxWidthDp(maxW.value).dp)
-                        .fillMaxWidth()
-                        .heightIn(max = (maxH - 188.dp).coerceAtLeast(220.dp))
-                ) {
-                    InfinityControlCenterPanel(
-                        snapshot = controlSnapshot,
-                        onDestinationClick = { destination ->
-                            if (destination == InfinityControlDestination.PERSONALIZATION) {
-                                controlMode = "personalization"
-                            } else {
-                                val opened = InfinityControlCenterActions.openSettings(context, destination)
-                                if (opened) {
-                                    controlOpen = false
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        "No se pudieron abrir los ajustes de Android.",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            }
-                        },
-                        onBrightnessChange = { value ->
-                            if (InfinityControlCenterActions.setBrightness(context, value)) {
-                                controlSnapshot = InfinityControlCenterSnapshot.read(context)
-                            } else {
-                                Toast.makeText(
-                                    context,
-                                    "Android no permitió cambiar el brillo.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        },
-                        onRequestBrightnessAccess = {
-                            if (!InfinityControlCenterActions.requestBrightnessAccess(context)) {
-                                Toast.makeText(
-                                    context,
-                                    "No se pudo abrir el permiso de brillo de Android.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        },
-                        onVolumeChange = { value ->
-                            if (InfinityControlCenterActions.setMediaVolumePercent(context, value)) {
-                                controlSnapshot = InfinityControlCenterSnapshot.read(context)
-                            } else {
-                                Toast.makeText(
-                                    context,
-                                    "Android no permitió cambiar el volumen multimedia.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        },
-                        onClose = { controlOpen = false },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
 
          // En teléfono se usa ventana adaptada a pantalla completa; se ocultan controles inoperantes.
         if (showGeometryControls) {
