@@ -11,7 +11,7 @@ internal enum EnrollmentRequestStatus
 }
 
 /// <summary>
-/// Durable, single-process enrollment request ledger. It stores only public CSR material,
+/// Durable, cross-process enrollment request ledger. It stores only public CSR material,
 /// proof signatures and issued public certificates; private keys are never accepted.
 /// </summary>
 internal sealed class EnrollmentRequestStore
@@ -40,9 +40,11 @@ internal sealed class EnrollmentRequestStore
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("A store path is required.", nameof(path));
         _path = Path.GetFullPath(path);
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _ledger = Load();
+        _ledger = new Ledger();
         lock (_gate)
         {
+            using var fileLock = CrossProcessFileLock.Acquire(_path);
+            _ledger = Load();
             ExpireDueRequests();
             PruneExpiredNonces();
             Persist();
@@ -78,13 +80,24 @@ internal sealed class EnrollmentRequestStore
 
         lock (_gate)
         {
+            using var fileLock = CrossProcessFileLock.Acquire(_path);
+            _ledger = Load();
             ExpireDueRequests();
             PruneExpiredNonces();
+            var lockedNow = _timeProvider.GetUtcNow();
+            if (challengeExpiresAtUtc <= lockedNow ||
+                requestExpiresAtUtc <= lockedNow ||
+                challengeExpiresAtUtc > lockedNow.AddSeconds(MaxChallengeLifetimeSeconds) ||
+                requestExpiresAtUtc > lockedNow.AddHours(MaxPendingRequestLifetimeHours))
+                return false;
             if (_ledger.Requests.Count >= MaxRequests ||
                 _ledger.Requests.Count(x => x.DeviceId == deviceId && x.Status == EnrollmentRequestStatus.Pending) >= MaxPendingRequestsPerDevice ||
                 _ledger.Requests.Any(x => x.RequestId == requestId.ToString("D")) ||
                 _ledger.ConsumedNonces.Any(x => x.NonceSha256 == nonceHash))
+            {
+                Persist();
                 return false;
+            }
 
             _ledger.Requests.Add(new StoredRequest
             {
@@ -112,6 +125,8 @@ internal sealed class EnrollmentRequestStore
     {
         lock (_gate)
         {
+            using var fileLock = CrossProcessFileLock.Acquire(_path);
+            _ledger = Load();
             ExpireDueRequests();
             Persist();
             return _ledger.Requests.Select(Snapshot)
@@ -125,8 +140,11 @@ internal sealed class EnrollmentRequestStore
         if (requestId == Guid.Empty) return null;
         lock (_gate)
         {
+            using var fileLock = CrossProcessFileLock.Acquire(_path);
+            _ledger = Load();
             ExpireDueRequests();
             var item = _ledger.Requests.FirstOrDefault(x => x.RequestId == requestId.ToString("D"));
+            Persist();
             return item is null ? null : Snapshot(item);
         }
     }
@@ -137,16 +155,23 @@ internal sealed class EnrollmentRequestStore
         if (requestId == Guid.Empty) return false;
         lock (_gate)
         {
+            using var fileLock = CrossProcessFileLock.Acquire(_path);
+            _ledger = Load();
             ExpireDueRequests();
             var item = _ledger.Requests.FirstOrDefault(x =>
                 x.RequestId == requestId.ToString("D") && x.Status == EnrollmentRequestStatus.Pending);
-            if (item is null) return false;
+            if (item is null)
+            {
+                Persist();
+                return false;
+            }
             material = new EnrollmentPendingMaterial(
                 Guid.Parse(item.RequestId), item.DeviceId,
                 Convert.FromBase64String(item.ChallengePayloadBase64),
                 Convert.FromBase64String(item.CsrDerBase64),
                 Convert.FromBase64String(item.ProofSignatureBase64),
                 item.CsrSha256, item.ExpiresAtUtc);
+            Persist();
             return true;
         }
     }
@@ -156,20 +181,29 @@ internal sealed class EnrollmentRequestStore
         if (requestId == Guid.Empty || certificateChainDer.IsEmpty ||
             certificateChainDer.Length > MaxCertificateChainBytes) return false;
         var copy = certificateChainDer.ToArray();
-        lock (_gate)
+        try
         {
-            ExpireDueRequests();
-            var item = _ledger.Requests.FirstOrDefault(x =>
-                x.RequestId == requestId.ToString("D") && x.Status == EnrollmentRequestStatus.Pending);
-            if (item is null) return false;
-            item.CertificateChainBase64 = Convert.ToBase64String(copy);
-            item.CertificateChainSha256 = Convert.ToHexString(SHA256.HashData(copy));
-            item.Status = EnrollmentRequestStatus.Approved;
-            item.DecidedAtUtc = _timeProvider.GetUtcNow();
-            Persist();
-            CryptographicOperations.ZeroMemory(copy);
-            return true;
+            lock (_gate)
+            {
+                using var fileLock = CrossProcessFileLock.Acquire(_path);
+                _ledger = Load();
+                ExpireDueRequests();
+                var item = _ledger.Requests.FirstOrDefault(x =>
+                    x.RequestId == requestId.ToString("D") && x.Status == EnrollmentRequestStatus.Pending);
+                if (item is null)
+                {
+                    Persist();
+                    return false;
+                }
+                item.CertificateChainBase64 = Convert.ToBase64String(copy);
+                item.CertificateChainSha256 = Convert.ToHexString(SHA256.HashData(copy));
+                item.Status = EnrollmentRequestStatus.Approved;
+                item.DecidedAtUtc = _timeProvider.GetUtcNow();
+                Persist();
+                return true;
+            }
         }
+        finally { CryptographicOperations.ZeroMemory(copy); }
     }
 
     public bool Reject(Guid requestId)
@@ -177,10 +211,16 @@ internal sealed class EnrollmentRequestStore
         if (requestId == Guid.Empty) return false;
         lock (_gate)
         {
+            using var fileLock = CrossProcessFileLock.Acquire(_path);
+            _ledger = Load();
             ExpireDueRequests();
             var item = _ledger.Requests.FirstOrDefault(x =>
                 x.RequestId == requestId.ToString("D") && x.Status == EnrollmentRequestStatus.Pending);
-            if (item is null) return false;
+            if (item is null)
+            {
+                Persist();
+                return false;
+            }
             item.Status = EnrollmentRequestStatus.Rejected;
             item.DecidedAtUtc = _timeProvider.GetUtcNow();
             item.CsrDerBase64 = "";
@@ -195,12 +235,16 @@ internal sealed class EnrollmentRequestStore
         if (requestId == Guid.Empty) return null;
         lock (_gate)
         {
+            using var fileLock = CrossProcessFileLock.Acquire(_path);
+            _ledger = Load();
             ExpireDueRequests();
             var item = _ledger.Requests.FirstOrDefault(x =>
                 x.RequestId == requestId.ToString("D") && x.Status == EnrollmentRequestStatus.Approved);
-            return item?.CertificateChainBase64 is { Length: > 0 } encoded
+            var result = item?.CertificateChainBase64 is { Length: > 0 } encoded
                 ? Convert.FromBase64String(encoded)
                 : null;
+            Persist();
+            return result;
         }
     }
 

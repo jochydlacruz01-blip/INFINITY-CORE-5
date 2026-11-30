@@ -26,7 +26,8 @@ internal sealed class DeviceRegistry
             throw new ArgumentException("A persistent device registry path is required.", nameof(path));
 
         _path = Path.GetFullPath(path);
-        Load();
+        using var fileLock = CrossProcessFileLock.Acquire(_path);
+        Reload();
     }
 
     // Used only by the local administrator provisioning workflow, never by a network endpoint.
@@ -39,6 +40,8 @@ internal sealed class DeviceRegistry
         var fingerprint = Convert.ToHexString(SHA256.HashData(certificate.RawData));
         lock (_sync)
         {
+            using var fileLock = CrossProcessFileLock.Acquire(_path);
+            Reload();
             if (_revoked.Contains(deviceId))
                 throw new InvalidOperationException("Revoked devices require a separate explicit re-enrollment process.");
             if (!_approved.ContainsKey(deviceId) && _approved.Count >= 1024)
@@ -57,6 +60,8 @@ internal sealed class DeviceRegistry
 
         lock (_sync)
         {
+            using var fileLock = CrossProcessFileLock.Acquire(_path);
+            Reload();
             if (_revoked.Contains(deviceId) || !_approved.TryGetValue(deviceId, out var existing))
                 return false;
 
@@ -82,6 +87,8 @@ internal sealed class DeviceRegistry
         var fingerprint = Convert.ToHexString(SHA256.HashData(certificate.RawData));
         lock (_sync)
         {
+            using var fileLock = CrossProcessFileLock.Acquire(_path);
+            Reload();
             if (!IsValidDeviceId(deviceId) || _revoked.Contains(deviceId) || !_approved.TryGetValue(deviceId, out var existing))
                 return false;
             if (existing.CertificateSha256.Length != 64 ||
@@ -100,6 +107,8 @@ internal sealed class DeviceRegistry
         if (!IsValidDeviceId(deviceId)) return false;
         lock (_sync)
         {
+            using var fileLock = CrossProcessFileLock.Acquire(_path);
+            Reload();
             if (!_revoked.Contains(deviceId) && _revoked.Count >= 4096)
                 throw new InvalidOperationException("The device revocation registry has reached its 4096-entry limit.");
             var existed = _approved.Remove(deviceId);
@@ -111,7 +120,19 @@ internal sealed class DeviceRegistry
 
     public bool IsRevoked(string deviceId)
     {
-        lock (_sync) return _revoked.Contains(deviceId);
+        lock (_sync)
+        {
+            using var fileLock = CrossProcessFileLock.Acquire(_path);
+            Reload();
+            return _revoked.Contains(deviceId);
+        }
+    }
+
+    private void Reload()
+    {
+        _approved.Clear();
+        _revoked.Clear();
+        Load();
     }
 
     private void Load()
