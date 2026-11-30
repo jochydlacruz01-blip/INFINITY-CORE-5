@@ -1193,6 +1193,7 @@ LaunchedEffect(workspace) {
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .zIndex(20f)
+                    .widthIn(max = maxW)
                     .then(if (iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) Modifier.fillMaxWidth() else Modifier)
                     .padding(
                         horizontal = if (iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) 0.dp else 12.dp,
@@ -1219,7 +1220,8 @@ LaunchedEffect(workspace) {
                     .padding(
                         horizontal = if (iconPack == "windows11") 12.dp else if (maxW < 600.dp) 6.dp else 18.dp,
                         vertical = if (maxW >= 600.dp && futuristicDesktop) 8.dp else if (iconPack == "windows11") 7.dp else 10.dp
-                    ),
+                    )
+                    .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (iconPack == "windows11") Arrangement.Center else Arrangement.spacedBy(
                     when {
@@ -2049,7 +2051,7 @@ Row(
                 }
                 Card(
                     Modifier.align(Alignment.TopEnd)
-                        .zIndex(15f)
+                        .zIndex(25f)
                         .padding(end = 14.dp, top = 76.dp, bottom = 112.dp)
                         .widthIn(max = 350.dp)
                         .heightIn(max = (maxH - 200.dp).coerceAtLeast(220.dp))
@@ -2188,7 +2190,7 @@ Row(
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
-                        .zIndex(15f)
+                        .zIndex(25f)
                         .padding(top = 68.dp, end = 10.dp, bottom = 104.dp)
                         .widthIn(max = 430.dp)
                         .fillMaxWidth()
