@@ -208,6 +208,7 @@ fun InfinityConnectEnrollmentPanel() {
                     runCatching { UUID.fromString(clientDeviceId) }.isSuccess &&
                     runCatching { UUID.fromString(expectedServerId) }.isSuccess &&
                     enrollmentPort.toIntOrNull()?.let { it in 1024..65535 } == true &&
+                    companionPort.toIntOrNull()?.let { it in 1024..65535 } == true &&
                     companionHost.isNotBlank() &&
                     caPin.replace(":", "").replace(" ", "").matches(Regex("[A-Fa-f0-9]{64}")) &&
                     serverPin.replace(":", "").replace(" ", "").matches(Regex("[A-Fa-f0-9]{64}")),
@@ -216,40 +217,53 @@ fun InfinityConnectEnrollmentPanel() {
                         busy = true
                         identityVerified = false
                         status = "Validando desafío e iniciando enrolamiento seguro..."
-                        val result = runCatching {
+                        val enrollmentResult = runCatching {
                             withContext(Dispatchers.IO) {
                                 val host = companionHost.trim()
                                 require(host.none { it.isWhitespace() || it == '/' || it == '@' }) { "Host privado/VPN inválido." }
                                 val formattedHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
-                                val enrolled = InfinityConnectEnrollmentTransport().enroll(
+                                InfinityConnectEnrollmentTransport().enroll(
                                     "https://$formattedHost:$enrollmentPort/",
                                     serverPin, enrollmentCaDer!!, caPin, enrollmentChallenge!!,
                                     UUID.fromString(clientDeviceId).toString(),
                                     UUID.fromString(expectedServerId).toString(), CONNECT_CLIENT_KEY_ALIAS
                                 )
-                                val identity = InfinityConnectMtlsTransport().fetchWindowsIdentity(
-                                    "https://$formattedHost:$companionPort/",
-                                    CONNECT_CLIENT_KEY_ALIAS, serverPin, expectedServerId
-                                )
-                                enrolled to identity
                             }
                         }
-                        busy = false
-                        if (result.isSuccess) {
-                            val (enrolled, identity) = result.getOrThrow()
+                        if (enrollmentResult.isSuccess) {
+                            val enrolled = enrollmentResult.getOrThrow()
                             prefs.edit().putString("host", companionHost.trim()).putString("port", companionPort)
                                 .putString("enrollment_port", enrollmentPort).putString("ca_pin", caPin)
                                 .putString("server_pin", serverPin).putString("server_id", expectedServerId)
                                 .putString("client_device_id", clientDeviceId).apply()
-                            identityVerified = true
-                            allowedCapabilities = identity.allowedCapabilities
-                            status = "ENROLAMIENTO APROBADO Y mTLS VERIFICADO · solicitud ${enrolled.requestId} · SHA-256 ${enrolled.certificateSha256}"
                             enrollmentChallenge = null
+                            status = "Certificado aprobado e instalado. Verificando ahora la identidad mTLS..."
+                            val identityResult = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val host = companionHost.trim()
+                                    val formattedHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
+                                    InfinityConnectMtlsTransport().fetchWindowsIdentity(
+                                        "https://$formattedHost:$companionPort/",
+                                        CONNECT_CLIENT_KEY_ALIAS, serverPin, expectedServerId
+                                    )
+                                }
+                            }
+                            if (identityResult.isSuccess) {
+                                val identity = identityResult.getOrThrow()
+                                identityVerified = true
+                                allowedCapabilities = identity.allowedCapabilities
+                                status = "ENROLAMIENTO APROBADO Y mTLS VERIFICADO · solicitud ${enrolled.requestId} · SHA-256 ${enrolled.certificateSha256}"
+                            } else {
+                                identityVerified = false
+                                allowedCapabilities = setOf("identity.read")
+                                status = "CERTIFICADO APROBADO E INSTALADO · la verificación mTLS posterior falló: ${identityResult.exceptionOrNull()?.message ?: "error de conexión"}. El certificado permanece instalado; corrige host, puerto o SAN y vuelve a verificar."
+                            }
                         } else {
                             identityVerified = false
                             allowedCapabilities = setOf("identity.read")
-                            status = "Enrolamiento no completado: ${result.exceptionOrNull()?.message ?: "error de validación"}"
+                            status = "Enrolamiento no completado: ${enrollmentResult.exceptionOrNull()?.message ?: "error de validación"}"
                         }
+                        busy = false
                     }
                 }, modifier = Modifier.fillMaxWidth()
             ) { Text("3 · Enrolar automáticamente y verificar mTLS") }
@@ -295,7 +309,7 @@ fun InfinityConnectEnrollmentPanel() {
             OutlinedTextField(
                 value = companionHost,
                 onValueChange = { companionHost = it.take(253) },
-                label = { Text("IP o nombre privado/VPN del PC") },
+                label = { Text("IP privada/VPN del PC (IPv4 o IPv6 ULA)") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
