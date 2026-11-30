@@ -18,18 +18,20 @@ namespace Infinity.WindowsCompanion.Desktop;
 public sealed class MainWindow : Window
 {
     private const string ServiceName = "INFINITY Windows Companion";
-    private readonly DataGrid devices = new()
+    private static DataGrid CreateReadOnlyGrid() => new()
     {
         AutoGenerateColumns = true,
         IsReadOnly = true,
         SelectionMode = DataGridSelectionMode.Single,
-        Margin = new Thickness(0, 12, 0, 0),
+        Margin = new Thickness(0, 8, 0, 0),
         Background = new SolidColorBrush(Color.FromRgb(17, 27, 45)),
         Foreground = Brushes.White,
         RowBackground = new SolidColorBrush(Color.FromRgb(23, 32, 51)),
         AlternatingRowBackground = new SolidColorBrush(Color.FromRgb(27, 41, 64)),
         BorderThickness = new Thickness(0)
     };
+    private readonly DataGrid devices = CreateReadOnlyGrid();
+    private readonly DataGrid pendingRequests = CreateReadOnlyGrid();
     private readonly TextBlock serviceState = new() { FontSize = 16, FontWeight = FontWeights.SemiBold };
     private readonly TextBlock configState = new() { Foreground = Brushes.LightGray, Margin = new Thickness(0, 5, 0, 0) };
     private readonly TextBlock tailscaleState = new()
@@ -81,6 +83,7 @@ public sealed class MainWindow : Window
         AddButton(toolbar, "Inicializar CA local", InitializeEnrollmentCaAsync);
         AddButton(toolbar, "Generar QR firmado", GeneratePairingQrAsync);
         AddButton(toolbar, "Revisar solicitud Android", ImportPairingRequestAsync);
+        AddButton(toolbar, "Rechazar solicitud pendiente", RejectSelectedPendingRequestAsync, Color.FromRgb(115, 42, 52));
         AddButton(toolbar, "Bloquear", BlockAsync);
         AddButton(toolbar, "Habilitar", EnableAsync);
         AddButton(toolbar, "Revocar definitivamente", RevokeAsync, Color.FromRgb(115, 42, 52));
@@ -116,8 +119,44 @@ public sealed class MainWindow : Window
         Grid.SetRow(networkCard, 2);
         root.Children.Add(networkCard);
 
-        Grid.SetRow(devices, 3);
-        root.Children.Add(devices);
+        var enrollmentPanel = new Grid();
+        enrollmentPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        enrollmentPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        enrollmentPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        var devicesPanel = new DockPanel();
+        var devicesTitle = new TextBlock
+        {
+            Text = "DISPOSITIVOS AUTORIZADOS",
+            Foreground = Brushes.DeepSkyBlue,
+            FontWeight = FontWeights.SemiBold
+        };
+        DockPanel.SetDock(devicesTitle, Dock.Top);
+        devicesPanel.Children.Add(devicesTitle);
+        devicesPanel.Children.Add(devices);
+        Grid.SetRow(devicesPanel, 0);
+        enrollmentPanel.Children.Add(devicesPanel);
+        var divider = new Border
+        {
+            Height = 1,
+            Background = new SolidColorBrush(Color.FromRgb(42, 62, 91)),
+            Margin = new Thickness(0, 10, 0, 10)
+        };
+        Grid.SetRow(divider, 1);
+        enrollmentPanel.Children.Add(divider);
+        var pendingPanel = new DockPanel();
+        var pendingTitle = new TextBlock
+        {
+            Text = "SOLICITUDES DE EMPAREJAMIENTO PENDIENTES · ALMACENAMIENTO LOCAL PROTEGIDO",
+            Foreground = Brushes.DeepSkyBlue,
+            FontWeight = FontWeights.SemiBold
+        };
+        DockPanel.SetDock(pendingTitle, Dock.Top);
+        pendingPanel.Children.Add(pendingTitle);
+        pendingPanel.Children.Add(pendingRequests);
+        Grid.SetRow(pendingPanel, 2);
+        enrollmentPanel.Children.Add(pendingPanel);
+        Grid.SetRow(enrollmentPanel, 3);
+        root.Children.Add(enrollmentPanel);
         feedback.Text = "La administración local requiere privilegios de administrador. Las funciones remotas permanecen deshabilitadas hasta superar la aceptación física.";
         Grid.SetRow(feedback, 4);
         root.Children.Add(feedback);
@@ -151,10 +190,18 @@ public sealed class MainWindow : Window
         try
         {
             var deviceTask = Task.Run(() => new AuthorizedDeviceStore().ListAuthorizedDevices());
+            var requestTask = Task.Run(() => new PersistentEnrollmentRequestStore().List()
+                .Where(request => request.State == PersistentEnrollmentRequestStore.RequestState.Pending)
+                .Select(request => new PendingEnrollmentRow(
+                    request.RequestId, request.AndroidDeviceId, request.CsrSha256,
+                    request.PublicKeySha256, DateTimeOffset.FromUnixTimeMilliseconds(request.ReceivedAtUnixMs).ToLocalTime().ToString("g")))
+                .ToArray());
             var serviceTask = QueryServiceAsync();
             var currentDevices = await deviceTask;
+            var currentRequests = await requestTask;
             var service = await serviceTask;
             devices.ItemsSource = currentDevices;
+            pendingRequests.ItemsSource = currentRequests;
             serviceState.Text = $"Servicio: {service.State}";
             configState.Text = ConfigurationSummary();
             try
@@ -173,7 +220,7 @@ public sealed class MainWindow : Window
                 tailscaleState.Text = $"No disponible: {networkError.Message}";
                 tailscaleState.Foreground = Brushes.Orange;
             }
-            feedback.Text = $"Dispositivos: {currentDevices.Count} · Última actualización: {DateTimeOffset.Now:T}";
+            feedback.Text = $"Dispositivos autorizados: {currentDevices.Count} · Solicitudes pendientes: {currentRequests.Length} · Actualizado: {DateTimeOffset.Now:T}";
         }
         catch (Exception error)
         {
@@ -237,6 +284,37 @@ public sealed class MainWindow : Window
             throw new TimeoutException("La operación del servicio excedió 15 segundos.");
         }
         return (process.ExitCode, (await stdout) + (await stderr));
+    }
+
+    private sealed record PendingEnrollmentRow(
+        Guid RequestId, Guid AndroidDeviceId, string CsrSha256, string PublicKeySha256, string ReceivedLocal);
+
+    private Task RejectSelectedPendingRequestAsync()
+    {
+        if (pendingRequests.SelectedItem is not PendingEnrollmentRow selected)
+        {
+            feedback.Text = "Selecciona una solicitud pendiente.";
+            return Task.CompletedTask;
+        }
+        if (MessageBox.Show(this,
+            $"¿Rechazar definitivamente la solicitud {selected.RequestId:D} del dispositivo {selected.AndroidDeviceId:D}?\n\nEl desafío original ya fue consumido y no podrá reutilizarse.",
+            "Rechazar solicitud INFINITY CONNECT", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return Task.CompletedTask;
+
+        try
+        {
+            var changed = new PersistentEnrollmentRequestStore().SetState(
+                selected.RequestId, PersistentEnrollmentRequestStore.RequestState.Rejected);
+            feedback.Text = changed
+                ? "Solicitud rechazada localmente. No se emitió ni autorizó ningún certificado."
+                : "La solicitud ya no está pendiente; actualiza el panel.";
+            return RefreshAsync();
+        }
+        catch (Exception error)
+        {
+            feedback.Text = $"No se pudo rechazar la solicitud: {error.Message}";
+            return Task.CompletedTask;
+        }
     }
 
     private AuthorizedDeviceStore.AuthorizedDeviceInfo? SelectedDevice() =>
