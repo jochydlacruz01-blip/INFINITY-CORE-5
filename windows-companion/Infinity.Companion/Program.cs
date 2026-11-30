@@ -473,8 +473,10 @@ internal sealed class IdentitySessionStore
         string token,
         DateTimeOffset expiresAtUtc,
         IEnumerable<string> capabilities,
-        string? certificateSha256)
+        string? certificateSha256,
+        TimeProvider timeProvider)
     {
+        private readonly TimeProvider _timeProvider = timeProvider;
         public string SessionId { get; } = sessionId;
         public string DeviceId { get; } = deviceId;
         public string Token { get; } = token;
@@ -487,7 +489,7 @@ internal sealed class IdentitySessionStore
 
         public bool IsExpired
         {
-            get { lock (this) return _revoked || DateTimeOffset.UtcNow >= ExpiresAtUtc; }
+            get { lock (this) return _revoked || _timeProvider.GetUtcNow() >= ExpiresAtUtc; }
         }
 
         public void Revoke()
@@ -499,15 +501,22 @@ internal sealed class IdentitySessionStore
         {
             lock (this)
             {
-                if (_revoked || DateTimeOffset.UtcNow >= ExpiresAtUtc || sequence <= LastSequence) return false;
+                var now = _timeProvider.GetUtcNow();
+                if (_revoked || now >= ExpiresAtUtc || sequence <= LastSequence) return false;
                 LastSequence = sequence;
-                ExpiresAtUtc = DateTimeOffset.UtcNow.AddMinutes(15);
+                ExpiresAtUtc = now.AddMinutes(15);
                 return true;
             }
         }
     }
 
     private readonly ConcurrentDictionary<string, Session> _sessions = new(StringComparer.Ordinal);
+    private readonly TimeProvider _timeProvider;
+
+    public IdentitySessionStore(TimeProvider? timeProvider = null)
+    {
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
 
     public Session Create(string deviceId, IEnumerable<string>? capabilities = null, string? certificateSha256 = null)
     {
@@ -520,7 +529,7 @@ internal sealed class IdentitySessionStore
         CryptographicOperations.ZeroMemory(tokenBytes);
         var session = new Session(
             Guid.NewGuid().ToString("D"), deviceId, token,
-            DateTimeOffset.UtcNow.AddMinutes(15), grantedCapabilities, certificateSha256);
+            _timeProvider.GetUtcNow().AddMinutes(15), grantedCapabilities, certificateSha256, _timeProvider);
         _sessions[session.SessionId] = session;
         return session;
     }
