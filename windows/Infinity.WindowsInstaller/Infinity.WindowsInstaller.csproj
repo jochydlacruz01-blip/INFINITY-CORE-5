@@ -11,4 +11,7 @@
     <AssemblyName>INFINITY-Connect-Installer</AssemblyName>
     <RootNamespace>Infinity.WindowsInstaller</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Infinity.WindowsInstaller.Core\Infinity.WindowsInstaller.Core.csproj" />
+  </ItemGroup>
 </Project>

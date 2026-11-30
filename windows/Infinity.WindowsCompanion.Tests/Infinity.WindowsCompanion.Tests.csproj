@@ -16,5 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Infinity.WindowsCompanion/Infinity.WindowsCompanion.csproj" />
+    <ProjectReference Include="../Infinity.WindowsInstaller.Core/Infinity.WindowsInstaller.Core.csproj" />
   </ItemGroup>
 </Project>
