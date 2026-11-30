@@ -83,6 +83,7 @@ public sealed class MainWindow : Window
         AddButton(toolbar, "Inicializar CA local", InitializeEnrollmentCaAsync);
         AddButton(toolbar, "Generar QR firmado", GeneratePairingQrAsync);
         AddButton(toolbar, "Revisar solicitud Android", ImportPairingRequestAsync);
+        AddButton(toolbar, "Reanudar solicitud pendiente", ResumeSelectedPendingRequestAsync, Color.FromRgb(24, 91, 112));
         AddButton(toolbar, "Rechazar solicitud pendiente", RejectSelectedPendingRequestAsync, Color.FromRgb(115, 42, 52));
         AddButton(toolbar, "Bloquear", BlockAsync);
         AddButton(toolbar, "Habilitar", EnableAsync);
@@ -194,7 +195,8 @@ public sealed class MainWindow : Window
                 .Where(request => request.State == PersistentEnrollmentRequestStore.RequestState.Pending)
                 .Select(request => new PendingEnrollmentRow(
                     request.RequestId, request.AndroidDeviceId, request.CsrSha256,
-                    request.PublicKeySha256, DateTimeOffset.FromUnixTimeMilliseconds(request.ReceivedAtUnixMs).ToLocalTime().ToString("g")))
+                    request.PublicKeySha256, DateTimeOffset.FromUnixTimeMilliseconds(request.ReceivedAtUnixMs).ToLocalTime().ToString("g"),
+                    new PersistentEnrollmentRequestStore().GetIssuedCertificate(request.RequestId) is not null))
                 .ToArray());
             var serviceTask = QueryServiceAsync();
             var currentDevices = await deviceTask;
@@ -287,7 +289,143 @@ public sealed class MainWindow : Window
     }
 
     private sealed record PendingEnrollmentRow(
-        Guid RequestId, Guid AndroidDeviceId, string CsrSha256, string PublicKeySha256, string ReceivedLocal);
+        Guid RequestId, Guid AndroidDeviceId, string CsrSha256, string PublicKeySha256, string ReceivedLocal,
+        bool CertificateAlreadyIssued);
+
+    private async Task ResumeSelectedPendingRequestAsync()
+    {
+        if (pendingRequests.SelectedItem is not PendingEnrollmentRow selected)
+        {
+            feedback.Text = "Selecciona una solicitud pendiente.";
+            return;
+        }
+
+        var queue = new PersistentEnrollmentRequestStore();
+        byte[]? certificateDer = null;
+        byte[]? chainDer = null;
+        string? certificateHash = null;
+        string? authorityHash = null;
+        string? temporaryCertificate = null;
+        string? temporaryChain = null;
+        try
+        {
+            var request = (await Task.Run(() => queue.List()))
+                .SingleOrDefault(item => item.RequestId == selected.RequestId)
+                ?? throw new InvalidOperationException("La solicitud ya no existe en la cola local.");
+            if (request.State != PersistentEnrollmentRequestStore.RequestState.Pending)
+                throw new InvalidOperationException("La solicitud ya no está pendiente.");
+
+            var persisted = await Task.Run(() => queue.GetIssuedCertificate(selected.RequestId));
+            if (persisted is not null)
+            {
+                certificateDer = persisted.ClientCertificateDer;
+                chainDer = persisted.CertificateChainDer;
+                certificateHash = persisted.ClientCertificateSha256;
+                authorityHash = persisted.AuthoritySha256;
+            }
+            else
+            {
+                var issued = await Task.Run(() =>
+                    LocalEnrollmentCertificateAuthority.IssueClientCertificate(
+                        request.CsrDer, request.AndroidDeviceId.ToString("D")));
+                certificateDer = issued.ClientCertificateDer;
+                chainDer = issued.CertificateChainDer;
+                certificateHash = issued.ClientCertificateSha256;
+                authorityHash = issued.AuthoritySha256;
+                var saved = await Task.Run(() => queue.SaveIssuedCertificate(
+                    request.RequestId, request.CsrSha256, certificateDer, chainDer,
+                    certificateHash, authorityHash, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+                if (!saved)
+                {
+                    CryptographicOperations.ZeroMemory(certificateDer);
+                    CryptographicOperations.ZeroMemory(chainDer);
+                    var recovered = await Task.Run(() => queue.GetIssuedCertificate(request.RequestId))
+                        ?? throw new CryptographicException("No se pudo recuperar el certificado persistido.");
+                    certificateDer = recovered.ClientCertificateDer;
+                    chainDer = recovered.CertificateChainDer;
+                    certificateHash = recovered.ClientCertificateSha256;
+                    authorityHash = recovered.AuthoritySha256;
+                }
+            }
+
+            var save = new SaveFileDialog
+            {
+                Title = "Guardar cadena de certificado para Android",
+                FileName = $"infinity-{request.AndroidDeviceId:D}.chain.der",
+                Filter = "Cadena X.509 DER (*.der)|*.der",
+                AddExtension = true,
+                OverwritePrompt = true
+            };
+            if (save.ShowDialog(this) != true)
+            {
+                feedback.Text = "Operación cancelada. El certificado emitido permanece guardado para reanudarla.";
+                return;
+            }
+
+            temporaryCertificate = Path.Combine(Path.GetTempPath(), $"infinity-{Guid.NewGuid():N}.cer");
+            var destinationDirectory = Path.GetDirectoryName(save.FileName)
+                ?? throw new InvalidOperationException("No se pudo resolver la carpeta de exportación.");
+            temporaryChain = Path.Combine(destinationDirectory, $".infinity-{Guid.NewGuid():N}.pending");
+            await File.WriteAllBytesAsync(temporaryCertificate, certificateDer);
+            await File.WriteAllBytesAsync(temporaryChain, chainDer);
+
+            var approval = MessageBox.Show(this,
+                $"Solicitud pendiente recuperada para {request.AndroidDeviceId:D}.\n\n" +
+                $"CSR SHA-256: {request.CsrSha256}\nCertificado SHA-256: {certificateHash}\n" +
+                $"CA SHA-256: {authorityHash}\n\n¿Confirmas autorizar este certificado en este PC?",
+                "Recuperación y aprobación local INFINITY CONNECT",
+                MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (approval != MessageBoxResult.Yes)
+            {
+                feedback.Text = "Sin autorización. La solicitud y el certificado permanecen pendientes para otra revisión local.";
+                return;
+            }
+
+            var authorizedPin = AuthorizedDeviceStore.ApproveFromLocalConsole(temporaryCertificate);
+            try
+            {
+                await Task.Run(() => File.Move(temporaryChain, save.FileName, overwrite: true));
+            }
+            catch (Exception exportError)
+            {
+                try
+                {
+                    if (!AuthorizedDeviceStore.RevokeFromLocalConsole(authorizedPin))
+                        throw new InvalidOperationException("No se pudo confirmar la revocación del certificado.");
+                }
+                catch (Exception revokeError)
+                {
+                    throw new AggregateException("Falló la exportación y también la revocación de seguridad.",
+                        exportError, revokeError);
+                }
+                throw;
+            }
+
+            if (!await Task.Run(() => queue.SetState(request.RequestId,
+                PersistentEnrollmentRequestStore.RequestState.Approved)))
+            {
+                if (!AuthorizedDeviceStore.RevokeFromLocalConsole(authorizedPin))
+                    throw new InvalidOperationException("La solicitud no pudo cerrarse y no se pudo confirmar la revocación.");
+                throw new InvalidOperationException("No se pudo cerrar la solicitud como aprobada; el certificado fue revocado.");
+            }
+
+            feedback.Text = $"Solicitud {request.RequestId:D} recuperada y dispositivo autorizado localmente.";
+            await RefreshAsync();
+        }
+        catch (Exception error)
+        {
+            feedback.Text = $"No se pudo reanudar la solicitud: {error.Message}";
+            MessageBox.Show(this, error.Message, "INFINITY CONNECT — Recuperación no completada",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            if (temporaryCertificate is not null) try { File.Delete(temporaryCertificate); } catch (IOException) { }
+            if (temporaryChain is not null) try { File.Delete(temporaryChain); } catch (IOException) { }
+            if (certificateDer is not null) CryptographicOperations.ZeroMemory(certificateDer);
+            if (chainDer is not null) CryptographicOperations.ZeroMemory(chainDer);
+        }
+    }
 
     private Task RejectSelectedPendingRequestAsync()
     {
@@ -517,6 +655,10 @@ public sealed class MainWindow : Window
             {
                 issued = LocalEnrollmentCertificateAuthority.IssueClientCertificate(
                     verified.CsrDer, verified.AndroidDeviceId.ToString("D"));
+                enrollmentQueue.SaveIssuedCertificate(
+                    verified.RequestId, verified.CsrSha256, issued.ClientCertificateDer,
+                    issued.CertificateChainDer, issued.ClientCertificateSha256, issued.AuthoritySha256,
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             }
             finally { CryptographicOperations.ZeroMemory(verified.CsrDer); }
 
