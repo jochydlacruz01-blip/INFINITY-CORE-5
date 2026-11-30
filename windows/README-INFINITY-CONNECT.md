@@ -44,5 +44,6 @@ The legacy scripts remain available for controlled engineering tests, not as the
 - Local administrators and SYSTEM remain trusted principals. Keep the Windows host patched and limit local administrator access.
 - Sessions are in-memory and intentionally not restored after service restart. Android must re-authenticate the pinned Windows identity and create a fresh session after restart.
 - Remote display/input/file transfer remain default-deny.
+- The legacy service script defaults its inbound firewall scope to the Tailscale IPv4 CGNAT range `100.64.0.0/10`, not `LocalSubnet`; this is necessary for a tablet and PC on different physical networks. Override the scope only for a deliberately reviewed private network. Do not expose TCP/3389 or a public Companion bind address.
 - Cross-network access requires a separately validated private VPN; do not expose TCP/3389 or a public Companion bind address.
 - The Galaxy Tab S7 FE LTE ↔ Windows 10 Pro physical acceptance test remains mandatory before release.

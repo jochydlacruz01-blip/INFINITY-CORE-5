@@ -8,7 +8,7 @@ param(
     [Parameter(Mandatory)][guid]$DeviceId,
     [ValidateRange(1024, 65535)][int]$Port = 7443,
     [string]$CertificateHostName,
-    [string]$RemoteAddress = "LocalSubnet"
+    [string]$RemoteAddress = "100.64.0.0/10"
 )
 
 $ErrorActionPreference = "Stop"
