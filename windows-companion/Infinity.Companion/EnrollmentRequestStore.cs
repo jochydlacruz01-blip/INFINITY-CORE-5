@@ -108,6 +108,18 @@ internal sealed class EnrollmentRequestStore
         }
     }
 
+    public IReadOnlyList<EnrollmentRequestSnapshot> List()
+    {
+        lock (_gate)
+        {
+            ExpireDueRequests();
+            Persist();
+            return _ledger.Requests.Select(Snapshot)
+                .OrderByDescending(item => item.CreatedAtUtc)
+                .ToArray();
+        }
+    }
+
     public EnrollmentRequestSnapshot? Get(Guid requestId)
     {
         if (requestId == Guid.Empty) return null;

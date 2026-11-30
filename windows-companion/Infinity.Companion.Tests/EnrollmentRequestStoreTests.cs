@@ -19,6 +19,7 @@ public sealed class EnrollmentRequestStoreTests
             Assert.True(first.TryCreatePending(id, "tablet-001", Encoding.UTF8.GetBytes("{}"), csr, proof, nonce, time.GetUtcNow().AddMinutes(5), time.GetUtcNow().AddHours(24)));
             var restarted = new EnrollmentRequestStore(path, time);
             Assert.Equal(EnrollmentRequestStatus.Pending, restarted.Get(id)!.Status);
+            Assert.Single(restarted.List());
             Assert.False(restarted.TryCreatePending(Guid.NewGuid(), "tablet-002", Encoding.UTF8.GetBytes("{}"), csr, proof, nonce,
                 time.GetUtcNow().AddMinutes(5), time.GetUtcNow().AddHours(24)));
             Assert.True(restarted.TryGetPendingMaterial(id, out var material));
@@ -103,6 +104,28 @@ public sealed class EnrollmentRequestStoreTests
             Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[31], challengeExpires, requestExpires));
             Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[32], challengeExpires.AddSeconds(1), requestExpires));
             Assert.False(store.TryCreatePending(Guid.Empty, "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[32], challengeExpires, requestExpires));
+        }
+        finally { DeletePath(path); }
+    }
+
+
+    [Fact]
+    public void PendingRequestLimitIsEnforcedPerDevice()
+    {
+        var path = NewPath();
+        var time = new ManualTimeProvider(DateTimeOffset.Parse("2026-11-30T20:00:00Z"));
+        try
+        {
+            var store = new EnrollmentRequestStore(path, time);
+            for (var i = 0; i < 5; i++)
+                Assert.True(store.TryCreatePending(Guid.NewGuid(), "tablet-limit",
+                    Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8],
+                    RandomNumberGenerator.GetBytes(32), time.GetUtcNow().AddMinutes(5),
+                    time.GetUtcNow().AddHours(24)));
+            Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-limit",
+                Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8],
+                RandomNumberGenerator.GetBytes(32), time.GetUtcNow().AddMinutes(5),
+                time.GetUtcNow().AddHours(24)));
         }
         finally { DeletePath(path); }
     }

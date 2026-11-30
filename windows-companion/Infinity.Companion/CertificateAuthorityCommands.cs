@@ -97,6 +97,98 @@ internal static class CertificateAuthorityCommands
         Console.WriteLine("The CA private key was used only by this administrator command and is not loaded by the Windows service.");
     }
 
+
+    public static void ListEnrollmentRequests(string[] args)
+    {
+        if (args.Length != 1)
+            throw new ArgumentException("Usage: --list-enrollment-requests <request-store.json>");
+        var store = new EnrollmentRequestStore(args[0]);
+        Console.WriteLine("REQUEST ID | DEVICE ID | STATUS | CSR SHA-256 | EXPIRES UTC");
+        foreach (var item in store.List())
+            Console.WriteLine($"{item.RequestId:D} | {item.DeviceId} | {item.Status} | {item.CsrSha256} | {item.ExpiresAtUtc:O}");
+    }
+
+    public static void ApproveEnrollmentRequest(string[] args)
+    {
+        if (args.Length != 5)
+            throw new ArgumentException("Usage: --approve-enrollment-request <request-store.json> <request-id> <companion-device-id> <ca.pfx> <device-registry.json>");
+        if (!Guid.TryParseExact(args[1], "D", out var requestId) ||
+            requestId == Guid.Empty || requestId.ToString("D") != args[1])
+            throw new ArgumentException("Enrollment request ID must be a canonical non-empty UUID.");
+        if (!Guid.TryParseExact(args[2], "D", out var companionId) ||
+            companionId == Guid.Empty || companionId.ToString("D") != args[2])
+            throw new ArgumentException("Companion device ID must be a canonical non-empty UUID.");
+
+        var store = new EnrollmentRequestStore(args[0]);
+        if (!store.TryGetPendingMaterial(requestId, out var material) || material is null)
+            throw new InvalidOperationException("The enrollment request is missing, expired, or no longer pending.");
+
+        byte[]? certificateChain = null;
+        try
+        {
+            using var ca = LoadCa(args[3]);
+            using var caKey = ca.GetECDsaPrivateKey()
+                ?? throw new InvalidOperationException("The offline CA must have an ECDSA private key.");
+            var challenge = EnrollmentPairingChallengeV1.Parse(material.ChallengePayload)
+                ?? throw new InvalidDataException("Stored signed pairing challenge is invalid.");
+            if (challenge.RequestId != requestId || challenge.CompanionDeviceId != companionId)
+                throw new InvalidDataException("Stored challenge does not match the requested Companion or request ID.");
+            var issuedAt = DateTimeOffset.FromUnixTimeMilliseconds(challenge.IssuedAtUnixMs);
+            if (!challenge.Verify(ca, CompanionCrypto.Sha256(ca.RawData), companionId, issuedAt))
+                throw new CryptographicException("Stored pairing challenge signature or CA trust is invalid.");
+            if (!EnrollmentProofV1.Verify(challenge, material.DeviceId, material.CsrDer, material.ProofSignature))
+                throw new CryptographicException("Android proof-of-possession verification failed.");
+
+            var csr = CertificateRequest.LoadSigningRequest(material.CsrDer, HashAlgorithmName.SHA256);
+            if (csr.PublicKey.Oid.Value != EcPublicKeyOid)
+                throw new InvalidDataException("Only an EC P-256 CSR can be approved.");
+            using (var publicKey = ECDsa.Create())
+            {
+                var spki = csr.PublicKey.ExportSubjectPublicKeyInfo();
+                publicKey.ImportSubjectPublicKeyInfo(spki, out var consumed);
+                if (consumed != spki.Length || publicKey.KeySize != 256)
+                    throw new InvalidDataException("The CSR public key is not valid P-256.");
+            }
+
+            var certificateRequest = new CertificateRequest(csr.SubjectName, csr.PublicKey, HashAlgorithmName.SHA256);
+            certificateRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+            certificateRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+            certificateRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
+                new OidCollection { new Oid(ClientAuthOid) }, true));
+            certificateRequest.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(certificateRequest.PublicKey, false));
+
+            var notBefore = DateTimeOffset.UtcNow.AddMinutes(-2);
+            var notAfter = Min(DateTimeOffset.UtcNow.AddDays(365), new DateTimeOffset(ca.NotAfter.ToUniversalTime()));
+            if (notAfter <= notBefore.AddDays(30))
+                throw new InvalidOperationException("The local CA expires too soon to issue a client certificate.");
+
+            using var leaf = certificateRequest.Create(
+                ca.SubjectName,
+                X509SignatureGenerator.CreateForECDsa(caKey),
+                notBefore,
+                notAfter,
+                CreateSerialNumber());
+            certificateChain = leaf.RawData.Concat(ca.RawData).ToArray();
+
+            var registry = new DeviceRegistry(args[4]);
+            registry.Approve(material.DeviceId, leaf);
+            if (!store.Approve(requestId, certificateChain))
+                throw new InvalidOperationException("The request could not be committed as approved; no certificate will be downloadable.");
+
+            Console.WriteLine($"Approved enrollment request: {requestId:D}");
+            Console.WriteLine($"Device ID: {material.DeviceId}");
+            Console.WriteLine($"Client certificate SHA-256: {CompanionCrypto.Sha256(leaf.RawData)}");
+            Console.WriteLine("The client certificate is now available through the enrollment listener.");
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(material.ChallengePayload);
+            CryptographicOperations.ZeroMemory(material.CsrDer);
+            CryptographicOperations.ZeroMemory(material.ProofSignature);
+            if (certificateChain is not null) CryptographicOperations.ZeroMemory(certificateChain);
+        }
+    }
+
     public static void IssueClient(string[] args)
     {
         if (args.Length != 4)
