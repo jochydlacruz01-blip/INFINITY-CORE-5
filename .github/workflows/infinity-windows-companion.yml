@@ -107,6 +107,17 @@ jobs:
       - name: Publish Windows administration desktop (self-contained)
         run: dotnet publish .\windows\Infinity.WindowsCompanion.Desktop\Infinity.WindowsCompanion.Desktop.csproj --configuration Release --runtime win-x64 --self-contained true --output .\artifacts\infinity-windows-companion-desktop
 
+      - name: Build native INFINITY CONNECT installer wizard
+        run: dotnet publish .\\windows\\Infinity.WindowsInstaller\\Infinity.WindowsInstaller.csproj --configuration Release --runtime win-x64 --self-contained true --output .\\artifacts\\infinity-windows-installer
+
+      - name: Upload INFINITY CONNECT installer wizard
+        uses: actions/upload-artifact@v7
+        with:
+          name: INFINITY-CONNECT-WINDOWS-INSTALLER-PREFLIGHT-win-x64
+          path: artifacts/infinity-windows-installer/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Include service installation scripts and guide
         shell: pwsh
         run: |
