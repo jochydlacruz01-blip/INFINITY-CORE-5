@@ -148,6 +148,86 @@ public sealed class PersistentEnrollmentRequestStoreTests : IDisposable
         CryptographicOperations.ZeroMemory(csr);
     }
 
+
+    [Fact]
+    public void RejectsTamperedPersistedCertificateChainAndKeepsRequestPending()
+    {
+        var csr = RandomNumberGenerator.GetBytes(96);
+        var certificate = RandomNumberGenerator.GetBytes(256);
+        var chain = RandomNumberGenerator.GetBytes(512);
+        var csrHash = Convert.ToHexString(SHA256.HashData(csr));
+        var request = new PairingRequestV1.VerifiedRequest(
+            Guid.NewGuid(), Guid.NewGuid(), csr, csrHash, new string('1', 64),
+            DateTimeOffset.UtcNow.AddMinutes(3).ToUnixTimeMilliseconds());
+        var store = new PersistentEnrollmentRequestStore(registryPath);
+        store.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        store.SaveIssuedCertificate(request.RequestId, csrHash, certificate, chain,
+            Convert.ToHexString(SHA256.HashData(certificate)), new string('2', 64),
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+        var tamperedChain = RandomNumberGenerator.GetBytes(512);
+        using (var root = Registry.LocalMachine.OpenSubKey(registryPath, writable: true))
+        using (var entry = root?.OpenSubKey(request.RequestId.ToString("N"), writable: true))
+        {
+            Assert.NotNull(entry);
+            entry!.SetValue("issuedCertificateChainDer", Convert.ToBase64String(tamperedChain), RegistryValueKind.String);
+            entry.Flush();
+        }
+
+        Assert.Throws<CryptographicException>(() => store.GetIssuedCertificate(request.RequestId));
+        Assert.Throws<CryptographicException>(() =>
+            store.SetState(request.RequestId, PersistentEnrollmentRequestStore.RequestState.Approved));
+        var pending = Assert.Single(store.List());
+        Assert.Equal(PersistentEnrollmentRequestStore.RequestState.Pending, pending.State);
+
+        CryptographicOperations.ZeroMemory(pending.CsrDer);
+        CryptographicOperations.ZeroMemory(csr);
+        CryptographicOperations.ZeroMemory(certificate);
+        CryptographicOperations.ZeroMemory(chain);
+        CryptographicOperations.ZeroMemory(tamperedChain);
+    }
+
+    [Fact]
+    public void RecoversAlreadyVerifiedRequestAfterOriginalChallengeExpires()
+    {
+        var csr = RandomNumberGenerator.GetBytes(96);
+        var csrHash = Convert.ToHexString(SHA256.HashData(csr));
+        var request = new PairingRequestV1.VerifiedRequest(
+            Guid.NewGuid(), Guid.NewGuid(), csr, csrHash, new string('3', 64),
+            DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeMilliseconds());
+        var store = new PersistentEnrollmentRequestStore(registryPath);
+        store.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+        using (var root = Registry.LocalMachine.OpenSubKey(registryPath, writable: true))
+        using (var entry = root?.OpenSubKey(request.RequestId.ToString("N"), writable: true))
+        {
+            Assert.NotNull(entry);
+            entry!.SetValue("challengeExpiresAtUnixMs",
+                DateTimeOffset.UtcNow.AddMinutes(-10).ToUnixTimeMilliseconds(), RegistryValueKind.QWord);
+            entry.Flush();
+        }
+
+        var issueCount = 0;
+        var issued = store.GetOrCreateIssuedCertificate(request.RequestId, csrHash, persistedCsr =>
+        {
+            Interlocked.Increment(ref issueCount);
+            Assert.Equal(csrHash, Convert.ToHexString(SHA256.HashData(persistedCsr.Span)));
+            var certificate = RandomNumberGenerator.GetBytes(256);
+            var chain = RandomNumberGenerator.GetBytes(512);
+            return new PersistentEnrollmentRequestStore.IssuedCertificateRecord(
+                request.RequestId, csrHash, Convert.ToHexString(SHA256.HashData(certificate)),
+                new string('4', 64), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), certificate, chain);
+        });
+
+        Assert.Equal(1, issueCount);
+        Assert.Equal(request.RequestId, issued.RequestId);
+        Assert.Equal(PersistentEnrollmentRequestStore.RequestState.Pending,
+            Assert.Single(store.List()).State);
+        CryptographicOperations.ZeroMemory(issued.ClientCertificateDer);
+        CryptographicOperations.ZeroMemory(issued.CertificateChainDer);
+        CryptographicOperations.ZeroMemory(csr);
+    }
+
     public void Dispose()
     {
         try { Registry.LocalMachine.DeleteSubKeyTree(registryPath, throwOnMissingSubKey: false); }
