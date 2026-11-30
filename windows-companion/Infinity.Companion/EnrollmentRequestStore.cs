@@ -50,6 +50,7 @@ internal sealed class EnrollmentRequestStore
     public bool TryCreatePending(
         Guid requestId,
         string deviceId,
+        ReadOnlySpan<byte> challengePayload,
         ReadOnlySpan<byte> csrDer,
         ReadOnlySpan<byte> proofSignature,
         ReadOnlySpan<byte> challengeNonce,
@@ -57,6 +58,7 @@ internal sealed class EnrollmentRequestStore
     {
         var now = _timeProvider.GetUtcNow();
         if (requestId == Guid.Empty || !DeviceIdPattern.IsMatch(deviceId ?? "") ||
+            challengePayload.IsEmpty || challengePayload.Length > EnrollmentPairingChallengeV1.MaxPayloadBytes ||
             csrDer.IsEmpty || csrDer.Length > MaxCsrBytes ||
             proofSignature.Length is < 8 or > MaxProofBytes ||
             challengeNonce.Length != 32 ||
@@ -82,6 +84,7 @@ internal sealed class EnrollmentRequestStore
             {
                 RequestId = requestId.ToString("D"),
                 DeviceId = deviceId,
+                ChallengePayloadBase64 = Convert.ToBase64String(challengePayload),
                 CsrDerBase64 = csr,
                 ProofSignatureBase64 = proof,
                 CsrSha256 = csrHash,
@@ -122,6 +125,7 @@ internal sealed class EnrollmentRequestStore
             if (item is null) return false;
             material = new EnrollmentPendingMaterial(
                 Guid.Parse(item.RequestId), item.DeviceId,
+                Convert.FromBase64String(item.ChallengePayloadBase64),
                 Convert.FromBase64String(item.CsrDerBase64),
                 Convert.FromBase64String(item.ProofSignatureBase64),
                 item.CsrSha256, item.ExpiresAtUtc);
@@ -326,6 +330,7 @@ internal sealed class EnrollmentRequestStore
     {
         public string RequestId { get; set; } = "";
         public string DeviceId { get; set; } = "";
+        public string ChallengePayloadBase64 { get; set; } = "";
         public string CsrDerBase64 { get; set; } = "";
         public string ProofSignatureBase64 { get; set; } = "";
         public string CsrSha256 { get; set; } = "";
@@ -351,5 +356,5 @@ internal sealed record EnrollmentRequestSnapshot(
     DateTimeOffset? DecidedAtUtc);
 
 internal sealed record EnrollmentPendingMaterial(
-    Guid RequestId, string DeviceId, byte[] CsrDer,
+    Guid RequestId, string DeviceId, byte[] ChallengePayload, byte[] CsrDer,
     byte[] ProofSignature, string CsrSha256, DateTimeOffset ExpiresAtUtc);
