@@ -160,7 +160,8 @@ public sealed class MainWindow : Window
             try
             {
                 var node = await TailscaleDiscovery.DiscoverLocalNodeAsync();
-                tailscaleState.Text = $"Conectado · {node.HostName}\nDirecciones privadas: {string.Join(", ", node.Addresses)}";
+                var dnsLine = node.DnsName is null ? "MagicDNS: no disponible" : $"MagicDNS: {node.DnsName}";
+                tailscaleState.Text = $"Conectado · {node.HostName}\n{dnsLine}\nDirecciones privadas: {string.Join(", ", node.Addresses)}";
                 tailscaleState.Foreground = Brushes.LightGreen;
             }
             catch (Exception networkError) when (
