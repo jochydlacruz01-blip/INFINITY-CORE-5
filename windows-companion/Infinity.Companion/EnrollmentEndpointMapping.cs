@@ -15,6 +15,7 @@ internal static class EnrollmentEndpointMapping
         string trustedCaSha256,
         Guid companionDeviceId)
     {
+        var audit = app.Logger;
         app.MapPost("/v1/enrollment/requests", async (HttpContext context) =>
         {
             var remoteKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
@@ -81,6 +82,10 @@ internal static class EnrollmentEndpointMapping
                         challenge.Nonce, challengeExpires, requestExpires))
                     return Results.Conflict(new { error = "challenge_replayed_or_enrollment_limit_reached" });
 
+                audit.LogInformation(
+                    "CONNECT enrollment accepted RequestId={RequestId} DeviceId={DeviceId} CsrSha256={CsrSha256} RemoteAddress={RemoteAddress}",
+                    challenge.RequestId, deviceId, Convert.ToHexString(SHA256.HashData(csrDer)),
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
                 return Results.Json(new
                 {
                     requestId = challenge.RequestId.ToString("D"),
@@ -139,13 +144,22 @@ internal static class EnrollmentEndpointMapping
             var request = store.Get(id);
             if (request is null) return Results.NotFound();
             if (request.Status != EnrollmentRequestStatus.Approved)
+            {
+                audit.LogWarning(
+                    "CONNECT certificate download denied RequestId={RequestId} Status={Status} RemoteAddress={RemoteAddress}",
+                    id, request.Status, context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
                 return request.Status == EnrollmentRequestStatus.Pending
                     ? Results.Conflict(new { error = "administrator_approval_pending" })
                     : Results.StatusCode(StatusCodes.Status410Gone);
+            }
             var certificateChain = store.GetApprovedCertificateChain(id);
             if (certificateChain is null)
                 return Results.Problem("Approved certificate material is unavailable.", statusCode: 500);
             context.Response.Headers.CacheControl = "no-store";
+            audit.LogInformation(
+                "CONNECT approved certificate downloaded RequestId={RequestId} DeviceId={DeviceId} ChainSha256={ChainSha256} RemoteAddress={RemoteAddress}",
+                id, request.DeviceId, Convert.ToHexString(SHA256.HashData(certificateChain)),
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
             return Results.File(certificateChain, "application/pkix-cert",
                 fileDownloadName: $"infinity-{id:D}-client-chain.der");
         });
