@@ -368,12 +368,22 @@ jobs:
           retention-days: 14
 """
 
+    def test_windows_companion_workflow_is_source_only(self):
+        content = Path(".github/workflows/infinity-windows-companion.yml").read_text(encoding="utf-8")
+        for forbidden in ("dotnet publish", ".wixproj", "msiexec", ".msi", "infinity-connect-msi"):
+            self.assertNotIn(forbidden.lower(), content.lower())
+        self.assertIn("dotnet test", content)
+        self.assertIn("artifacts/test-results/", content)
+
     def test_android_pr_workflow_remains_source_only(self):
         content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8")
         self.assertEqual(audit_named_workflow("android-pr.yml", content), [])
 
-    def test_authorized_source_gate_release_job_is_allowed_only_after_source_verification(self):
+    def test_android_source_gate_is_source_only(self):
         content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8")
+        self.assertNotIn("build-release-validation:", content)
+        self.assertNotIn("assembleRelease", content)
+        self.assertNotIn(".apk", content.lower())
         self.assertEqual(audit_named_workflow("android-source-gate.yml", content), [])
 
     def test_source_gate_has_no_release_validation_or_package_job(self):
@@ -385,7 +395,10 @@ jobs:
 
     def test_source_gate_rejects_reintroduced_apk_build(self):
         content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8")
-        content += "\n# Regression: a package task must not return to source-only CI\nrun: gradle assembleRelease\n"
+        content = content.replace(
+            "      - name: Run Android lint",
+            "      - name: Forbidden package regression\n        run: gradle assembleRelease\n\n      - name: Run Android lint",
+        )
         self.assertTrue(audit_named_workflow("android-source-gate.yml", content))
     def _authorized_release_validation_workflow_fixture(self):
         return r"""name: PROJECT INFINITY 0.11 - Source and Release Validation
@@ -512,9 +525,12 @@ jobs:
         self.assertTrue(workflow.is_file())
         self.assertEqual(audit_workflow(workflow), [])
 
-    def test_isolated_android_source_gate_has_gated_release_preview(self):
+    def test_isolated_android_source_gate_has_no_package_job(self):
         workflow = Path(".github/workflows/android-source-gate.yml")
         self.assertTrue(workflow.is_file())
+        content = workflow.read_text(encoding="utf-8")
+        self.assertNotIn("build-release-validation:", content)
+        self.assertNotIn("assembleRelease", content)
         self.assertEqual(audit_workflow(workflow), [])
 
 
