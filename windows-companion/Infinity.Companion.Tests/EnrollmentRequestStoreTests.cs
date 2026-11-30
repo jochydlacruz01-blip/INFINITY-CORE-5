@@ -97,8 +97,8 @@ public sealed class EnrollmentRequestStoreTests
             var store = new EnrollmentRequestStore(path, time);
             var expires = time.GetUtcNow().AddMinutes(5);
             Assert.False(store.TryCreatePending(Guid.NewGuid(), "bad id", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[32], expires));
-            Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", new byte[0], new byte[8], new byte[32], expires));
-            Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", new byte[] { 1 }, new byte[7], new byte[32], expires));
+            Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[0], new byte[8], new byte[32], expires));
+            Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[7], new byte[32], expires));
             Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[31], expires));
             Assert.False(store.TryCreatePending(Guid.NewGuid(), "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[32], expires.AddSeconds(1)));
             Assert.False(store.TryCreatePending(Guid.Empty, "tablet-006", Encoding.UTF8.GetBytes("{}"), new byte[] { 1 }, new byte[8], new byte[32], expires));
