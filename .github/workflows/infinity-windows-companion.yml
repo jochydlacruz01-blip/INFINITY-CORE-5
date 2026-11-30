@@ -146,6 +146,10 @@ jobs:
           Get-Item ".\\artifacts\\infinity-connect-msi\\INFINITY-CONNECT-0.11.0-x64.msi" |
             Select-Object Name, Length, LastWriteTimeUtc | Format-List
 
+      - name: Smoke-test MSI install and uninstall
+        shell: pwsh
+        run: |
+          & .\\windows\\scripts\\Test-INFINITYConnectMsi.ps1 -MsiPath ".\\artifacts\\infinity-connect-msi\\INFINITY-CONNECT-0.11.0-x64.msi"
       - name: Upload INFINITY CONNECT MSI package
         uses: actions/upload-artifact@v7
         with:
