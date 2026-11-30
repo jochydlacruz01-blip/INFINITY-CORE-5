@@ -17,7 +17,7 @@ The Windows enrollment CA signing key remains in the Windows LocalMachine certif
 7. The challenge request ID and nonce are atomically consumed in an ACL-restricted HKLM replay registry before the approval prompt. Rejected or abandoned requests remain consumed; create a new QR to retry.
 8. Review the Android ID, request ID, CSR digest and public-key digest. Approve explicitly on the local Windows console. Windows issues the client certificate, asks for final authorization, then authorizes the exact issued certificate and exports its chain.
 
-A valid proof is not approval. Certificate issuance and device authorization remain separate local decisions.
+A valid proof is not approval. Certificate issuance and device authorization remain separate local decisions. Legacy direct-CSR issuance and manual certificate-approval commands are disabled; new device authorization must pass through this verified `.infpair` flow.
 
 ## Android workflow
 

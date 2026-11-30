@@ -57,7 +57,6 @@ internal fun InfinityConnectEnrollmentPanel(
     var caPin by remember { mutableStateOf(prefs.getString("ca_pin", "") ?: "") }
     var serverPin by remember { mutableStateOf(prefs.getString("server_pin", "") ?: "") }
     var expectedServerId by remember { mutableStateOf(prefs.getString("server_id", "") ?: "") }
-    var pendingCsr by remember { mutableStateOf<ByteArray?>(null) }
     var scannedPairingQr by remember { mutableStateOf<InfinityConnectPairingQrV1.Envelope?>(null) }
     var pendingPairingRequest by remember { mutableStateOf<ByteArray?>(null) }
     var status by remember { mutableStateOf("Enrolamiento pendiente. Todavía no hay una identidad Windows verificada.") }
@@ -94,37 +93,13 @@ internal fun InfinityConnectEnrollmentPanel(
         onRemoteAuthorizationChanged(null)
     }
 
-    val createCsrLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream")
-    ) { uri: Uri? ->
-        val csr = pendingCsr
-        pendingCsr = null
-        if (uri == null || csr == null) {
-            status = "Exportación del CSR cancelada."
-        } else {
-            scope.launch {
-                val saved = runCatching {
-                    withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri)?.use { it.write(csr) }
-                            ?: error("No se pudo abrir el destino del CSR.")
-                    }
-                }
-                status = if (saved.isSuccess) {
-                    "CSR exportado. Transfiere ese archivo al PC y solicita la emisión local del certificado."
-                } else {
-                    infinityConnectSafeFailure("Exportar CSR", saved.exceptionOrNull())
-                }
-                csr.fill(0)
-            }
-        }
-    }
-
     val createPairingRequestLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/vnd.infinity.pairing-request")
     ) { uri: Uri? ->
         val request = pendingPairingRequest
         pendingPairingRequest = null
         if (uri == null || request == null) {
+            request?.fill(0)
             status = "Exportación de la solicitud .infpair cancelada."
         } else {
             scope.launch {
@@ -238,24 +213,6 @@ internal fun InfinityConnectEnrollmentPanel(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
-            Button(
-                enabled = !busy && clientDeviceId.matches(Regex("[A-Za-z0-9._-]{1,64}")),
-                onClick = {
-                    runCatching {
-                        val identity = InfinityConnectIdentityKeyStore()
-                        identity.getOrCreate(CONNECT_CLIENT_KEY_ALIAS)
-                        pendingCsr = identity.createCertificateSigningRequest(
-                            CONNECT_CLIENT_KEY_ALIAS,
-                            clientDeviceId
-                        )
-                        createCsrLauncher.launch("infinity-${clientDeviceId}.csr")
-                    }.onFailure {
-                        status = infinityConnectSafeFailure("Generar CSR", it)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Generar CSR manual (compatibilidad)") }
-
             OutlinedTextField(
                 value = caPin,
                 onValueChange = { caPin = it.take(95) },

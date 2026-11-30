@@ -112,6 +112,6 @@ Terminal alternatives: `Rejected`, `Expired`, `Revoked`. Every transition is mon
 
 The signed QR assistant and offline `.infpair` request path are implemented in the INFINITY 0.11 development branch. The Windows desktop creates the QR from the machine-stored CA key, verifies Android proof-of-possession, persists challenge consumption in the protected machine registry, and requires local administrator approval before authorizing the issued certificate. Android scans the QR, verifies the CA fingerprint and challenge, signs the CSR transcript with its non-exportable Keystore key, and exports the request file.
 
-The legacy direct-CSR CLI issuance path is disabled. The implementation adds no enrollment listener and does not change the RDP loopback-only boundary. Automated CI and physical Android–Windows validation are still required before production acceptance.
+The legacy direct-CSR issuance and manual certificate-approval paths are disabled; new devices can be authorized only through a verified `.infpair` request in the Windows desktop assistant. The implementation adds no enrollment listener and does not change the RDP loopback-only boundary. Automated CI and physical Android–Windows validation are still required before production acceptance.
 
 See [INFINITY CONNECT — Signed QR Pairing Assistant v1](INFINITY-CONNECT-PAIRING-ASSISTANT-V1.md) for the operator flow and trust boundaries.

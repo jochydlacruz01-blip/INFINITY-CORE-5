@@ -336,13 +336,23 @@ public sealed class MainWindow : Window
                 return Task.CompletedTask;
             }
 
-            var issued = LocalEnrollmentCertificateAuthority.IssueClientCertificate(
-                verified.CsrDer, verified.AndroidDeviceId.ToString("D"));
-            CryptographicOperations.ZeroMemory(verified.CsrDer);
+            LocalEnrollmentCertificateAuthority.IssuedClientCertificate issued;
+            try
+            {
+                issued = LocalEnrollmentCertificateAuthority.IssueClientCertificate(
+                    verified.CsrDer, verified.AndroidDeviceId.ToString("D"));
+            }
+            finally { CryptographicOperations.ZeroMemory(verified.CsrDer); }
+
             var temporaryCertificate = Path.Combine(Path.GetTempPath(), $"infinity-{Guid.NewGuid():N}.cer");
+            var destinationDirectory = Path.GetDirectoryName(save.FileName)
+                ?? throw new InvalidOperationException("No se pudo resolver la carpeta de exportación.");
+            var temporaryChain = Path.Combine(destinationDirectory, $".infinity-{Guid.NewGuid():N}.pending");
             try
             {
                 File.WriteAllBytes(temporaryCertificate, issued.ClientCertificateDer);
+                // Stage beside the destination; do not overwrite an existing file until approval succeeds.
+                File.WriteAllBytes(temporaryChain, issued.CertificateChainDer);
                 var finalApproval =
                     $"Windows generó el certificado cliente para {verified.AndroidDeviceId:D}.\n\n" +
                     $"Huella SHA-256 del certificado: {issued.ClientCertificateSha256}\n" +
@@ -355,16 +365,27 @@ public sealed class MainWindow : Window
                     return Task.CompletedTask;
                 }
 
-                File.WriteAllBytes(save.FileName, issued.CertificateChainDer);
+                AuthorizedDeviceStore.ApproveFromLocalConsole(temporaryCertificate);
                 try
                 {
-                    AuthorizedDeviceStore.ApproveFromLocalConsole(temporaryCertificate);
+                    File.Move(temporaryChain, save.FileName, overwrite: true);
                 }
-                catch
+                catch (Exception exportError)
                 {
-                    try { File.Delete(save.FileName); } catch (IOException) { }
+                    try
+                    {
+                        if (!AuthorizedDeviceStore.RevokeFromLocalConsole(issued.ClientCertificateSha256))
+                            throw new InvalidOperationException("No se pudo confirmar la revocación del certificado recién autorizado.");
+                    }
+                    catch (Exception revokeError)
+                    {
+                        throw new AggregateException(
+                            "Falló la exportación de la cadena y también la revocación de seguridad.",
+                            exportError, revokeError);
+                    }
                     throw;
                 }
+
                 feedback.Text = $"Dispositivo {verified.AndroidDeviceId:D} aprobado localmente. Importa la cadena guardada en Android.";
                 MessageBox.Show(this,
                     $"Emparejamiento aprobado.\n\nCadena exportada: {save.FileName}\nHuella del certificado: {issued.ClientCertificateSha256}",
@@ -373,6 +394,7 @@ public sealed class MainWindow : Window
             finally
             {
                 try { File.Delete(temporaryCertificate); } catch (IOException) { }
+                try { File.Delete(temporaryChain); } catch (IOException) { }
                 CryptographicOperations.ZeroMemory(issued.ClientCertificateDer);
                 CryptographicOperations.ZeroMemory(issued.CertificateChainDer);
             }

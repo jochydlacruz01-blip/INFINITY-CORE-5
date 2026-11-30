@@ -53,6 +53,6 @@ class InfinityConnectPairingQrV1Test {
         val ca = Base64.getUrlEncoder().withoutPadding().encodeToString(byteArrayOf(1))
         val envelope = InfinityConnectPairingQrV1.parseQrPayload("$challengeJson\n$ca")!!
         InfinityConnectPairingQrV1.createRequestPackage(
-            envelope, "11111111-2222-3333-4444-555555555555", byteArrayOf(1), ByteArray(70))
+            envelope, "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE", byteArrayOf(1), ByteArray(70))
     }
 }
