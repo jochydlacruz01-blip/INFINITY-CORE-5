@@ -10,7 +10,7 @@ public sealed class PersistentEnrollmentRequestStoreTests : IDisposable
     private readonly string registryPath = $@"SOFTWARE\INFINITY\Tests\EnrollmentQueue-{Guid.NewGuid():N}";
 
     [Fact]
-    public void PersistsVerifiedRequestAcrossStoreInstancesAndEnforcesTerminalState()
+    public void PersistsVerifiedRequestAndRejectsApprovalWithoutIssuedCertificate()
     {
         var csr = RandomNumberGenerator.GetBytes(128);
         var request = new PairingRequestV1.VerifiedRequest(
@@ -27,10 +27,14 @@ public sealed class PersistentEnrollmentRequestStoreTests : IDisposable
         Assert.Equal(PersistentEnrollmentRequestStore.RequestState.Pending, stored.State);
         Assert.Equal(csr, stored.CsrDer);
 
-        Assert.True(reopened.SetState(request.RequestId, PersistentEnrollmentRequestStore.RequestState.Approved));
-        Assert.False(first.SetState(request.RequestId, PersistentEnrollmentRequestStore.RequestState.Rejected));
+        Assert.False(reopened.SetState(request.RequestId, PersistentEnrollmentRequestStore.RequestState.Approved));
+        Assert.True(first.SetState(request.RequestId, PersistentEnrollmentRequestStore.RequestState.Rejected));
+        Assert.False(first.SetState(request.RequestId, PersistentEnrollmentRequestStore.RequestState.Approved));
+        Assert.Throws<InvalidOperationException>(() =>
+            first.GetOrCreateIssuedCertificate(request.RequestId, request.CsrSha256,
+                _ => throw new InvalidOperationException("Rejected requests cannot issue certificates.")));
         var final = Assert.Single(first.List());
-        Assert.Equal(PersistentEnrollmentRequestStore.RequestState.Approved, final.State);
+        Assert.Equal(PersistentEnrollmentRequestStore.RequestState.Rejected, final.State);
         CryptographicOperations.ZeroMemory(final.CsrDer);
         CryptographicOperations.ZeroMemory(stored.CsrDer);
         CryptographicOperations.ZeroMemory(csr);

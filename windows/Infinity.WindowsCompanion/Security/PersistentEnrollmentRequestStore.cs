@@ -160,6 +160,8 @@ public sealed class PersistentEnrollmentRequestStore
                 try
                 {
                     if (!string.Equals(existing.ClientCertificateSha256, clientCertificateSha256, StringComparison.OrdinalIgnoreCase) ||
+                        !string.Equals(existing.AuthoritySha256, authoritySha256, StringComparison.OrdinalIgnoreCase) ||
+                        !string.Equals(existing.CsrSha256, csrSha256, StringComparison.OrdinalIgnoreCase) ||
                         !CryptographicOperations.FixedTimeEquals(SHA256.HashData(existing.ClientCertificateDer), SHA256.HashData(clientCertificateDer)) ||
                         !CryptographicOperations.FixedTimeEquals(SHA256.HashData(existing.CertificateChainDer), SHA256.HashData(certificateChainDer)))
                         throw new CryptographicException("A different certificate is already bound to this enrollment request.");
@@ -174,7 +176,7 @@ public sealed class PersistentEnrollmentRequestStore
 
             entry.SetValue("issuedCsrSha256", csrSha256.ToUpperInvariant(), RegistryValueKind.String);
             entry.SetValue("issuedClientCertificateSha256", clientCertificateSha256.ToUpperInvariant(), RegistryValueKind.String);
-            entry.SetValue("issuedAuthoritySha256", authorityHash.ToUpperInvariant(), RegistryValueKind.String);
+            entry.SetValue("issuedAuthoritySha256", authoritySha256.ToUpperInvariant(), RegistryValueKind.String);
             entry.SetValue("issuedCertificateChainSha256", Convert.ToHexString(SHA256.HashData(certificateChainDer)), RegistryValueKind.String);
             entry.SetValue("issuedAtUnixMs", issuedAtUnixMs, RegistryValueKind.QWord);
             entry.SetValue("issuedClientCertificateDer", Convert.ToBase64String(clientCertificateDer), RegistryValueKind.String);
