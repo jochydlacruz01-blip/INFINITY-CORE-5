@@ -209,6 +209,10 @@ private fun Infinity08App() {
     var startOpen by remember { mutableStateOf(false) }
     var orbitOpen by remember { mutableStateOf(false) }
     var controlOpen by remember { mutableStateOf(false) }
+    var dockScrollEnabled by remember { mutableStateOf(prefs.getBoolean("dock_scroll_enabled", true)) }
+    var dockIndicatorsEnabled by remember { mutableStateOf(prefs.getBoolean("dock_indicators_enabled", true)) }
+    var controlMode by remember { mutableStateOf("personalization") }
+    var controlSnapshot by remember { mutableStateOf(InfinityControlCenterSnapshot.unavailable()) }
     var advancedOpen by remember { mutableStateOf(false) }
     var contextMenuExpanded by remember { mutableStateOf(false) }
     var desktopIconsVisible by remember { mutableStateOf(prefs.getBoolean("desktop_icons_visible", true)) }
@@ -396,7 +400,7 @@ private fun Infinity08App() {
 
     val windows = remember {
         mutableStateListOf<DeskWindow>().apply {
-            val saved = prefs.getString("saved_windows", null)
+            val saved = infinityRecoverWindowSnapshot(prefs).json
             try {
                 val array = JSONArray(saved ?: "[]")
                 for (i in 0 until array.length()) {
@@ -428,7 +432,6 @@ private fun Infinity08App() {
                 }
             } catch (_: Exception) {
                 clear()
-                prefs.edit().remove("saved_windows").apply()
             }
         }
     }
@@ -446,7 +449,7 @@ private fun Infinity08App() {
                     .put("maximized", win.maximized)
             )
         }
-        prefs.edit().putString("saved_windows", array.toString()).apply()
+        infinityCommitWindowSnapshot(prefs, array.toString())
     }
 
     var focusedWindowId by remember {
@@ -1221,7 +1224,7 @@ LaunchedEffect(workspace) {
                         horizontal = if (iconPack == "windows11") 12.dp else if (maxW < 600.dp) 6.dp else 18.dp,
                         vertical = if (maxW >= 600.dp && futuristicDesktop) 8.dp else if (iconPack == "windows11") 7.dp else 10.dp
                     )
-                    .horizontalScroll(rememberScrollState()),
+                    .then(if (dockScrollEnabled) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (iconPack == "windows11") Arrangement.Center else Arrangement.spacedBy(
                     when {
@@ -1297,10 +1300,18 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                         workspaceWindows.associate { it.id to it.minimized }
                     )
                     val visibleTaskLimit = infinityDockVisibleTaskLimit(maxW.value)
-                    val visibleTaskIds = allTaskIds.takeLast(visibleTaskLimit)
+                    val visibleTaskIds = if (dockScrollEnabled) allTaskIds else allTaskIds.takeLast(visibleTaskLimit)
                     visibleTaskIds.forEach { taskId ->
                         val task = workspaceWindows.firstOrNull { it.id == taskId } ?: return@forEach
-                        DockAction(if (task.minimized) "□" else "▣", infinityDockLabel(task.title), accent, iconPack, compact = maxW < 390.dp) {
+                        DockAction(
+                            if (task.minimized) "□" else "▣",
+                            infinityDockLabel(task.title),
+                            accent,
+                            iconPack,
+                            compact = maxW < 390.dp,
+                            indicatorVisible = dockIndicatorsEnabled,
+                            indicatorActive = focusedWindowId == task.id
+                        ) {
                             val idx = windows.indexOfFirst { it.id == task.id }
                             if (idx >= 0) {
                                 val tappedTask = windows[idx]
@@ -2038,8 +2049,8 @@ Row(
             }
  
 
-            // CONTROL CENTER: personalización, sin accesos de lanzamiento repetidos.
-            if (controlOpen) {
+            // CONTROL CENTER: personalización y controles Android reales.
+            if (controlOpen && controlMode == "personalization") {
                 val controlRadius = if (iconPack == "windows11") 16.dp else 24.dp
                 val controlSurface = when (iconPack) {
                     "windows11" -> Color(0xF0273D58)
@@ -2067,6 +2078,10 @@ Row(
                     ) {
                         Text("CONTROL CENTER", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
                         Text("Personaliza tu espacio", color = InfinityMuted, fontSize = 10.sp)
+                        OutlinedButton(
+                            onClick = { controlMode = "device" },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Controles del dispositivo") }
                         Spacer(Modifier.height(12.dp))
                         Text("TEMAS", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Row(
@@ -2172,6 +2187,43 @@ Row(
                             },
                             valueRange = 40f..72f
                         )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Desplazar favoritos y ventanas",
+                                color = InfinityMuted,
+                                fontSize = 10.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = dockScrollEnabled,
+                                onCheckedChange = {
+                                    dockScrollEnabled = it
+                                    prefs.edit().putBoolean("dock_scroll_enabled", it).apply()
+                                }
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Indicadores de ventanas",
+                                color = InfinityMuted,
+                                fontSize = 10.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = dockIndicatorsEnabled,
+                                onCheckedChange = {
+                                    dockIndicatorsEnabled = it
+                                    prefs.edit().putBoolean("dock_indicators_enabled", it).apply()
+                                }
+                            )
+                        }
                         OutlinedButton(
                             onClick = { wallpaperPicker.launch(arrayOf("image/*")) },
                             modifier = Modifier.fillMaxWidth()
@@ -2198,7 +2250,8 @@ Row(
                 ) {
                     InfinityAdvancedPanel(
                         onClose = { advancedOpen = false },
-                        desktopTheme = iconPack
+                        desktopTheme = iconPack,
+                        themeId = themeChoice
                     )
                 }
             }
@@ -2214,6 +2267,8 @@ private fun DockAction(
     desktopTheme: String = "infinity",
     compact: Boolean = false,
     referenceStyle: Boolean = false,
+    indicatorVisible: Boolean = false,
+    indicatorActive: Boolean = false,
     onClick: () -> Unit
 ) {
     val actionRadius = if (desktopTheme == "windows11") 9.dp else 14.dp
@@ -2254,7 +2309,17 @@ private fun DockAction(
                 maxLines = 1
             )
         }
-        if (!referenceStyle) Box(Modifier.width(if (compact) 12.dp else 18.dp).height(2.dp).background(tint.copy(alpha = .65f), RoundedCornerShape(2.dp)))
+        if (indicatorVisible) {
+            Box(
+                Modifier.size(if (indicatorActive) 6.dp else 4.dp)
+                    .background(
+                        if (indicatorActive) tint else Color.White.copy(alpha = .38f),
+                        CircleShape
+                    )
+            )
+        } else if (!referenceStyle) {
+            Box(Modifier.width(if (compact) 12.dp else 18.dp).height(2.dp).background(tint.copy(alpha = .65f), RoundedCornerShape(2.dp)))
+        }
     }
 }
 
@@ -3130,6 +3195,73 @@ private fun Infinity08Window(
                 }
             }
         }
+
+            if (controlOpen && controlMode == "device") {
+                LaunchedEffect(controlOpen, controlMode) {
+                    controlSnapshot = InfinityControlCenterSnapshot.read(context)
+                }
+                Box(
+                    Modifier.align(Alignment.TopEnd)
+                        .zIndex(16f)
+                        .padding(end = 14.dp, top = 76.dp, bottom = 112.dp)
+                        .widthIn(max = infinityControlDevicePanelMaxWidthDp(maxW.value).dp)
+                        .fillMaxWidth()
+                        .heightIn(max = (maxH - 188.dp).coerceAtLeast(220.dp))
+                ) {
+                    InfinityControlCenterPanel(
+                        snapshot = controlSnapshot,
+                        onDestinationClick = { destination ->
+                            if (destination == InfinityControlDestination.PERSONALIZATION) {
+                                controlMode = "personalization"
+                            } else {
+                                val opened = InfinityControlCenterActions.openSettings(context, destination)
+                                if (opened) {
+                                    controlOpen = false
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        "No se pudieron abrir los ajustes de Android.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
+                        onBrightnessChange = { value ->
+                            if (InfinityControlCenterActions.setBrightness(context, value)) {
+                                controlSnapshot = InfinityControlCenterSnapshot.read(context)
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Android no permitió cambiar el brillo.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onRequestBrightnessAccess = {
+                            if (!InfinityControlCenterActions.requestBrightnessAccess(context)) {
+                                Toast.makeText(
+                                    context,
+                                    "No se pudo abrir el permiso de brillo de Android.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        },
+                        onVolumeChange = { value ->
+                            if (InfinityControlCenterActions.setMediaVolumePercent(context, value)) {
+                                controlSnapshot = InfinityControlCenterSnapshot.read(context)
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Android no permitió cambiar el volumen multimedia.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        },
+                        onClose = { controlOpen = false },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
 
          // En teléfono se usa ventana adaptada a pantalla completa; se ocultan controles inoperantes.
         if (showGeometryControls) {
