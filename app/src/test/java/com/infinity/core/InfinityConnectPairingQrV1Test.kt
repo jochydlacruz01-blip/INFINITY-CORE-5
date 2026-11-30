@@ -55,4 +55,10 @@ class InfinityConnectPairingQrV1Test {
         InfinityConnectPairingQrV1.createRequestPackage(
             envelope, "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE", byteArrayOf(1), ByteArray(70))
     }
+
+    @Test fun rejectsLiteralBackslashNSeparatorsFromMalformedQrProducer() {
+        val ca = Base64.getUrlEncoder().withoutPadding().encodeToString(byteArrayOf(1, 2, 3))
+        // A producer must emit actual LF bytes, not the two printable characters "\\n".
+        assertNull(InfinityConnectPairingQrV1.parseQrPayload("$challengeJson\\n$ca"))
+    }
 }
