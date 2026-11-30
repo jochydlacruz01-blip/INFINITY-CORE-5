@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
+using System.Text.Json;
 
 internal static class CertificateAuthorityCommands
 {
@@ -40,6 +41,60 @@ internal static class CertificateAuthorityCommands
         Console.WriteLine($"CA SHA-256: {CompanionCrypto.Sha256(ca.RawData)}");
         Console.WriteLine($"CA PFX (keep offline): {pfxPath}");
         Console.WriteLine($"CA public certificate: {cerPath}");
+    }
+
+    public static void CreateEnrollmentChallenge(string[] args)
+    {
+        if (args.Length is < 3 or > 4)
+            throw new ArgumentException("Usage: --create-enrollment-challenge <ca.pfx> <companion-device-id> <output.json> [lifetime-seconds]");
+        var caPath = args[0];
+        if (!Guid.TryParseExact(args[1], "D", out var companionId) ||
+            companionId == Guid.Empty || companionId.ToString("D") != args[1])
+            throw new ArgumentException("Companion device ID must be a canonical non-empty UUID.");
+        var lifetimeSeconds = args.Length == 4 && int.TryParse(args[3], out var parsed)
+            ? parsed : args.Length == 3 ? 300 : 0;
+        if (lifetimeSeconds is < 30 or > 300)
+            throw new ArgumentOutOfRangeException(nameof(args), "Challenge lifetime must be between 30 and 300 seconds.");
+
+        using var ca = LoadCa(caPath);
+        using var caKey = ca.GetECDsaPrivateKey()
+            ?? throw new InvalidOperationException("The offline CA must have an ECDSA private key.");
+        var issuedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var challenge = new EnrollmentPairingChallengeV1(
+            1, Guid.NewGuid(), companionId, issuedAt,
+            checked(issuedAt + lifetimeSeconds * 1000L),
+            RandomNumberGenerator.GetBytes(32),
+            SHA256.HashData(ca.RawData),
+            Array.Empty<byte>());
+        var signature = caKey.SignData(
+            EnrollmentPairingChallengeV1.SignatureInput(challenge),
+            HashAlgorithmName.SHA256,
+            DSASignatureFormat.Rfc3279DerSequence);
+
+        static string Base64Url(byte[] bytes) =>
+            Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            protocolVersion = 1,
+            requestId = challenge.RequestId.ToString("D"),
+            companionDeviceId = challenge.CompanionDeviceId.ToString("D"),
+            issuedAtUnixMs = challenge.IssuedAtUnixMs,
+            expiresAtUnixMs = challenge.ExpiresAtUnixMs,
+            nonce = Base64Url(challenge.Nonce),
+            caSha256 = Convert.ToHexString(challenge.CaSha256),
+            signature = Base64Url(signature)
+        }, new JsonSerializerOptions { WriteIndented = true });
+
+        var outputPath = Path.GetFullPath(args[2]);
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+        File.WriteAllBytes(outputPath, payload);
+        CryptographicOperations.ZeroMemory(payload);
+        CryptographicOperations.ZeroMemory(signature);
+        Console.WriteLine($"Created one-time enrollment challenge: {challenge.RequestId:D}");
+        Console.WriteLine($"Companion ID: {challenge.CompanionDeviceId:D}");
+        Console.WriteLine($"Expires UTC: {DateTimeOffset.FromUnixTimeMilliseconds(challenge.ExpiresAtUnixMs):O}");
+        Console.WriteLine($"Challenge file: {outputPath}");
+        Console.WriteLine("The CA private key was used only by this administrator command and is not loaded by the Windows service.");
     }
 
     public static void IssueClient(string[] args)
