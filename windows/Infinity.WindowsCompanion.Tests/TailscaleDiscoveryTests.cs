@@ -13,6 +13,7 @@ public sealed class TailscaleDiscoveryTests
           "BackendState": "Running",
           "Self": {
             "HostName": "infinity-pc",
+            "DNSName": "infinity-pc.tailnet-example.ts.net.",
             "TailscaleIPs": [
               "100.101.22.33",
               "fd7a:115c:a1e0::1234",
@@ -28,9 +29,32 @@ public sealed class TailscaleDiscoveryTests
 
         Assert.Equal("Running", result.BackendState);
         Assert.Equal("infinity-pc", result.HostName);
+        Assert.Equal("infinity-pc.tailnet-example.ts.net", result.DnsName);
         Assert.Equal(2, result.Addresses.Count);
         Assert.Contains(result.Addresses, address => address.ToString() == "100.101.22.33");
         Assert.Contains(result.Addresses, address => address.ToString() == "fd7a:115c:a1e0::1234");
+    }
+
+    [Theory]
+    [InlineData("INFINITY-PC.TAILNET-EXAMPLE.TS.NET.", "infinity-pc.tailnet-example.ts.net")]
+    [InlineData("", null)]
+    [InlineData("100.101.22.33", null)]
+    [InlineData("bad host.tailnet.ts.net", null)]
+    [InlineData("-invalid.tailnet.ts.net", null)]
+    public void NormalizesOnlyValidMagicDnsNames(string dnsName, string? expected)
+    {
+        var json = $"""
+        {
+          "BackendState": "Running",
+          "Self": {
+            "HostName": "infinity-pc",
+            "DNSName": "{{dnsName}}",
+            "TailscaleIPs": ["100.101.22.33"]
+          }
+        }
+        """;
+
+        Assert.Equal(expected, TailscaleDiscovery.ParseStatus(json).DnsName);
     }
 
     [Theory]
