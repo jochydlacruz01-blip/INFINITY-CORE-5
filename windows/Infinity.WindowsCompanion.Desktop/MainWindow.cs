@@ -191,13 +191,7 @@ public sealed class MainWindow : Window
         try
         {
             var deviceTask = Task.Run(() => new AuthorizedDeviceStore().ListAuthorizedDevices());
-            var requestTask = Task.Run(() => new PersistentEnrollmentRequestStore().List()
-                .Where(request => request.State == PersistentEnrollmentRequestStore.RequestState.Pending)
-                .Select(request => new PendingEnrollmentRow(
-                    request.RequestId, request.AndroidDeviceId, request.CsrSha256,
-                    request.PublicKeySha256, DateTimeOffset.FromUnixTimeMilliseconds(request.ReceivedAtUnixMs).ToLocalTime().ToString("g"),
-                    new PersistentEnrollmentRequestStore().GetIssuedCertificate(request.RequestId) is not null))
-                .ToArray());
+            var requestTask = Task.Run(() => ListPendingEnrollmentRows());
             var serviceTask = QueryServiceAsync();
             var currentDevices = await deviceTask;
             var currentRequests = await requestTask;
@@ -231,6 +225,28 @@ public sealed class MainWindow : Window
         finally
         {
             refreshing = false;
+        }
+    }
+
+    private static PendingEnrollmentRow[] ListPendingEnrollmentRows()
+    {
+        var store = new PersistentEnrollmentRequestStore();
+        var requests = store.List();
+        try
+        {
+            return requests
+                .Where(request => request.State == PersistentEnrollmentRequestStore.RequestState.Pending)
+                .Select(request => new PendingEnrollmentRow(
+                    request.RequestId, request.AndroidDeviceId, request.CsrSha256,
+                    request.PublicKeySha256,
+                    DateTimeOffset.FromUnixTimeMilliseconds(request.ReceivedAtUnixMs).ToLocalTime().ToString("g"),
+                    store.HasIssuedCertificate(request.RequestId)))
+                .ToArray();
+        }
+        finally
+        {
+            foreach (var request in requests)
+                CryptographicOperations.ZeroMemory(request.CsrDer);
         }
     }
 
@@ -307,46 +323,31 @@ public sealed class MainWindow : Window
         string? authorityHash = null;
         string? temporaryCertificate = null;
         string? temporaryChain = null;
+        byte[]? requestCsrToClear = null;
         try
         {
             var request = (await Task.Run(() => queue.List()))
                 .SingleOrDefault(item => item.RequestId == selected.RequestId)
                 ?? throw new InvalidOperationException("La solicitud ya no existe en la cola local.");
+            requestCsrToClear = request.CsrDer;
             if (request.State != PersistentEnrollmentRequestStore.RequestState.Pending)
                 throw new InvalidOperationException("La solicitud ya no está pendiente.");
 
-            var persisted = await Task.Run(() => queue.GetIssuedCertificate(selected.RequestId));
-            if (persisted is not null)
-            {
-                certificateDer = persisted.ClientCertificateDer;
-                chainDer = persisted.CertificateChainDer;
-                certificateHash = persisted.ClientCertificateSha256;
-                authorityHash = persisted.AuthoritySha256;
-            }
-            else
-            {
-                var issued = await Task.Run(() =>
-                    LocalEnrollmentCertificateAuthority.IssueClientCertificate(
-                        request.CsrDer, request.AndroidDeviceId.ToString("D")));
-                certificateDer = issued.ClientCertificateDer;
-                chainDer = issued.CertificateChainDer;
-                certificateHash = issued.ClientCertificateSha256;
-                authorityHash = issued.AuthoritySha256;
-                var saved = await Task.Run(() => queue.SaveIssuedCertificate(
-                    request.RequestId, request.CsrSha256, certificateDer, chainDer,
-                    certificateHash, authorityHash, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
-                if (!saved)
+            var persisted = await Task.Run(() => queue.GetOrCreateIssuedCertificate(
+                request.RequestId, request.CsrSha256,
+                csr =>
                 {
-                    CryptographicOperations.ZeroMemory(certificateDer);
-                    CryptographicOperations.ZeroMemory(chainDer);
-                    var recovered = await Task.Run(() => queue.GetIssuedCertificate(request.RequestId))
-                        ?? throw new CryptographicException("No se pudo recuperar el certificado persistido.");
-                    certificateDer = recovered.ClientCertificateDer;
-                    chainDer = recovered.CertificateChainDer;
-                    certificateHash = recovered.ClientCertificateSha256;
-                    authorityHash = recovered.AuthoritySha256;
-                }
-            }
+                    var issued = LocalEnrollmentCertificateAuthority.IssueClientCertificate(
+                        csr, request.AndroidDeviceId.ToString("D"));
+                    return new PersistentEnrollmentRequestStore.IssuedCertificateRecord(
+                        request.RequestId, request.CsrSha256, issued.ClientCertificateSha256,
+                        issued.AuthoritySha256, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                        issued.ClientCertificateDer, issued.CertificateChainDer);
+                }));
+            certificateDer = persisted.ClientCertificateDer;
+            chainDer = persisted.CertificateChainDer;
+            certificateHash = persisted.ClientCertificateSha256;
+            authorityHash = persisted.AuthoritySha256;
 
             var save = new SaveFileDialog
             {
@@ -420,6 +421,7 @@ public sealed class MainWindow : Window
         }
         finally
         {
+            if (requestCsrToClear is not null) CryptographicOperations.ZeroMemory(requestCsrToClear);
             if (temporaryCertificate is not null) try { File.Delete(temporaryCertificate); } catch (IOException) { }
             if (temporaryChain is not null) try { File.Delete(temporaryChain); } catch (IOException) { }
             if (certificateDer is not null) CryptographicOperations.ZeroMemory(certificateDer);
@@ -650,15 +652,20 @@ public sealed class MainWindow : Window
                 return Task.CompletedTask;
             }
 
-            LocalEnrollmentCertificateAuthority.IssuedClientCertificate issued;
+            PersistentEnrollmentRequestStore.IssuedCertificateRecord issued;
             try
             {
-                issued = LocalEnrollmentCertificateAuthority.IssueClientCertificate(
-                    verified.CsrDer, verified.AndroidDeviceId.ToString("D"));
-                enrollmentQueue.SaveIssuedCertificate(
-                    verified.RequestId, verified.CsrSha256, issued.ClientCertificateDer,
-                    issued.CertificateChainDer, issued.ClientCertificateSha256, issued.AuthoritySha256,
-                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                issued = enrollmentQueue.GetOrCreateIssuedCertificate(
+                    verified.RequestId, verified.CsrSha256,
+                    csr =>
+                    {
+                        var generated = LocalEnrollmentCertificateAuthority.IssueClientCertificate(
+                            csr, verified.AndroidDeviceId.ToString("D"));
+                        return new PersistentEnrollmentRequestStore.IssuedCertificateRecord(
+                            verified.RequestId, verified.CsrSha256, generated.ClientCertificateSha256,
+                            generated.AuthoritySha256, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                            generated.ClientCertificateDer, generated.CertificateChainDer);
+                    });
             }
             finally { CryptographicOperations.ZeroMemory(verified.CsrDer); }
 
