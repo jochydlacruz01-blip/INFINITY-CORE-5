@@ -13,8 +13,8 @@ namespace Infinity.WindowsCompanion.Security;
 [SupportedOSPlatform("windows")]
 public sealed class PersistentEnrollmentRequestStore
 {
-    private const string DefaultRegistryPath = @"SOFTWARE\\INFINITY\\WindowsCompanion\\EnrollmentRequests";
-    private const string MutexName = @"Global\\INFINITY.WindowsCompanion.EnrollmentRequests.v1";
+    private const string DefaultRegistryPath = @"SOFTWARE\INFINITY\WindowsCompanion\EnrollmentRequests";
+    private const string MutexName = @"Global\INFINITY.WindowsCompanion.EnrollmentRequests.v1";
     private const int MaximumEntries = 256;
     private const int MaximumCsrBytes = 16 * 1024;
     private readonly string registryPath;
@@ -34,7 +34,7 @@ public sealed class PersistentEnrollmentRequestStore
     public PersistentEnrollmentRequestStore(string? registryPathOverride = null)
     {
         registryPath = string.IsNullOrWhiteSpace(registryPathOverride) ? DefaultRegistryPath : registryPathOverride;
-        if (!registryPath.StartsWith(@"SOFTWARE\\INFINITY\\", StringComparison.Ordinal))
+        if (!registryPath.StartsWith(@"SOFTWARE\INFINITY\", StringComparison.Ordinal))
             throw new ArgumentException("Enrollment registry path must remain under the INFINITY software key.", nameof(registryPathOverride));
     }
 
@@ -89,6 +89,7 @@ public sealed class PersistentEnrollmentRequestStore
                 var stateText = entry.GetValue("state") as string;
                 var csrText = entry.GetValue("csrDer") as string;
                 if (!Guid.TryParseExact(deviceText, "D", out var deviceId) || deviceId == Guid.Empty ||
+                    csrHash is null || publicHash is null ||
                     !IsSha256(csrHash) || !IsSha256(publicHash) ||
                     !Enum.TryParse<RequestState>(stateText, ignoreCase: false, out var state) ||
                     !long.TryParse(entry.GetValue("challengeExpiresAtUnixMs")?.ToString(), out var expires) ||

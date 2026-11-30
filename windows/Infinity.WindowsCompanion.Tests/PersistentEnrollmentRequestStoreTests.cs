@@ -7,7 +7,7 @@ namespace Infinity.WindowsCompanion.Tests;
 
 public sealed class PersistentEnrollmentRequestStoreTests : IDisposable
 {
-    private readonly string registryPath = $@"SOFTWARE\\INFINITY\\Tests\\EnrollmentQueue-{Guid.NewGuid():N}";
+    private readonly string registryPath = $@"SOFTWARE\INFINITY\Tests\EnrollmentQueue-{Guid.NewGuid():N}";
 
     [Fact]
     public void PersistsVerifiedRequestAcrossStoreInstancesAndEnforcesTerminalState()
