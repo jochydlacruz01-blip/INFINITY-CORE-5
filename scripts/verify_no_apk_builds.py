@@ -32,6 +32,9 @@ ALLOWED_NON_APK_ARTIFACT_PATHS = (
     "artifacts/emulator-screenshots/",
     "artifacts/test-results/",
 )
+ALLOWED_NON_APK_ARTIFACT_FILES = (
+    "artifacts/infinity-connect-msi/INFINITY-CONNECT-0.11.0-x64.msi",
+)
 TEMPORARILY_DISABLED_APK_WORKFLOWS = {
     "publish-release.yml",
     "android.yml",
@@ -66,6 +69,8 @@ def _path_is_narrow_test_report(path_value: str) -> bool:
     if not value or DYNAMIC.search(value):
         return False
     if any(value.rstrip("/") == root.rstrip("/") or value == root + "**" for root in ALLOWED_NON_APK_ARTIFACT_PATHS):
+        return True
+    if any(value == allowed for allowed in ALLOWED_NON_APK_ARTIFACT_FILES):
         return True
     if any(value.startswith(root) and value.lower().endswith(".html") for root in ALLOWED_LINT_REPORTS):
         return True
