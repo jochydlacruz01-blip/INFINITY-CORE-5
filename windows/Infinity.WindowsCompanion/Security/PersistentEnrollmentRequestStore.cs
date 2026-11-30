@@ -216,16 +216,19 @@ public sealed class PersistentEnrollmentRequestStore
             {
                 throw new CryptographicException("Persisted issued certificate DER is malformed.", error);
             }
+            var validatedCsrHash = csrHash!;
+            var validatedClientHash = clientHash!;
+            var validatedAuthorityHash = authorityHash!;
             if (certificateDer.Length is <= 0 or > 16 * 1024 ||
                 chainDer.Length is <= 0 or > 64 * 1024 ||
-                !CryptographicOperations.FixedTimeEquals(SHA256.HashData(certificateDer), Convert.FromHexString(clientHash)))
+                !CryptographicOperations.FixedTimeEquals(SHA256.HashData(certificateDer), Convert.FromHexString(validatedClientHash)))
             {
                 CryptographicOperations.ZeroMemory(certificateDer);
                 CryptographicOperations.ZeroMemory(chainDer);
                 throw new CryptographicException("Persisted issued certificate integrity check failed.");
             }
             result = new IssuedCertificateRecord(
-                requestId, csrHash, clientHash, authorityHash, issuedAt, certificateDer, chainDer);
+                requestId, validatedCsrHash, validatedClientHash, validatedAuthorityHash, issuedAt, certificateDer, chainDer);
         });
         return result;
     }
