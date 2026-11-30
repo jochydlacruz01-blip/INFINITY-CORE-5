@@ -277,6 +277,7 @@ public sealed class LocalEnrollmentCertificateAuthority
         {
             using var signingKey = certificate.GetECDsaPrivateKey()
                 ?? throw new CryptographicException("The enrollment CA private key is unavailable.");
+            ValidateNonExportablePrivateKey(signingKey);
             var challenge = RandomNumberGenerator.GetBytes(32);
             var signature = signingKey.SignData(challenge, HashAlgorithmName.SHA384);
             try
@@ -290,6 +291,16 @@ public sealed class LocalEnrollmentCertificateAuthority
                 CryptographicOperations.ZeroMemory(signature);
             }
         }
+    }
+
+    internal static void ValidateNonExportablePrivateKey(ECDsa privateKey)
+    {
+        // Windows Companion must never accept a software key whose export policy permits
+        // private-key extraction. The CA is machine-scoped and used only for local signing.
+        if (privateKey is not ECDsaCng cngKey ||
+            cngKey.Key.ExportPolicy != CngExportPolicies.None)
+            throw new CryptographicException(
+                "The INFINITY enrollment CA private key must be a non-exportable Windows CNG key.");
     }
 
     private static X509Store OpenMachinePersonalStore(OpenFlags flags)
