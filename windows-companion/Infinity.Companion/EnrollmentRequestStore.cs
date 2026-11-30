@@ -212,11 +212,26 @@ internal sealed class EnrollmentRequestStore
                     throw new InvalidDataException("Enrollment request store contains an invalid request record.");
                 if (item.Status == EnrollmentRequestStatus.Pending)
                 {
-                    ValidateBase64(item.CsrDerBase64, MaxCsrBytes);
-                    ValidateBase64(item.ProofSignatureBase64, MaxProofBytes);
+                    var csrBytes = ValidateBase64(item.CsrDerBase64, MaxCsrBytes);
+                    try
+                    {
+                        if (Convert.ToHexString(SHA256.HashData(csrBytes)) != item.CsrSha256)
+                            throw new InvalidDataException("Enrollment request CSR digest does not match its stored material.");
+                    }
+                    finally { CryptographicOperations.ZeroMemory(csrBytes); }
+                    var proofBytes = ValidateBase64(item.ProofSignatureBase64, MaxProofBytes);
+                    CryptographicOperations.ZeroMemory(proofBytes);
                 }
                 if (item.Status == EnrollmentRequestStatus.Approved)
-                    ValidateBase64(item.CertificateChainBase64, MaxCertificateChainBytes);
+                {
+                    var chainBytes = ValidateBase64(item.CertificateChainBase64, MaxCertificateChainBytes);
+                    try
+                    {
+                        if (Convert.ToHexString(SHA256.HashData(chainBytes)) != item.CertificateChainSha256)
+                            throw new InvalidDataException("Approved certificate chain digest does not match its stored material.");
+                    }
+                    finally { CryptographicOperations.ZeroMemory(chainBytes); }
+                }
             }
             foreach (var nonce in loaded.ConsumedNonces)
             {
@@ -286,23 +301,23 @@ internal sealed class EnrollmentRequestStore
     private static bool IsSha256(string? value) =>
         value is { Length: 64 } && value.All(Uri.IsHexDigit) && value == value.ToUpperInvariant();
 
-    private static void ValidateBase64(string? value, int maxBytes)
+    private static byte[] ValidateBase64(string? value, int maxBytes)
     {
         if (string.IsNullOrEmpty(value)) throw new InvalidDataException("Enrollment store contains missing encoded material.");
         byte[] decoded;
         try { decoded = Convert.FromBase64String(value); }
         catch (FormatException ex) { throw new InvalidDataException("Enrollment store contains invalid base64.", ex); }
-        try
+        if (decoded.Length is 0 || decoded.Length > maxBytes)
         {
-            if (decoded.Length is 0 || decoded.Length > maxBytes)
-                throw new InvalidDataException("Enrollment store contains material outside its size limit.");
+            CryptographicOperations.ZeroMemory(decoded);
+            throw new InvalidDataException("Enrollment store contains material outside its size limit.");
         }
-        finally { CryptographicOperations.ZeroMemory(decoded); }
+        return decoded;
     }
 
     private sealed class Ledger
     {
-        public int SchemaVersion { get; set; } = SchemaVersion;
+        public int SchemaVersion { get; set; } = EnrollmentRequestStore.SchemaVersion;
         public List<StoredRequest> Requests { get; set; } = new();
         public List<ConsumedNonce> ConsumedNonces { get; set; } = new();
     }
