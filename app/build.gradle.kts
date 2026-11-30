@@ -1,4 +1,3 @@
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,23 +12,42 @@ android {
         applicationId = "com.infinity.core"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.10.0"
-    }
+        versionCode = 8
+        versionName = "0.11.0"
 
-    signingConfigs {
-        create("release") {
-            storeFile = System.getenv("INFINITY_KEYSTORE_FILE")?.let { file(it) }
-            storePassword = System.getenv("INFINITY_KEYSTORE_PASSWORD")
-            keyAlias = System.getenv("INFINITY_KEY_ALIAS")
-            keyPassword = System.getenv("INFINITY_KEY_PASSWORD")
+        ndk {
+            abiFilters += listOf("arm64-v8a")
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
+        }
+    }
+
+    val releaseSigningValues = listOf(
+        System.getenv("INFINITY_KEYSTORE_FILE"),
+        System.getenv("INFINITY_KEYSTORE_PASSWORD"),
+        System.getenv("INFINITY_KEY_ALIAS"),
+        System.getenv("INFINITY_KEY_PASSWORD")
+    )
+    if (releaseSigningValues.all { !it.isNullOrBlank() }) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(System.getenv("INFINITY_KEYSTORE_FILE")!!)
+                storePassword = System.getenv("INFINITY_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("INFINITY_KEY_ALIAS")
+                keyPassword = System.getenv("INFINITY_KEY_PASSWORD")
+            }
+        }
+        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
         }
     }
 
@@ -42,8 +60,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 

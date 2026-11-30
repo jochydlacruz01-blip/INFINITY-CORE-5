@@ -9,17 +9,22 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -46,10 +51,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -87,16 +92,30 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class DeskItem(val id: String, val label: String, val glyph: String)
+private data class DeskItem(val id: String, val label: String, val glyph: String, val packageName: String? = null)
 
 @Composable
-private fun InfinityAppBadge(item: DeskItem, size: androidx.compose.ui.unit.Dp, accent: Color) {
+private fun InfinityAppBadge(item: DeskItem, size: androidx.compose.ui.unit.Dp, accent: Color, iconPack: String = "infinity") {
+    val context = LocalContext.current
+    val androidIcon = remember(item.packageName) {
+        item.packageName?.let { packageName ->
+            runCatching {
+                val drawable = context.packageManager.getApplicationIcon(packageName)
+                val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                drawable.setBounds(0, 0, 128, 128)
+                drawable.draw(canvas)
+                bitmap.asImageBitmap()
+            }.getOrNull()
+        }
+    }
     val identity = when (item.id) {
         "files" -> Color(0xFF48B5FF)
         "notes" -> Color(0xFFFFC66D)
         "apps" -> Color(0xFFB69CFF)
         "connect" -> Color(0xFF55D6A4)
         "settings" -> Color(0xFFFF8E78)
+        "orbit" -> Color(0xFFB69CFF)
         else -> Color(0xFF56D6C9)
     }
     val appIcon = when (item.id) {
@@ -105,21 +124,31 @@ private fun InfinityAppBadge(item: DeskItem, size: androidx.compose.ui.unit.Dp, 
         "apps" -> Icons.Filled.Apps
         "connect" -> Icons.Filled.Computer
         "settings" -> Icons.Filled.Palette
+        "orbit" -> Icons.Filled.Apps
         else -> Icons.Filled.Info
     }
     Box(
-        Modifier.size(size).shadow(14.dp, RoundedCornerShape(size * .25f))
-            .background(Brush.linearGradient(listOf(identity.copy(.36f), Color(0xFF142A43), Color(0xFF101827))), RoundedCornerShape(size * .25f))
-            .border(1.4.dp, identity.copy(.82f), RoundedCornerShape(size * .25f)),
+        Modifier.size(size).shadow(14.dp, RoundedCornerShape(size * if (iconPack == "windows11") .22f else .25f))
+            .background(
+                Brush.linearGradient(
+                    when (iconPack) {
+                        "windows11" -> listOf(Color(0xFFB9E4FF), Color(0xFF1687D9), Color(0xFF07549B))
+                        else -> listOf(identity.copy(.36f), Color(0xFF142A43), Color(0xFF101827))
+                    }
+                ), RoundedCornerShape(size * if (iconPack == "windows11") .22f else .25f)
+            )
+            .border(1.4.dp, if (iconPack == "windows11") Color(0xFFBDEBFF) else identity.copy(.82f), RoundedCornerShape(size * .25f)),
         contentAlignment = Alignment.Center
     ) {
         Box(Modifier.fillMaxSize().padding(size * .12f).border(1.dp, Color.White.copy(.08f), RoundedCornerShape(size * .2f)))
-        Icon(
-            imageVector = appIcon,
-            contentDescription = item.label,
-            tint = identity,
-            modifier = Modifier.size(size * .53f)
-        )
+        if (androidIcon != null) {
+            Image(bitmap = androidIcon, contentDescription = item.label,
+                modifier = Modifier.fillMaxSize().padding(size * .12f), contentScale = ContentScale.Fit)
+        } else {
+            Icon(imageVector = appIcon, contentDescription = item.label,
+                tint = if (iconPack == "windows11") Color(0xFFF4FAFF) else identity,
+                modifier = Modifier.size(size * .53f))
+        }
         Box(Modifier.align(Alignment.BottomEnd).padding(size * .10f).size(size * .10f).background(accent, CircleShape))
     }
 }
@@ -153,35 +182,85 @@ private fun Infinity08App() {
     val prefs = remember { context.getSharedPreferences("infinity_desktop", 0) }
 
     val desktopItems = remember {
-        listOf(
-            DeskItem("files", "Archivos", "▣"),
-            DeskItem("notes", "Notas", "✎"),
-            DeskItem("apps", "Aplicaciones", "◈"),
-            DeskItem("connect", "INFINITY CONNECT", "◉"),
-            DeskItem("settings", "Personalizar", "⚙"),
-            DeskItem("about", "INFINITY", "∞")
-        )
+        mutableStateListOf(
+            DeskItem("files", "Este Equipo", "▣"),
+            DeskItem("notes", "Mis Archivos", "✎"),
+            DeskItem("apps", "Papelera de Reciclaje", "◈"),
+            DeskItem("about", "INFINITY START", "∞"),
+            DeskItem("settings", "System Guard", "⚙"),
+            DeskItem("orbit", "ORBIT", "∞"),
+            DeskItem("connect", "CONNECT", "◉")
+        ).apply {
+            runCatching {
+                val saved = JSONArray(prefs.getString("desktop_android_apps", "[]") ?: "[]")
+                for (index in 0 until saved.length()) {
+                    val item = saved.optJSONObject(index) ?: continue
+                    val packageName = item.optString("packageName").takeIf { it.isNotBlank() } ?: continue
+                    val label = item.optString("label").takeIf { it.isNotBlank() } ?: packageName
+                    val id = "android_" + packageName.replace(Regex("[^A-Za-z0-9_]"), "_")
+                    if (none { it.id == id }) add(DeskItem(id, label, "A", packageName))
+                }
+            }
+        }
     }
 
-    var workspace by remember { mutableIntStateOf(1) }
+    var workspace by remember { mutableIntStateOf(infinityNormalizeWorkspace(prefs.getInt("active_workspace", 1))) }
     var dashboardOpen by remember { mutableStateOf(false) }
     var startOpen by remember { mutableStateOf(false) }
     var orbitOpen by remember { mutableStateOf(false) }
     var controlOpen by remember { mutableStateOf(false) }
     var advancedOpen by remember { mutableStateOf(false) }
+    var contextMenuExpanded by remember { mutableStateOf(false) }
+    var desktopIconsVisible by remember { mutableStateOf(prefs.getBoolean("desktop_icons_visible", true)) }
+    var desktopContextState by remember {
+        mutableStateOf(
+            InfinityDesktopContextState(
+                arrangement = runCatching {
+                    InfinityIconArrangement.valueOf(prefs.getString("desktop_icon_arrangement", "MANUAL") ?: "MANUAL")
+                }.getOrDefault(InfinityIconArrangement.MANUAL),
+                iconsVisible = prefs.getBoolean("desktop_icons_visible", true),
+                iconSizePx = prefs.getFloat(
+                    "workspace_icon_size_${prefs.getInt("active_workspace", 1)}",
+                    prefs.getFloat("icon_size", 48f)
+                )
+            )
+        )
+    }
     var search by remember { mutableStateOf("") }
     var selectedFolder by remember {
         mutableStateOf(prefs.getString("selected_folder_uri", null)?.let(Uri::parse))
     }
     var wallpaperUri by remember {
-        mutableStateOf(prefs.getString("wallpaper_uri", null)?.let(Uri::parse))
+        val initialWorkspace = infinityNormalizeWorkspace(prefs.getInt("active_workspace", 1))
+        val savedUri = prefs.getString("workspace_wallpaper_uri_$initialWorkspace", null)
+            ?: if (initialWorkspace == 1) prefs.getString("wallpaper_uri", null) else null
+        mutableStateOf(savedUri?.let(Uri::parse))
     }
     var iconSize by remember {
-        mutableFloatStateOf(infinityNormalizeIconSize(prefs.getFloat("icon_size", 48f)))
+        val initialWorkspace = infinityNormalizeWorkspace(prefs.getInt("active_workspace", 1))
+        mutableFloatStateOf(infinityNormalizeIconSize(
+            prefs.getFloat("workspace_icon_size_$initialWorkspace", prefs.getFloat("icon_size", 48f))
+        ))
     }
     var themeChoice by remember {
-        mutableStateOf(infinityNormalizeThemeChoice(prefs.getString("theme_choice", "midnight")))
+        val initialWorkspace = infinityNormalizeWorkspace(prefs.getInt("active_workspace", 1))
+        val defaultTheme = when (initialWorkspace) {
+            2 -> "emerald"
+            3 -> "violet"
+            else -> prefs.getString("theme_choice", "midnight") ?: "midnight"
+        }
+        mutableStateOf(infinityNormalizeThemeChoice(
+            prefs.getString("workspace_theme_choice_$initialWorkspace", defaultTheme)
+        ))
     }
+    var iconPack by remember { mutableStateOf(infinityNormalizeDesktopTheme(prefs.getString("icon_pack", "infinity"))) }
+    var backgroundPreset by remember {
+        val initialWorkspace = infinityNormalizeWorkspace(prefs.getInt("active_workspace", 1))
+        val legacyPreset = if (initialWorkspace == 1) prefs.getString("background_preset", "workspace_default") else "workspace_default"
+        mutableStateOf(prefs.getString("workspace_background_preset_$initialWorkspace", legacyPreset) ?: "workspace_default")
+    }
+    var desktopPreset by remember { mutableStateOf(infinityNormalizeWallpaperPreset(prefs.getString("desktop_wallpaper_preset", "futuristic"))) }
+    val futuristicDesktop = desktopPreset == InfinityDesktopWallpaperPreset.FUTURISTIC
     var appearance by remember {
         mutableStateOf(infinityNormalizeAppearance(prefs.getString("appearance", "dark")))
     }
@@ -269,9 +348,13 @@ private fun Infinity08App() {
             // when Android confirms that its read grant survives process restarts.
             wallpaperUri = uri
             if (persisted) {
-                prefs.edit().putString("wallpaper_uri", uri.toString()).apply()
+                prefs.edit().putString("workspace_wallpaper_uri_$workspace", uri.toString())
+                    .also { if (workspace == 1) it.putString("wallpaper_uri", uri.toString()) }
+                    .apply()
             } else {
-                prefs.edit().remove("wallpaper_uri").apply()
+                prefs.edit().remove("workspace_wallpaper_uri_$workspace")
+                    .also { if (workspace == 1) it.remove("wallpaper_uri") }
+                    .apply()
                 Toast.makeText(
                     context,
                     "Fondo temporal: Android no permitió conservar el permiso. Selecciona la imagen de nuevo al reiniciar.",
@@ -311,13 +394,104 @@ private fun Infinity08App() {
         }
     }
 
-    val windows = remember { mutableStateListOf<DeskWindow>() }
+    val windows = remember {
+        mutableStateListOf<DeskWindow>().apply {
+            val saved = prefs.getString("saved_windows", null)
+            try {
+                val array = JSONArray(saved ?: "[]")
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    val kind = item.optString("kind")
+                    if (kind !in setOf("files", "notes", "apps", "connect", "settings", "about")) continue
+                    val restoredWorkspace = infinityNormalizeWorkspace(item.optInt("workspace", 1))
+                    // Canonical IDs keep restored windows addressable by openInfinityWindow().
+                    // Legacy or mismatched IDs previously made focus point to a nonexistent task ID.
+                    val restoredId = infinityNormalizeRestoredWindowId(
+                        item.optString("id"), kind, restoredWorkspace
+                    )
+                    // Ignore duplicate kind/workspace records instead of restoring duplicate tasks.
+                    if (any { it.id == restoredId }) continue
+                    add(
+                        DeskWindow(
+                            id = restoredId,
+                            title = item.optString("title", kind).trim().take(80).ifBlank { kind },
+                            kind = kind,
+                            x = infinityNormalizeWindowCoordinate(item.optDouble("x", 24.0).toFloat(), 24f),
+                            y = infinityNormalizeWindowCoordinate(item.optDouble("y", 100.0).toFloat(), 100f),
+                            width = infinityNormalizeWindowDimension(item.optDouble("width", 370.0).toFloat(), 370f, 240f, 900f),
+                            height = infinityNormalizeWindowDimension(item.optDouble("height", 330.0).toFloat(), 330f, 180f, 900f),
+                            minimized = item.optBoolean("minimized", false),
+                            workspace = restoredWorkspace,
+                            maximized = item.optBoolean("maximized", false)
+                        )
+                    )
+                }
+            } catch (_: Exception) {
+                clear()
+                prefs.edit().remove("saved_windows").apply()
+            }
+        }
+    }
 
-    var focusedWindowId by remember { mutableStateOf<String?>(null) }
+    val windowSnapshot = windows.joinToString("|") {
+        "${it.id},${it.x},${it.y},${it.width},${it.height},${it.minimized},${it.workspace},${it.maximized}"
+    }
+    LaunchedEffect(windowSnapshot) {
+        val array = JSONArray()
+        windows.forEach { win ->
+            array.put(
+                JSONObject().put("id", win.id).put("title", win.title).put("kind", win.kind)
+                    .put("x", win.x).put("y", win.y).put("width", win.width).put("height", win.height)
+                    .put("minimized", win.minimized).put("workspace", win.workspace)
+                    .put("maximized", win.maximized)
+            )
+        }
+        prefs.edit().putString("saved_windows", array.toString()).apply()
+    }
+
+    var focusedWindowId by remember {
+        mutableStateOf(
+            infinityResolveRestoredWindowFocus(
+                prefs.getString("focused_window_id", null),
+                windows.map { it.id },
+                windows.associate { it.id to it.workspace },
+                windows.filter { it.minimized }.map { it.id }.toSet(),
+                workspace
+            )
+        )
+    }
+    LaunchedEffect(focusedWindowId) {
+        val id = focusedWindowId
+        if (id == null) prefs.edit().remove("focused_window_id").apply()
+        else prefs.edit().putString("focused_window_id", id).apply()
+    }
 
     fun switchWorkspace(target: Int) {
-        workspace = infinityNormalizeWorkspace(target)
-        focusedWindowId = null
+        val normalizedTarget = infinityNormalizeWorkspace(target)
+        workspace = normalizedTarget
+        val defaultWorkspaceTheme = when (normalizedTarget) {
+            2 -> "emerald"
+            3 -> "violet"
+            else -> prefs.getString("theme_choice", "midnight") ?: "midnight"
+        }
+        themeChoice = infinityNormalizeThemeChoice(
+            prefs.getString("workspace_theme_choice_$normalizedTarget", defaultWorkspaceTheme)
+        )
+        iconSize = infinityNormalizeIconSize(
+            prefs.getFloat("workspace_icon_size_$normalizedTarget", prefs.getFloat("icon_size", 48f))
+        )
+        desktopContextState = desktopContextState.copy(iconSizePx = iconSize)
+        val fallbackPreset = if (normalizedTarget == 1) prefs.getString("background_preset", "workspace_default") else "workspace_default"
+        backgroundPreset = prefs.getString("workspace_background_preset_$normalizedTarget", fallbackPreset) ?: "workspace_default"
+        wallpaperUri = prefs.getString("workspace_wallpaper_uri_$normalizedTarget", null)
+            ?.let(Uri::parse)
+            ?: if (normalizedTarget == 1) prefs.getString("wallpaper_uri", null)?.let(Uri::parse) else null
+        prefs.edit().putInt("active_workspace", normalizedTarget).apply()
+        focusedWindowId = infinityResolveWorkspaceSwitchFocus(
+            focusedWindowId, windows.map { it.id },
+            windows.associate { it.id to it.workspace },
+            windows.filter { it.minimized }.map { it.id }.toSet(), normalizedTarget
+        )
         startOpen = false
         orbitOpen = false
         controlOpen = false
@@ -327,16 +501,42 @@ private fun Infinity08App() {
 val iconOffsets = remember {
     mutableStateMapOf<String, Offset>().apply {
         desktopItems.forEachIndexed { index, item ->
+            val defaultPosition = infinityDesktopIconGridOffset(
+                index, context.resources.displayMetrics.widthPixels.toFloat(),
+                116f * context.resources.displayMetrics.density, 150f * context.resources.displayMetrics.density,
+                horizontalGap = 12f * context.resources.displayMetrics.density,
+                verticalGap = 14f * context.resources.displayMetrics.density,
+                topInset = 118f * context.resources.displayMetrics.density
+            )
+            val fallbackX = if (workspace == 1) prefs.getFloat("${item.id}_x", defaultPosition.x) else defaultPosition.x
+            val fallbackY = if (workspace == 1) prefs.getFloat("${item.id}_y", defaultPosition.y) else defaultPosition.y
             put(
-                    item.id,
-                    Offset(
-                        prefs.getFloat("${item.id}_x", 22f + (index % 2) * 112f),
-                        prefs.getFloat("${item.id}_y", 104f + (index / 2) * 112f)
-                    )
+                item.id,
+                Offset(
+                    prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "x"), fallbackX),
+                    prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "y"), fallbackY)
                 )
-            }
+            )
         }
     }
+}
+
+LaunchedEffect(workspace) {
+    desktopItems.forEachIndexed { index, item ->
+        val default = infinityDesktopIconGridOffset(
+            index, context.resources.displayMetrics.widthPixels.toFloat(),
+            116f * context.resources.displayMetrics.density, 150f * context.resources.displayMetrics.density,
+            horizontalGap = 12f * context.resources.displayMetrics.density,
+            verticalGap = 14f * context.resources.displayMetrics.density,
+            topInset = 118f * context.resources.displayMetrics.density
+        )
+        val legacyX = if (workspace == 1) prefs.getFloat("${item.id}_x", default.x) else default.x
+        val legacyY = if (workspace == 1) prefs.getFloat("${item.id}_y", default.y) else default.y
+        val x = prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "x"), legacyX)
+        val y = prefs.getFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "y"), legacyY)
+        iconOffsets[item.id] = Offset(x, y)
+    }
+}
 
     val installedApps = remember {
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -370,15 +570,60 @@ val iconOffsets = remember {
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .background(
                 Brush.linearGradient(
-                    if (lightMode) listOf(
-                        Color(0xFFEAF1FA), Color(0xFFD4E2F2), Color(0xFFB9CDE2)
-                    ) else listOf(Color(0xFF102238), Color(0xFF1C3B59), InfinityInk)
+                    when {
+                        backgroundPreset == "workspace_default" -> when (workspace) {
+                            1 -> listOf(Color(0xFF04152B), Color(0xFF07506B), Color(0xFF182B58), Color(0xFF071321))
+                            2 -> listOf(Color(0xFF061D1A), Color(0xFF08765C), Color(0xFF153F4C), Color(0xFF061522))
+                            else -> listOf(Color(0xFF100B2D), Color(0xFF38246F), Color(0xFF702E78), Color(0xFF090F28))
+                        }
+                        backgroundPreset == "punk" -> listOf(Color(0xFF24051F), Color(0xFF631B43), Color(0xFF102338))
+                        backgroundPreset == "interstellar" -> listOf(Color(0xFF030713), Color(0xFF17265D), Color(0xFF46246A))
+                        backgroundPreset == "aurora" -> listOf(Color(0xFF062E36), Color(0xFF174E60), Color(0xFF102238))
+                        iconPack == "windows11" -> if (lightMode)
+                            listOf(Color(0xFFEAF4FF), Color(0xFFB7D8F7), Color(0xFF6FA9DE))
+                            else listOf(Color(0xFF020B1A), Color(0xFF073A70), Color(0xFF06152B))
+                        else -> if (lightMode) listOf(Color(0xFFEAF1FA), Color(0xFFD4E2F2), Color(0xFFB9CDE2)) else listOf(Color(0xFF030A17), Color(0xFF102A49), Color(0xFF08111F))
+                    }
                 )
             )
         ) {
             val maxW = maxWidth
             val maxH = maxHeight
             val density = LocalDensity.current
+            // Gestures starting on empty desktop space move between workspaces; icon/window drags remain independent.
+            Box(
+                Modifier.fillMaxSize().pointerInput(workspace) {
+                    var totalDrag = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { change, dragAmount ->
+                            totalDrag += dragAmount
+                            change.consume()
+                        },
+                        onDragEnd = {
+                            if (totalDrag < -90f && workspace < 3) switchWorkspace(workspace + 1)
+                            else if (totalDrag > 90f && workspace > 1) switchWorkspace(workspace - 1)
+                            totalDrag = 0f
+                        },
+                        onDragCancel = { totalDrag = 0f }
+                    )
+                }
+            )
+            // On compact phones and short landscape viewports, keep only icons that
+            // have a distinct visible grid cell. Every tool remains available in START.
+            val desktopViewportPlacement = infinityDesktopViewportPlacement(
+                ids = desktopItems.map { it.id },
+                viewportWidth = with(density) { maxW.toPx() },
+                viewportHeight = with(density) { maxH.toPx() },
+                itemWidth = with(density) { 116.dp.toPx() },
+                itemHeight = with(density) { 150.dp.toPx() },
+                leftInset = with(density) { 16.dp.toPx() },
+                topInset = with(density) { 118.dp.toPx() },
+                rightInset = with(density) { 16.dp.toPx() },
+                bottomInset = with(density) { 168.dp.toPx() },
+                horizontalGap = with(density) { 12.dp.toPx() },
+                verticalGap = with(density) { 14.dp.toPx() }
+            )
+            val visibleDesktopItemIds = desktopViewportPlacement.positions.keys
 
             // Reubica iconos guardados cuando cambia el tamaño/orientación del dispositivo.
             LaunchedEffect(maxW, maxH) {
@@ -387,18 +632,62 @@ val iconOffsets = remember {
                 desktopItems.forEach { item ->
                     val current = iconOffsets[item.id] ?: Offset(22f, 90f)
                     val bounded = infinityBoundIconOffset(
-                        current, Offset.Zero, viewportWidth, viewportHeight
+                        current, Offset.Zero, viewportWidth, infinityDesktopHeightAboveDock(viewportHeight, dockHeight = with(density) { 88.dp.toPx() }, dockBottomInset = with(density) { 24.dp.toPx() }, safetyGap = with(density) { 56.dp.toPx() }),
+                        itemWidth = with(density) { 116.dp.toPx() },
+                        itemHeight = with(density) { 150.dp.toPx() }
                     )
                     if (bounded != current) {
                         iconOffsets[item.id] = bounded
                         prefs.edit()
-                            .putFloat("${item.id}_x", bounded.x)
-                            .putFloat("${item.id}_y", bounded.y)
+                            .putFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "x"), bounded.x)
+                            .putFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "y"), bounded.y)
                             .apply()
                     }
                 }
             }
 
+            // Automatically displace overlapping saved icons while preserving valid placements.
+            LaunchedEffect(maxW, maxH, iconOffsets.keys.toList()) {
+                val viewportWidth = with(density) { maxW.toPx() }
+                val viewportHeight = with(density) { infinityDesktopHeightAboveDock(maxH.toPx(), 88f * density.density, 24f * density.density, 56f * density.density) }
+                val ordered = desktopItems.map { iconOffsets[it.id] ?: Offset.Zero }
+                val resolved = infinityResolveIconOverlaps(
+                    ordered, viewportWidth, viewportHeight,
+                    itemWidth = with(density) { 116.dp.toPx() },
+                    itemHeight = with(density) { 150.dp.toPx() },
+                    horizontalGap = with(density) { 12.dp.toPx() },
+                    verticalGap = with(density) { 14.dp.toPx() },
+                    topInset = with(density) { 118.dp.toPx() }
+                )
+                desktopItems.forEachIndexed { index, item ->
+                    val next = resolved[index]
+                    if (iconOffsets[item.id] != next) {
+                        iconOffsets[item.id] = next
+                        prefs.edit().putFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "x"), next.x).putFloat(infinityWorkspaceIconPositionKey(workspace, item.id, "y"), next.y).apply()
+                    }
+                }
+            }
+
+            // Normalize persisted windows after screen size, orientation, or density changes.
+            LaunchedEffect(maxW, maxH) {
+                windows.indices.forEach { index ->
+                    val current = windows[index]
+                    val bounds = infinityNormalizeWindowBounds(
+                        current.x, current.y, current.width, current.height,
+                        maxW.value, maxH.value
+                    )
+                    if (bounds.x != current.x || bounds.y != current.y ||
+                        bounds.width != current.width || bounds.height != current.height
+                    ) {
+                        windows[index] = current.copy(
+                            x = bounds.x, y = bounds.y,
+                            width = bounds.width, height = bounds.height
+                        )
+                    }
+                }
+            }
+
+            // The selected desktop theme is rendered by the root background above.
             val currentWallpaperBitmap = wallpaperBitmap
             if (currentWallpaperBitmap != null) {
                 Image(
@@ -408,6 +697,24 @@ val iconOffsets = remember {
                     contentScale = ContentScale.Crop
                 )
                 Box(Modifier.fillMaxSize().background(Color(0x66081729)))
+            } else if (backgroundPreset == "workspace_default") {
+                InfinityWorkspaceScene(workspace)
+            }
+            // The selected theme also tints the scene, not just buttons and icon borders.
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.radialGradient(
+                        listOf(accent.copy(alpha = .16f), Color.Transparent)
+                    )
+                )
+            )
+
+            // Cabecera de marca para tablet; no sustituye los accesos ni el fondo elegido.
+            if (maxW >= 600.dp && !dashboardOpen && futuristicDesktop) {
+                InfinityDesktopMasthead(
+                    modifier = Modifier.align(Alignment.Center)
+                        .offset(y = maxH * 0.035f)
+                )
             }
 
             // INFINITY AURORA DESKTOP — profundidad ambiental y anillos orbitales.
@@ -432,23 +739,37 @@ val iconOffsets = remember {
                     .border(1.dp, Color.White.copy(alpha = .07f), CircleShape)
             )
 
-            Column(Modifier.align(Alignment.TopStart).padding(start = 22.dp, top = 18.dp)) {
+            // Compact workspace branding is suppressed on the reference desktop to preserve its clean composition.
+            if (!(maxW >= 600.dp && futuristicDesktop && !dashboardOpen)) {
+            Column(Modifier.align(Alignment.TopStart).padding(
+                start = 22.dp,
+                top = 18.dp
+            )) {
                 Text(
-                    "INFINITY",
+                    when (iconPack) {
+                        "windows11" -> "Windows 11"
+                        else -> "INFINITY"
+                    },
                     color = foreground.copy(alpha = .94f),
                     fontSize = 30.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 5.sp
                 )
                 Text(
-                    "A U R O R A  NEXT  •  WORKSPACE $workspace",
+                    when (iconPack) {
+                        "windows11" -> "DESKTOP  •  ${when (workspace) { 1 -> "AURORA"; 2 -> "NEXUS"; else -> "ORBIT" }}"
+                        else -> "A U R O R A  NEXT  •  ${when (workspace) { 1 -> "AURORA"; 2 -> "NEXUS"; else -> "ORBIT" }}"
+                    },
                     color = accent,
                     fontSize = 10.sp,
                     letterSpacing = 1.5.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "DESKTOP ENVIRONMENT  /  ANDROID",
+                    when (iconPack) {
+                        "windows11" -> "PERSONAL COMPUTER ENVIRONMENT"
+                        else -> "DESKTOP ENVIRONMENT  /  ANDROID"
+                    },
                     color = InfinityMuted.copy(alpha = .78f),
                     fontSize = 8.sp,
                     letterSpacing = 1.2.sp
@@ -462,7 +783,8 @@ val iconOffsets = remember {
                         val selected = workspace == targetWorkspace
                         Box(
                             Modifier
-                                .widthIn(min = 38.dp)
+                                .widthIn(min = 48.dp)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
                                     if (selected) accent.copy(alpha = .20f)
@@ -474,41 +796,117 @@ val iconOffsets = remember {
                                     else Color.White.copy(alpha = .14f),
                                     RoundedCornerShape(12.dp)
                                 )
-                                .clickable { switchWorkspace(targetWorkspace) }
+                                .selectable(selected = selected, role = Role.RadioButton) {
+                                    switchWorkspace(targetWorkspace)
+                                }
                                 .padding(horizontal = 11.dp, vertical = 7.dp)
                         ) {
                             Text(
-                                "0$targetWorkspace",
+                                when (targetWorkspace) { 1 -> "AURORA"; 2 -> "NEXUS"; else -> "ORBIT" },
                                 color = if (selected) accent else Color.White.copy(alpha = .76f),
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
-                    Text(
-                        "ESPACIOS",
-                        color = InfinityMuted,
-                        fontSize = 8.sp,
-                        letterSpacing = 1.sp
-                    )
                 }
             }
 
-            Column(
-                Modifier.align(Alignment.TopEnd).padding(18.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0xAA101D30))
-                    .border(1.dp, accent.copy(alpha = .24f), RoundedCornerShape(20.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalAlignment = Alignment.End
-            ) {
-                Text(clockText, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Light)
-                Text(dateText, color = InfinityMuted, fontSize = 10.sp)
+            }
+            if (maxW >= 600.dp && !dashboardOpen && futuristicDesktop) {
+                InfinityReferenceClockPanel(
+                    clock = clockText,
+                    date = dateText,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 28.dp)
+                )
+            } else {
+                Column(
+                    Modifier.align(Alignment.TopEnd).padding(18.dp)
+                        .clip(RoundedCornerShape(if (maxW >= 600.dp) 24.dp else 20.dp))
+                        .background(if (iconPack == "windows11") Color(0xCC173653) else Color(0xAA101D30))
+                        .border(1.dp, if (iconPack == "windows11") Color(0xFF8BCBFA).copy(.55f) else accent.copy(alpha = .24f), RoundedCornerShape(if (maxW >= 600.dp) 24.dp else 20.dp))
+                        .padding(horizontal = if (maxW >= 600.dp) 22.dp else 16.dp, vertical = if (maxW >= 600.dp) 16.dp else 12.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Text(clockText, color = Color.White, fontSize = if (maxW >= 600.dp) 42.sp else 24.sp, fontWeight = FontWeight.Light)
+                    Text(dateText, color = InfinityMuted, fontSize = if (maxW >= 600.dp) 14.sp else 10.sp)
+                }
+            }
+
+            // Marca del escritorio en tablet, situada sobre el Dock y sin tapar accesos.
+            if (maxW >= 600.dp && futuristicDesktop) {
+                InfinityDesktopBrandBadge(
+                    modifier = Modifier.align(Alignment.BottomEnd)
+                        .padding(end = 20.dp, bottom = 104.dp)
+                )
+            }
+
+            Box(Modifier.align(Alignment.TopStart).padding(start = 18.dp, top = 18.dp)) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xCC173653))
+                        .border(1.dp, accent.copy(alpha = .55f), RoundedCornerShape(14.dp))
+                        .clickable { contextMenuExpanded = true }
+                        .padding(8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("⋮", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                }
+                InfinityDesktopContextMenu(
+                    expanded = contextMenuExpanded,
+                    iconsVisible = desktopIconsVisible,
+                    onDismiss = { contextMenuExpanded = false },
+                    onAction = { action ->
+                        val densityValue = density.density
+                        val records = desktopItems.mapIndexed { index, item ->
+                            InfinityDesktopIconRecord(
+                                id = item.id,
+                                label = item.label,
+                                type = when (item.id) {
+                                    "files" -> "folder"
+                                    "apps", "connect" -> "app"
+                                    else -> "system"
+                                },
+                                order = index
+                            )
+                        }
+                        val plan = infinityPlanDesktopContextCommand(
+                            state = desktopContextState,
+                            action = action,
+                            icons = records,
+                            viewportWidth = with(density) { maxW.toPx() },
+                            itemWidth = 116f * densityValue,
+                            itemHeight = 150f * densityValue,
+                            leftInset = 16f * densityValue,
+                            topInset = 118f * densityValue
+                        )
+                        desktopContextState = plan.nextState
+                        prefs.edit()
+                            .putString("desktop_icon_arrangement", plan.nextState.arrangement.name)
+                            .putBoolean("desktop_icons_visible", plan.nextState.iconsVisible)
+                            .putFloat("icon_size", plan.nextState.iconSizePx)
+                            .apply()
+                        desktopIconsVisible = plan.nextState.iconsVisible
+                        iconSize = infinityNormalizeIconSize(plan.nextState.iconSizePx)
+                        plan.placements?.forEach { (id, position) ->
+                            iconOffsets[id] = position
+                            prefs.edit().putFloat(infinityWorkspaceIconPositionKey(workspace, id, "x"), position.x).putFloat(infinityWorkspaceIconPositionKey(workspace, id, "y"), position.y).apply()
+                        }
+                        if (plan.requestWallpaperPicker) wallpaperPicker.launch(arrayOf("image/*"))
+                        if (plan.requestAppearancePanel) {
+                            focusedWindowId = openInfinityWindow("settings", windows, workspace, maxW.value, maxH.value)
+                        }
+                        if (plan.requestWorkspacePanel) dashboardOpen = true
+                    }
+                )
             }
 
             if (dashboardOpen) {
                 InfinityRealDashboard(
                     workspace = workspace,
+                    onWorkspaceChange = { target -> switchWorkspace(target); dashboardOpen = true },
                     onOpenWindow = { id ->
                         focusedWindowId = openInfinityWindow(id, windows, workspace, maxW.value, maxH.value)
                         dashboardOpen = false
@@ -537,47 +935,99 @@ val iconOffsets = remember {
                     },
                     onShowDesktop = { dashboardOpen = false }
                 )
-            } else {
-                desktopItems.forEach { item ->
+            } else if (desktopIconsVisible) {
+                desktopItems.filter { it.id in visibleDesktopItemIds }.forEach { item ->
                     val offset = iconOffsets[item.id] ?: Offset(22f, 90f)
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
                             .width(108.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0x66101D30))
-                            .border(1.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(if (iconPack == "windows11") 12.dp else 18.dp))
+                            .background(
+                                if (maxW >= 600.dp && futuristicDesktop) Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                                else if (iconPack == "windows11") Brush.verticalGradient(
+                                    listOf(Color(0x552D5A82), Color(0x552D5A82))
+                                ) else Brush.verticalGradient(
+                                    listOf(Color(0x88366A91), Color(0x66304770), Color(0x88202A49))
+                                )
+                            )
+                            .border(
+                                if (maxW >= 600.dp && futuristicDesktop) 0.dp else 1.dp,
+                                if (maxW >= 600.dp && futuristicDesktop) Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                                else if (iconPack == "windows11") Brush.linearGradient(
+                                    listOf(Color(0x668BCBFA), Color(0x668BCBFA))
+                                ) else Brush.linearGradient(
+                                    listOf(Color(0xAA78D9FF), accent.copy(alpha = 0.42f), Color(0x667D78FF))
+                                ),
+                                RoundedCornerShape(if (iconPack == "windows11") 12.dp else 18.dp)
+                            )
                             .padding(8.dp)
-                            .pointerInput(item.id) {
+                            .pointerInput(item.id, workspace) {
                                 detectDragGestures { change, drag ->
                                     change.consume()
-                                    val next = infinityBoundIconOffset(
+                                    val viewportWidth = with(density) { maxW.toPx() }
+                                    val safeDesktopHeight = with(density) {
+                                        infinityDesktopHeightAboveDock(
+                                            maxH.toPx(),
+                                            dockHeight = 88.dp.toPx(),
+                                            dockBottomInset = 24.dp.toPx(),
+                                            safetyGap = 56.dp.toPx()
+                                        )
+                                    }
+                                    val dragged = infinityBoundIconOffset(
                                         iconOffsets[item.id] ?: Offset(22f, 90f),
                                         Offset(drag.x, drag.y),
-                                        with(density) { maxW.toPx() },
-                                        with(density) { maxH.toPx() }
+                                        viewportWidth,
+                                        safeDesktopHeight,
+                                        itemWidth = with(density) { 116.dp.toPx() },
+                                        itemHeight = with(density) { 150.dp.toPx() }
                                     )
-                                    iconOffsets[item.id] = next
-                                    prefs.edit()
-                                        .putFloat("${item.id}_x", next.x)
-                                        .putFloat("${item.id}_y", next.y)
-                                        .apply()
+                                    iconOffsets[item.id] = dragged
+                                    // Resolve collisions immediately after a drop, not only on screen rotation.
+                                    val orderedOffsets = desktopItems.map { iconOffsets[it.id] ?: Offset.Zero }
+                                    val resolvedOffsets = infinityResolveIconOverlaps(
+                                        orderedOffsets,
+                                        viewportWidth,
+                                        safeDesktopHeight,
+                                        itemWidth = with(density) { 116.dp.toPx() },
+                                        itemHeight = with(density) { 150.dp.toPx() },
+                                        horizontalGap = with(density) { 12.dp.toPx() },
+                                        verticalGap = with(density) { 14.dp.toPx() },
+                                        topInset = with(density) { 118.dp.toPx() }
+                                    )
+                                    desktopItems.forEachIndexed { index, desktopItem ->
+                                        val position = resolvedOffsets[index]
+                                        iconOffsets[desktopItem.id] = position
+                                        prefs.edit()
+                                            .putFloat(infinityWorkspaceIconPositionKey(workspace, desktopItem.id, "x"), position.x)
+                                            .putFloat(infinityWorkspaceIconPositionKey(workspace, desktopItem.id, "y"), position.y)
+                                            .apply()
+                                    }
                                 }
                             }
                             .clickable {
-                                focusedWindowId = openInfinityWindow(item.id, windows, workspace, maxW.value, maxH.value)
+                                if (item.packageName != null) {
+                                    launchApp(item.packageName)
+                                } else if (item.id == "orbit") {
+                                    orbitOpen = !orbitOpen
+                                    startOpen = false
+                                    controlOpen = false
+                                    advancedOpen = false
+                                } else {
+                                    focusedWindowId = openInfinityWindow(item.id, windows, workspace, maxW.value, maxH.value)
+                                }
                             }
                             .padding(6.dp)
                     ) {
-                        InfinityAppBadge(item, (iconSize + 14f).dp, accent)
+                        InfinityAppBadge(item, (iconSize + 14f).dp, accent, iconPack)
                         Spacer(Modifier.height(7.dp))
                         Text(
                             item.label,
                             modifier = Modifier
                                 .shadow(10.dp, RoundedCornerShape(12.dp))
-                                .background(Color(0xDD101D30), RoundedCornerShape(12.dp))
-                                .border(1.dp, accent.copy(alpha = 0.38f), RoundedCornerShape(12.dp))
+                                .background(if (iconPack == "windows11") Color(0xCC173653) else Color(0xDD101D30), RoundedCornerShape(if (iconPack == "windows11") 8.dp else 12.dp))
+                                .border(1.dp, if (iconPack == "windows11") Color(0xFF8BCBFA).copy(alpha = 0.38f) else accent.copy(alpha = 0.38f), RoundedCornerShape(if (iconPack == "windows11") 8.dp else 12.dp))
                                 .padding(horizontal = 9.dp, vertical = 6.dp),
                             color = Color.White,
                             fontSize = 10.sp,
@@ -587,6 +1037,27 @@ val iconOffsets = remember {
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+            }
+
+            if (desktopIconsVisible && desktopViewportPlacement.overflowIds.isNotEmpty() &&
+                !dashboardOpen && !startOpen
+            ) {
+                Box(
+                    Modifier.align(Alignment.TopEnd)
+                        .padding(top = 90.dp, end = 18.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xCC101D30))
+                        .border(1.dp, accent.copy(alpha = .42f), RoundedCornerShape(10.dp))
+                        .clickable { search = ""; startOpen = true }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        "+${desktopViewportPlacement.overflowIds.size} accesos en INFINITY START",
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
 
@@ -610,11 +1081,13 @@ val iconOffsets = remember {
                         installedApps = installedApps,
                         accent = accent,
                         lightMode = lightMode,
+                        desktopTheme = iconPack,
                         themeChoice = themeChoice,
                         onThemeChange = {
                             val normalized = infinityNormalizeThemeChoice(it)
                             themeChoice = normalized
-                            prefs.edit().putString("theme_choice", normalized).apply()
+                            prefs.edit().putString("theme_choice", normalized)
+                                .putString("workspace_theme_choice_$workspace", normalized).apply()
                         },
                         appearance = appearance,
                         onAppearanceChange = {
@@ -626,7 +1099,9 @@ val iconOffsets = remember {
                         onIconSizeChange = {
                             val normalized = infinityNormalizeIconSize(it)
                             iconSize = normalized
-                            prefs.edit().putFloat("icon_size", normalized).apply()
+                            desktopContextState = desktopContextState.copy(iconSizePx = normalized)
+                            prefs.edit().putFloat("icon_size", normalized)
+                                .putFloat("workspace_icon_size_$workspace", normalized).apply()
                         },
                         onChooseWallpaper = { wallpaperPicker.launch(arrayOf("image/*")) },
                         selectedFolder = selectedFolder,
@@ -634,41 +1109,65 @@ val iconOffsets = remember {
                         onLaunchApp = ::launchApp,
                         onClose = {
                             windows.removeAll { item -> item.id == win.id }
-                            if (focusedWindowId == win.id) focusedWindowId = null
+                            focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
+                                win.id,
+                                focusedWindowId,
+                                windows.map { it.id },
+                                windows.associate { it.id to it.workspace },
+                                windows.filter { it.minimized }.map { it.id }.toSet(),
+                                workspace
+                            )
                         },
                         onMinimize = {
                             val index = windows.indexOfFirst { it.id == win.id }
                             if (index >= 0) windows[index] = windows[index].copy(minimized = true)
-                            if (focusedWindowId == win.id) focusedWindowId = null
+                            focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
+                                win.id,
+                                focusedWindowId,
+                                windows.map { it.id },
+                                windows.associate { it.id to it.workspace },
+                                windows.filter { it.minimized }.map { it.id }.toSet(),
+                                workspace
+                            )
                         },
                         onMaximize = {
                             val index = windows.indexOfFirst { it.id == win.id }
-                            if (index >= 0) windows[index] =
-                                windows[index].copy(maximized = !windows[index].maximized)
+                            if (index >= 0) {
+                                windows[index] = windows[index].copy(maximized = !windows[index].maximized)
+                                focusedWindowId = win.id
+                            }
                         },
                         
                         // INFINITY 0.11 — MOVIMIENTO CON LÍMITES
                         onMove = { dx, dy ->
                             val index = windows.indexOfFirst { it.id == win.id }
-                            if (index >= 0) {
+                            if (index >= 0 && infinityWindowCanManipulateGeometry(windows[index].maximized, maxW.value)) {
                                 val current = windows[index]
+                                // Compose drag deltas are pixels; persisted window geometry is dp.
+                                val deltaXdp = infinityGestureDeltaToDp(dx, density.density)
+                                val deltaYdp = infinityGestureDeltaToDp(dy, density.density)
+                                val boundedPosition = infinityClampWindowPosition(
+                                    current.x + deltaXdp,
+                                    current.y + deltaYdp,
+                                    current.width,
+                                    current.height,
+                                    maxW.value,
+                                    maxH.value
+                                )
                                 windows[index] = current.copy(
-                                    x = (current.x + dx).coerceIn(
-                                        0f,
-                                        (maxW.value - current.width).coerceAtLeast(0f)
-                                    ),
-                                    y = (current.y + dy).coerceIn(
-                                        0f,
-                                        (maxH.value - current.height).coerceAtLeast(0f)
-                                    )
+                                    x = boundedPosition.first,
+                                    y = boundedPosition.second
                                 )
                             }
                         },
                         // INFINITY 0.11 — REDIMENSIONAMIENTO ADAPTABLE
                         onResize = { dx, dy ->
                             val index = windows.indexOfFirst { it.id == win.id }
-                            if (index >= 0) {
+                            if (index >= 0 && infinityWindowCanManipulateGeometry(windows[index].maximized, maxW.value)) {
                                 val current = windows[index]
+                                // Resize gestures also report pixels; dimensions and viewport are dp.
+                                val deltaWidthDp = infinityGestureDeltaToDp(dx, density.density)
+                                val deltaHeightDp = infinityGestureDeltaToDp(dy, density.density)
 
                                 val availableWidth =
                                     (maxW.value - current.x).coerceAtLeast(1f)
@@ -677,14 +1176,13 @@ val iconOffsets = remember {
                                     (maxH.value - current.y).coerceAtLeast(1f)
 
                                 windows[index] = current.copy(
-                                    width = infinityResizeDimension(current.width, dx, availableWidth, 280f),
-                                    height = infinityResizeDimension(current.height, dy, availableHeight, 190f)
+                                    width = infinityResizeDimension(current.width, deltaWidthDp, availableWidth, 280f),
+                                    height = infinityResizeDimension(current.height, deltaHeightDp, availableHeight, 190f)
                                 )
                             }
                         },
-                     onFocus = { focusedWindowId = win.id
-                            
-                        }
+                     onFocus = { focusedWindowId = win.id },
+                        showGeometryControls = infinityWindowGeometryControlsVisible(maxW.value)
                     )
                 }
             }
@@ -694,31 +1192,46 @@ val iconOffsets = remember {
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 12.dp, vertical = 12.dp)
-                    .shadow(26.dp, RoundedCornerShape(24.dp))
+                    .zIndex(20f)
+                    .widthIn(max = maxW)
+                    .then(if (iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) Modifier.fillMaxWidth() else Modifier)
+                    .padding(
+                        horizontal = if (iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) 0.dp else 12.dp,
+                        vertical = if (iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) 0.dp else 12.dp
+                    )
+                    .shadow(
+                        if (iconPack == "windows11") 0.dp else 26.dp,
+                        RoundedCornerShape(if (iconPack == "windows11") 0.dp else 20.dp)
+                    )
                     .background(
-                        Color(0xF016263D),
-                        RoundedCornerShape(24.dp)
+                        when {
+                            maxW >= 600.dp && futuristicDesktop -> Color(0xF208142A)
+                            iconPack == "windows11" -> Color(0xF20B1829)
+                            else -> Color(0xF016263D)
+                        },
+                        if (maxW >= 600.dp && futuristicDesktop) RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp) else RoundedCornerShape(20.dp)
                     )
                     .border(
-                        1.dp,
-                        Color(0xFF6686B5),
-                        RoundedCornerShape(24.dp)
+                        if (maxW >= 600.dp && futuristicDesktop) 1.dp else if (iconPack == "windows11") 0.dp else 1.dp,
+                        if (maxW >= 600.dp && futuristicDesktop) Color(0xAA29CFFF)
+                        else if (iconPack == "windows11") Color.Transparent else Color(0xFF6686B5),
+                        if (maxW >= 600.dp && futuristicDesktop) RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp) else RoundedCornerShape(20.dp)
                     )
                     .padding(
-                        horizontal = if (maxW < 600.dp) 6.dp else 18.dp,
-                        vertical = 10.dp
-                    ),
+                        horizontal = if (iconPack == "windows11") 12.dp else if (maxW < 600.dp) 6.dp else 18.dp,
+                        vertical = if (maxW >= 600.dp && futuristicDesktop) 8.dp else if (iconPack == "windows11") 7.dp else 10.dp
+                    )
+                    .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(
+                horizontalArrangement = if (iconPack == "windows11") Arrangement.Center else Arrangement.spacedBy(
                     when {
                         maxW < 380.dp -> 5.dp
                         maxW < 600.dp -> 8.dp
-                        else -> 22.dp
+                        else -> 10.dp
                     }
                 )
             ) {
-                DockAction("⌂", "HOME", accent) {
+                DockAction(if (futuristicDesktop && maxW >= 600.dp) "▦" else "⌂", "HOME", accent, iconPack, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp) {
                     dashboardOpen = true
                     startOpen = false
                     orbitOpen = false
@@ -726,24 +1239,46 @@ val iconOffsets = remember {
                     advancedOpen = false
                 }
 
-                DockAction("✦", "START", accent) {
+                DockAction(if (futuristicDesktop && maxW >= 600.dp) "⌕" else "✦", "START", accent, iconPack, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp) {
                     startOpen = !startOpen
                     orbitOpen = false
                     controlOpen = false
+                    advancedOpen = false
+                }
+                if (maxW >= 600.dp && futuristicDesktop) {
+                    Row(
+                        Modifier.widthIn(min = 150.dp, max = 260.dp).height(42.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF122640))
+                            .border(1.dp, Color(0xFF38C8FF).copy(.55f), RoundedCornerShape(14.dp))
+                            .clickable {
+                                startOpen = true
+                                orbitOpen = false
+                                controlOpen = false
+                                advancedOpen = false
+                            }
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Search, contentDescription = "Buscar", tint = Color(0xFF62D8FF), modifier = Modifier.size(19.dp))
+                        Text("Buscar en INFINITY...", color = Color(0xFFB8D5EF), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
+                    }
                 }
 
-                DockAction("◎", "ORBIT", Color(0xFFB69CFF)) {
+                DockAction(if (futuristicDesktop && maxW >= 600.dp) "∞" else "◎", "ORBIT", Color(0xFFB69CFF), iconPack, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp) {
                     orbitOpen = !orbitOpen
                     startOpen = false
                     controlOpen = false
+                    advancedOpen = false
                 }
 
-                DockAction("☷", "CONTROL", Color(0xFFFFC27A)) {
+                DockAction(if (futuristicDesktop && maxW >= 600.dp) "⬡" else "☷", "CONTROL", Color(0xFFFFC27A), iconPack, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp) {
                     controlOpen = !controlOpen
                     startOpen = false
                     orbitOpen = false
+                    advancedOpen = false
                 }
-DockAction("▤", "ADVANCED", accent) {
+DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED", accent, iconPack, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp) {
     advancedOpen = !advancedOpen
     startOpen = false
     orbitOpen = false
@@ -756,7 +1291,64 @@ DockAction("▤", "ADVANCED", accent) {
                         .background(Color.White.copy(alpha = 0.30f))
                 )
 
+                infinityWorkspaceWindowIds(windows.map { it.id }, windows.associate { it.id to it.workspace }, workspace).mapNotNull { id -> windows.firstOrNull { it.id == id } }.let { workspaceWindows ->
+                    val allTaskIds = infinityDockWindowIds(
+                        workspaceWindows.map { it.id },
+                        workspaceWindows.associate { it.id to it.minimized }
+                    )
+                    val visibleTaskLimit = infinityDockVisibleTaskLimit(maxW.value)
+                    val visibleTaskIds = allTaskIds.takeLast(visibleTaskLimit)
+                    visibleTaskIds.forEach { taskId ->
+                        val task = workspaceWindows.firstOrNull { it.id == taskId } ?: return@forEach
+                        DockAction(if (task.minimized) "□" else "▣", infinityDockLabel(task.title), accent, iconPack, compact = maxW < 390.dp) {
+                            val idx = windows.indexOfFirst { it.id == task.id }
+                            if (idx >= 0) {
+                                val tappedTask = windows[idx]
+                                val activation = infinityDockResolveActivation(
+                                    tappedTask.id, focusedWindowId, tappedTask.minimized
+                                )
+                                val minimizeTask = activation == null
+                                windows[idx] = tappedTask.copy(minimized = minimizeTask)
+                                focusedWindowId = if (minimizeTask) {
+                                    infinityResolveWorkspaceFocus(
+                                        null, windows.map { it.id },
+                                        windows.associate { it.id to it.workspace },
+                                        windows.filter { it.minimized }.map { it.id }.toSet(), workspace
+                                    )
+                                } else activation
+                            }
+                            dashboardOpen = false
+                            startOpen = false
+                            orbitOpen = false
+                            controlOpen = false
+                            advancedOpen = false
+                        }
+                    }
+                    val hiddenTaskCount = infinityDockHiddenTaskCount(allTaskIds.size, visibleTaskIds.size)
+                    if (hiddenTaskCount > 0) {
+                        DockAction("⋯", "MÁS VENTANAS: $hiddenTaskCount", accent, iconPack, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp) {
+                            orbitOpen = true
+                            dashboardOpen = false
+                            startOpen = false
+                            controlOpen = false
+                            advancedOpen = false
+                        }
+                    }
+                }
+
                 Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(role = Role.Button) {
+                            controlOpen = !controlOpen
+                            startOpen = false
+                            orbitOpen = false
+                            advancedOpen = false
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "Hora y fecha. Abrir centro de control"
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
@@ -766,10 +1358,11 @@ DockAction("▤", "ADVANCED", accent) {
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "INFINITY",
-                        color = Color(0xFF9DB9E8),
+                        dateText,
+                        color = Color(0xFFB7CBE7),
                         fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
                     )
                 }
             }
@@ -778,18 +1371,27 @@ DockAction("▤", "ADVANCED", accent) {
             // INFINITY START: búsqueda y catálogo de aplicaciones.
             if (startOpen) {
                 Card(
-                    Modifier.align(Alignment.BottomStart)
-                        .padding(start = 14.dp, bottom = 84.dp)
-                        .widthIn(min = 290.dp, max = 420.dp)
-                        .heightIn(max = maxH - 116.dp)
+                    Modifier.then(if (iconPack == "windows11") Modifier.align(Alignment.BottomCenter) else Modifier.align(Alignment.BottomStart))
+                        .zIndex(15f)
+                        .fillMaxWidth(0.96f)
+                        .widthIn(max = 520.dp)
+                        .fillMaxHeight(if (maxW >= 600.dp) .82f else .84f)
+                        .padding(bottom = 84.dp)
+                        .heightIn(max = (maxH - 116.dp).coerceAtLeast(220.dp))
                         .shadow(28.dp, RoundedCornerShape(28.dp)),
-                    shape = RoundedCornerShape(28.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xF0142036)),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = .28f))
+                    shape = RoundedCornerShape(if (iconPack == "windows11") 16.dp else 28.dp),
+                    colors = CardDefaults.cardColors(containerColor = when (iconPack) {
+                        "windows11" -> Color(0xF0254563)
+                        else -> Color(0xF0142036)
+                    }),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, when (iconPack) {
+                        "windows11" -> Color(0xFF8BCBFA).copy(alpha = .58f)
+                        else -> accent.copy(alpha = .28f)
+                    })
                 ) {
-                    Column(Modifier.padding(18.dp)) {
-                        Text("INFINITY START", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
-                        Text("Tus herramientas y aplicaciones", color = InfinityMuted, fontSize = 10.sp)
+                    Column(Modifier.fillMaxSize().padding(14.dp)) {
+                        Text(if (iconPack == "windows11") "INICIO" else "INFINITY START", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        Text(if (iconPack == "windows11") "Aplicaciones ancladas y recomendadas" else "Tus herramientas y aplicaciones", color = InfinityMuted, fontSize = 10.sp)
                         Spacer(Modifier.height(10.dp))
                         OutlinedTextField(
                             value = search,
@@ -799,28 +1401,19 @@ DockAction("▤", "ADVANCED", accent) {
                             placeholder = { Text("Buscar aplicaciones…") },
                             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
                         )
-                        Text(
-                            "HERRAMIENTAS",
-                            color = accent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 10.dp, bottom = 5.dp)
-                        )
-                        LazyColumn(Modifier.heightIn(max = 150.dp)) {
-                            items(
-                                desktopItems.filter { it.label.contains(search, ignoreCase = true) },
-                                key = { it.id }
-                            ) { item ->
-                                Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                                        .clickable {
-                                            focusedWindowId = openInfinityWindow(item.id, windows, workspace, maxW.value, maxH.value)
-                                            startOpen = false
-                                        }.padding(9.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    InfinityAppBadge(item, 34.dp, accent)
-                                    Text(item.label, color = Color.White, modifier = Modifier.padding(start = 12.dp))
+                        Text("ACCESOS INFINITY", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 7.dp, bottom = 4.dp))
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            desktopItems.filter { it.label.contains(search, ignoreCase = true) }.forEach { item ->
+                                Column(Modifier.width(76.dp).clip(RoundedCornerShape(12.dp)).clickable {
+                                    if (item.packageName != null) launchApp(item.packageName)
+                                    else if (item.id == "orbit") orbitOpen = true
+                                    else focusedWindowId = openInfinityWindow(item.id, windows, workspace, maxW.value, maxH.value)
+                                    startOpen = false
+                                }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    InfinityAppBadge(item, 32.dp, accent, iconPack)
+                                    Text(item.label, color = Color.White, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -833,7 +1426,7 @@ DockAction("▤", "ADVANCED", accent) {
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                         )
-                        LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 230.dp)) {
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                             items(
                                 installedApps.filter {
                                     it.label.contains(search, true) ||
@@ -841,13 +1434,12 @@ DockAction("▤", "ADVANCED", accent) {
                                 },
                                 key = { it.packageName }
                             ) { app ->
-                                Row(
-                                    Modifier.fillMaxWidth().clickable {
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable {
                                         launchApp(app.packageName)
                                         startOpen = false
-                                    }.padding(vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                                    }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                     val appIcon = remember(app.packageName, app.activityName) {
                                         runCatching {
                                             val component = ComponentName(app.packageName, app.activityName)
@@ -886,14 +1478,37 @@ DockAction("▤", "ADVANCED", accent) {
                                             )
                                         }
                                     }
-                                    Text(
-                                        app.label,
-                                        color = Color.White,
-                                        fontSize = 12.sp,
-                                        modifier = Modifier.padding(start = 9.dp),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                        Text(app.label, color = Color.White, fontSize = 12.sp,
+                                            modifier = Modifier.padding(start = 9.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    TextButton(onClick = {
+                                        val shortcutId = "android_" + app.packageName.replace(Regex("[^A-Za-z0-9_]"), "_")
+                                        if (desktopItems.none { it.id == shortcutId }) {
+                                            desktopItems.add(DeskItem(shortcutId, app.label, "A", app.packageName))
+                                            val newPosition = infinityDesktopIconGridOffset(
+                                                desktopItems.lastIndex,
+                                                with(density) { maxW.toPx() },
+                                                with(density) { 116.dp.toPx() },
+                                                with(density) { 150.dp.toPx() },
+                                                horizontalGap = with(density) { 12.dp.toPx() },
+                                                verticalGap = with(density) { 14.dp.toPx() },
+                                                topInset = with(density) { 118.dp.toPx() }
+                                            )
+                                            iconOffsets[shortcutId] = newPosition
+                                            prefs.edit()
+                                                .putFloat(infinityWorkspaceIconPositionKey(workspace, shortcutId, "x"), newPosition.x)
+                                                .putFloat(infinityWorkspaceIconPositionKey(workspace, shortcutId, "y"), newPosition.y)
+                                                .apply()
+                                            val saved = JSONArray()
+                                            desktopItems.filter { it.packageName != null }.forEach { shortcut ->
+                                                saved.put(JSONObject().put("packageName", shortcut.packageName).put("label", shortcut.label))
+                                            }
+                                            prefs.edit().putString("desktop_android_apps", saved.toString()).apply()
+                                            Toast.makeText(context, "${app.label} añadida al escritorio", Toast.LENGTH_SHORT).show()
+                                        } else Toast.makeText(context, "${app.label} ya está en el escritorio", Toast.LENGTH_SHORT).show()
+                                    }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                        Text("＋", color = accent, fontSize = 19.sp)
+                                    }
                                 }
                                 HorizontalDivider(color = Color.White.copy(.07f))
                             }
@@ -905,17 +1520,33 @@ DockAction("▤", "ADVANCED", accent) {
            
             // INFINITY ORBIT 0.9: centro de mando futurista.
             if (orbitOpen) {
+                val orbitRadius = if (iconPack == "windows11") 16.dp else 24.dp
+                val orbitSurface = when (iconPack) {
+                    "windows11" -> Color(0xF0273D58)
+                    else -> Color(0xF2101D30)
+                }
+                val orbitBorder = when (iconPack) {
+                    "windows11" -> Color(0xFF8BCBFA).copy(alpha = .62f)
+                    else -> accent.copy(alpha = .30f)
+                }
+                val orbitTile = when (iconPack) {
+                    "windows11" -> Color(0xFF345574)
+                    else -> Color(0xFF192D47)
+                }
                 Card(
-                 Modifier.align(Alignment.BottomCenter)
-    .padding(horizontal = 12.dp, vertical = 42.dp)
-    .widthIn(min = 300.dp, max = 430.dp)
-    .heightIn(max = maxH - 86.dp)
-    .shadow(30.dp, RoundedCornerShape(30.dp)),
-                    shape = RoundedCornerShape(30.dp),
+                 Modifier.align(Alignment.TopCenter)
+    .zIndex(15f)
+    .padding(start = 12.dp, end = 12.dp, top = 72.dp)
+    .widthIn(max = 430.dp)
+    // Reserve a fixed safe zone for the Dock; constrain the card itself,
+    // not only its padding, so the scrollable panel cannot extend over it.
+    .heightIn(max = (maxH - 260.dp).coerceAtLeast(160.dp))
+    .shadow(30.dp, RoundedCornerShape(orbitRadius)),
+                    shape = RoundedCornerShape(orbitRadius),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color(0xF2101D30)
+                        containerColor = orbitSurface
                     ),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, accent.copy(alpha = .30f))
+                    border = androidx.compose.foundation.BorderStroke(1.dp, orbitBorder)
                 ) {
                     Column(
     Modifier
@@ -1073,7 +1704,7 @@ Spacer(Modifier.height(14.dp))
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf(
-                                "WORKSPACE" to "$workspace / 3",
+                                "WORKSPACE" to when (workspace) { 1 -> "AURORA"; 2 -> "NEXUS"; else -> "ORBIT" },
                                 "VENTANAS" to "${windows.count { it.workspace == workspace && !it.minimized }}",
                                 "ESTADO" to "ACTIVO"
                             ).forEach { (label, value) ->
@@ -1262,8 +1893,8 @@ Row(
                         if (orbitWindows.isEmpty()) {
                             Column(
                                 Modifier.fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(0xFF192D47))
+                                    .clip(RoundedCornerShape(if (iconPack == "windows11") 9.dp else 14.dp))
+                                    .background(orbitTile)
                                     .padding(16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
@@ -1290,12 +1921,12 @@ Row(
                                 orbitWindows.forEach { win ->
                                     Row(
                                         Modifier.fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(Color(0xFF192D47))
+                                            .clip(RoundedCornerShape(if (iconPack == "windows11") 8.dp else 12.dp))
+                                            .background(orbitTile)
                                             .border(
                                                 1.dp,
                                                 accent.copy(alpha = 0.20f),
-                                                RoundedCornerShape(12.dp)
+                                                RoundedCornerShape(if (iconPack == "infinity") 18.dp else if (iconPack == "windows11") 8.dp else 12.dp)
                                             )
                                             .padding(
                                                 horizontal = 9.dp,
@@ -1352,7 +1983,14 @@ Row(
                                                         orbitOpen = false
                                                     } else {
                                                         windows[index] = windows[index].copy(minimized = true)
-                                                        if (focusedWindowId == win.id) focusedWindowId = null
+                                                        focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
+                                                            win.id,
+                                                            focusedWindowId,
+                                                            windows.map { it.id },
+                                                            windows.associate { it.id to it.workspace },
+                                                            windows.filter { it.minimized }.map { it.id }.toSet(),
+                                                            workspace
+                                                        )
                                                     }
                                                 }
                                             }
@@ -1368,6 +2006,14 @@ Row(
                                                 windows.removeAll {
                                                     it.id == win.id
                                                 }
+                                                focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
+                                                    win.id,
+                                                    focusedWindowId,
+                                                    windows.map { it.id },
+                                                    windows.associate { it.id to it.workspace },
+                                                    windows.filter { it.minimized }.map { it.id }.toSet(),
+                                                    workspace
+                                                )
                                             }
                                         ) {
                                             Text(
@@ -1394,16 +2040,31 @@ Row(
 
             // CONTROL CENTER: personalización, sin accesos de lanzamiento repetidos.
             if (controlOpen) {
+                val controlRadius = if (iconPack == "windows11") 16.dp else 24.dp
+                val controlSurface = when (iconPack) {
+                    "windows11" -> Color(0xF0273D58)
+                    else -> Color(0xF0142036)
+                }
+                val controlBorder = when (iconPack) {
+                    "windows11" -> Color(0xFF8BCBFA).copy(alpha = .65f)
+                    else -> Color(0xFFFFC27A).copy(alpha = .30f)
+                }
                 Card(
-                    Modifier.align(Alignment.BottomEnd)
-                        .padding(end = 14.dp, bottom = 84.dp)
-                        .widthIn(min = 270.dp, max = 350.dp)
-                        .shadow(24.dp, RoundedCornerShape(26.dp)),
-                    shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xF0142036)),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFC27A).copy(alpha = .30f))
+                    Modifier.align(Alignment.TopEnd)
+                        .zIndex(25f)
+                        .padding(end = 14.dp, top = 76.dp, bottom = 112.dp)
+                        .widthIn(max = 350.dp)
+                        .heightIn(max = (maxH - 200.dp).coerceAtLeast(220.dp))
+                        .shadow(24.dp, RoundedCornerShape(controlRadius)),
+                    shape = RoundedCornerShape(controlRadius),
+                    colors = CardDefaults.cardColors(containerColor = controlSurface),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, controlBorder)
                 ) {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp)
+                    ) {
                         Text("CONTROL CENTER", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
                         Text("Personaliza tu espacio", color = InfinityMuted, fontSize = 10.sp)
                         Spacer(Modifier.height(12.dp))
@@ -1420,17 +2081,65 @@ Row(
                                 "sunset" to Color(0xFFFFA66B)
                             ).forEach { (id, color) ->
                                 Box(
-                                    Modifier.size(30.dp).background(color, CircleShape)
-                                        .border(
-                                            if (themeChoice == id) 3.dp else 1.dp,
-                                            Color.White,
-                                            CircleShape
+                                    Modifier.size(48.dp)
+                                        .selectable(
+                                            selected = themeChoice == id,
+                                            role = Role.RadioButton,
+                                            onClick = {
+                                                themeChoice = id
+                                                prefs.edit().putString("theme_choice", id)
+                                                    .putString("workspace_theme_choice_$workspace", id).apply()
+                                            }
                                         )
-                                        .clickable {
-                                            themeChoice = id
-                                            prefs.edit().putString("theme_choice", id).apply()
-                                        }
+                                        .semantics { contentDescription = "Tema $id" },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        Modifier.size(30.dp)
+                                            .background(color, CircleShape)
+                                            .border(
+                                                if (themeChoice == id) 3.dp else 1.dp,
+                                                Color.White,
+                                                CircleShape
+                                            )
+                                    )
+                                }
+                            }
+                        }
+                        Text("ESTILO DE ESCRITORIO", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("infinity" to "INFINITY", "windows11" to "WINDOWS 11").forEach { (pack, label) ->
+                                FilterChip(selected = iconPack == pack, onClick = { val normalizedPack = infinityNormalizeDesktopTheme(pack); iconPack = normalizedPack; prefs.edit().putString("icon_pack", normalizedPack).apply() }, label = { Text(label) })
+                            }
+                        }
+                        Text("ESTILO DEL ESCRITORIO", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                InfinityDesktopWallpaperPreset.LEGACY,
+                                InfinityDesktopWallpaperPreset.FUTURISTIC
+                            ).forEach { preset ->
+                                FilterChip(
+                                    selected = desktopPreset == preset,
+                                    onClick = {
+                                        desktopPreset = preset
+                                        prefs.edit().putString("desktop_wallpaper_preset", preset.id).apply()
+                                    },
+                                    label = { Text(if (preset == InfinityDesktopWallpaperPreset.FUTURISTIC) "INFINITY Futurista" else "INFINITY clásico") }
                                 )
+                            }
+                        }
+                        Text("FONDOS", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("workspace_default" to "Escenario propio", "nebula" to "Nebula", "interstellar" to "Interestelar", "punk" to "Punk", "aurora" to "Aurora").forEach { (preset, label) ->
+                                FilterChip(selected = backgroundPreset == preset, onClick = {
+                                    backgroundPreset = preset
+                                    wallpaperUri = null
+                                    prefs.edit().putString("background_preset", preset)
+                                        .putString("workspace_background_preset_$workspace", preset)
+                                        .remove("workspace_wallpaper_uri_$workspace")
+                                        .also { if (workspace == 1) it.remove("wallpaper_uri") }
+                                        .apply()
+                                }, label = { Text(label) })
                             }
                         }
                         Text("APARIENCIA", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -1456,8 +2165,10 @@ Row(
                         Slider(
                             value = iconSize,
                             onValueChange = {
-                                iconSize = it
-                                prefs.edit().putFloat("icon_size", it).apply()
+                                iconSize = infinityNormalizeIconSize(it)
+                                desktopContextState = desktopContextState.copy(iconSizePx = iconSize)
+                                prefs.edit().putFloat("icon_size", iconSize)
+                                    .putFloat("workspace_icon_size_$workspace", iconSize).apply()
                             },
                             valueRange = 40f..72f
                         )
@@ -1470,7 +2181,7 @@ Row(
                                 switchWorkspace(if (workspace == 3) 1 else workspace + 1)
                             },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Siguiente espacio • $workspace / 3") }
+                        ) { Text("Siguiente espacio") }
                     }
                 }
             }
@@ -1478,13 +2189,16 @@ Row(
             if (advancedOpen) {
                 Box(
                     Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 76.dp)
-                        .widthIn(min = 300.dp, max = 430.dp)
+                        .align(Alignment.TopEnd)
+                        .zIndex(25f)
+                        .padding(top = 68.dp, end = 10.dp, bottom = 104.dp)
+                        .widthIn(max = 430.dp)
                         .fillMaxWidth()
+                        .heightIn(max = (maxH - 200.dp).coerceAtLeast(220.dp))
                 ) {
                     InfinityAdvancedPanel(
-                        onClose = { advancedOpen = false }
+                        onClose = { advancedOpen = false },
+                        desktopTheme = iconPack
                     )
                 }
             }
@@ -1497,34 +2211,50 @@ private fun DockAction(
     glyph: String,
     description: String,
     tint: Color,
+    desktopTheme: String = "infinity",
+    compact: Boolean = false,
+    referenceStyle: Boolean = false,
     onClick: () -> Unit
 ) {
+    val actionRadius = if (desktopTheme == "windows11") 9.dp else 14.dp
+    val actionSurface = if (referenceStyle) Color.Transparent else if (desktopTheme == "windows11") Color(0xFF345574).copy(alpha = .48f) else Color.White.copy(alpha = .045f)
     Column(
         Modifier
-            .widthIn(min = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.035f), RoundedCornerShape(15.dp))
-            .border(1.dp, tint.copy(alpha = 0.12f), RoundedCornerShape(15.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 5.dp),
+            // Tablet reference dock keeps every primary action comfortably touchable.
+            .widthIn(min = if (referenceStyle) 48.dp else if (compact) 40.dp else 48.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = description
+            }
+            .clip(RoundedCornerShape(actionRadius))
+            .background(actionSurface, RoundedCornerShape(actionRadius))
+            .then(if (referenceStyle) Modifier else Modifier.border(1.dp, tint.copy(alpha = .22f), RoundedCornerShape(actionRadius)))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (referenceStyle) 4.dp else if (compact) 2.dp else 5.dp, vertical = if (referenceStyle) 4.dp else if (compact) 4.dp else 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Box(
-            Modifier.size(34.dp)
-                .background(tint.copy(alpha = .17f), RoundedCornerShape(11.dp))
-                .border(1.dp, tint.copy(alpha = .42f), RoundedCornerShape(11.dp)),
+            Modifier.size(if (referenceStyle) 40.dp else if (compact) 30.dp else 36.dp)
+                .background(
+                    Brush.linearGradient(listOf(tint.copy(alpha = .24f), tint.copy(alpha = .08f))),
+                    RoundedCornerShape(if (desktopTheme == "windows11") 8.dp else 12.dp)
+                )
+                .border(1.dp, tint.copy(alpha = .58f), RoundedCornerShape(if (desktopTheme == "windows11") 8.dp else 12.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Text(glyph, color = tint, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(glyph, color = tint, fontSize = if (referenceStyle) 29.sp else 22.sp, fontWeight = FontWeight.Bold)
         }
-        Text(
-            description,
-            color = Color.White.copy(.90f),
-            fontSize = 8.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
+        if (!compact && !referenceStyle) {
+            Text(
+                description,
+                color = Color.White.copy(.94f),
+                fontSize = 8.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = .35.sp,
+                maxLines = 1
+            )
+        }
+        if (!referenceStyle) Box(Modifier.width(if (compact) 12.dp else 18.dp).height(2.dp).background(tint.copy(alpha = .65f), RoundedCornerShape(2.dp)))
     }
 }
 
@@ -1586,11 +2316,29 @@ private fun FileExplorer08(
     var currentDocumentId by remember(rootUri) {
         mutableStateOf(rootUri?.let { DocumentsContract.getTreeDocumentId(it) })
     }
+    var folderPath by remember(rootUri) {
+        mutableStateOf(
+            rootUri?.let {
+                listOf(DocumentsContract.getTreeDocumentId(it) to "Inicio")
+            } ?: emptyList()
+        )
+    }
     var refreshVersion by remember(rootUri) { mutableIntStateOf(0) }
     var entries by remember(rootUri, currentDocumentId) { mutableStateOf<List<ExplorerEntry>>(emptyList()) }
     var loading by remember(rootUri, currentDocumentId) { mutableStateOf(false) }
     var error by remember(rootUri, currentDocumentId) { mutableStateOf<String?>(null) }
     var fileSearch by remember(rootUri, currentDocumentId) { mutableStateOf("") }
+    var showCreateFolder by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+    var createFolderRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var operationMessage by remember { mutableStateOf<String?>(null) }
+    var actionEntry by remember { mutableStateOf<ExplorerEntry?>(null) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    var renameName by remember { mutableStateOf("") }
+    var renameDocumentId by remember { mutableStateOf<String?>(null) }
+    var renameRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var deleteRequest by remember { mutableStateOf<String?>(null) }
+    var deleteCandidate by remember { mutableStateOf<ExplorerEntry?>(null) }
     val filteredEntries = entries.filter { it.name.contains(fileSearch.trim(), ignoreCase = true) }
 
     LaunchedEffect(rootUri, currentDocumentId, refreshVersion) {
@@ -1649,12 +2397,80 @@ private fun FileExplorer08(
                 }
             }
             entries = result.getOrDefault(emptyList())
-            error = result.exceptionOrNull()?.let {
-                it.message?.takeIf(String::isNotBlank) ?: "No se pudo leer esta carpeta."
+            error = result.exceptionOrNull()?.let { failure ->
+                infinityGuardReport("Leer carpeta", failure as? Exception ?: Exception()).userMessage
             }
             loading = false
         } else {
             entries = emptyList()
+        }
+    }
+
+    LaunchedEffect(createFolderRequest, rootUri) {
+        val request = createFolderRequest
+        val tree = rootUri
+        if (request != null && tree != null) {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val parentUri = DocumentsContract.buildDocumentUriUsingTree(tree, request.second)
+                    DocumentsContract.createDocument(
+                        context.contentResolver,
+                        parentUri,
+                        DocumentsContract.Document.MIME_TYPE_DIR,
+                        request.first
+                    ) ?: throw IllegalStateException("El proveedor no pudo crear la carpeta.")
+                }
+            }
+            createFolderRequest = null
+            if (result.isSuccess) {
+                operationMessage = "Carpeta creada correctamente."
+                refreshVersion++
+            } else {
+                operationMessage = result.exceptionOrNull()?.let { failure ->
+                    infinityGuardReport("Crear carpeta", failure as? Exception ?: Exception()).userMessage
+                } ?: "No se pudo crear la carpeta."
+            }
+        }
+    }
+
+    LaunchedEffect(renameRequest, rootUri) {
+        val request = renameRequest
+        val tree = rootUri
+        if (request != null && tree != null) {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val uri = DocumentsContract.buildDocumentUriUsingTree(tree, request.second)
+                    DocumentsContract.renameDocument(context.contentResolver, uri, request.first)
+                        ?: throw IllegalStateException("El proveedor no pudo renombrar el elemento.")
+                }
+            }
+            renameRequest = null
+            operationMessage = if (result.isSuccess) "Elemento renombrado correctamente."
+                else result.exceptionOrNull()?.let { failure ->
+                    infinityGuardReport("Renombrar elemento", failure as? Exception ?: Exception()).userMessage
+                } ?: "No se pudo renombrar el elemento."
+            if (result.isSuccess) refreshVersion++
+        }
+    }
+
+    LaunchedEffect(deleteRequest, rootUri) {
+        val documentId = deleteRequest
+        val tree = rootUri
+        if (documentId != null && tree != null) {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val uri = DocumentsContract.buildDocumentUriUsingTree(tree, documentId)
+                    if (!DocumentsContract.deleteDocument(context.contentResolver, uri)) {
+                        throw IllegalStateException("El proveedor no pudo eliminar el elemento.")
+                    }
+                }
+            }
+            deleteRequest = null
+            operationMessage = if (result.isSuccess) "Elemento eliminado correctamente."
+                else result.exceptionOrNull()?.let { failure ->
+                    infinityGuardReport("Eliminar elemento", failure as? Exception ?: Exception()).userMessage
+                } ?: "No se pudo eliminar el elemento."
+            if (result.isSuccess) refreshVersion++
         }
     }
 
@@ -1681,15 +2497,46 @@ private fun FileExplorer08(
             }
             if (rootUri != null) {
                 OutlinedButton(
+                    onClick = { showCreateFolder = true },
+                    enabled = !loading
+                ) { Text("+ Carpeta") }
+                OutlinedButton(
                     onClick = { refreshVersion++ },
                     enabled = !loading
                 ) { Text(if (loading) "Actualizando…" else "Actualizar") }
             }
-            if (rootUri != null && currentDocumentId != DocumentsContract.getTreeDocumentId(rootUri)) {
+            if (rootUri != null && folderPath.size > 1) {
                 OutlinedButton(
-                    onClick = { currentDocumentId = DocumentsContract.getTreeDocumentId(rootUri) }
-                ) { Text("Volver al inicio") }
+                    onClick = {
+                        folderPath = folderPath.dropLast(1)
+                        currentDocumentId = folderPath.last().first
+                    }
+                ) { Text("‹ Atrás") }
             }
+        }
+        if (rootUri != null && folderPath.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                folderPath.forEachIndexed { index, level ->
+                    Text(
+                        level.second,
+                        color = if (index == folderPath.lastIndex) accent else InfinityMuted,
+                        fontSize = 10.sp,
+                        fontWeight = if (index == folderPath.lastIndex) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier.clickable {
+                            folderPath = folderPath.take(index + 1)
+                            currentDocumentId = level.first
+                        }
+                    )
+                    if (index < folderPath.lastIndex) Text("›", color = InfinityMuted, fontSize = 10.sp)
+                }
+            }
+        }
+        operationMessage?.let { message ->
+            Text(message, color = accent, fontSize = 10.sp)
         }
         when {
             rootUri == null -> Text("Selecciona una carpeta para comenzar.", color = Color.White, fontSize = 12.sp)
@@ -1704,6 +2551,8 @@ private fun FileExplorer08(
                             Modifier.fillMaxWidth().clickable {
                                 if (entry.isDirectory) {
                                     currentDocumentId = entry.documentId
+                                    folderPath = folderPath + (entry.documentId to entry.name)
+                                    fileSearch = ""
                                 } else {
                                     onOpenFile(
                                         DocumentsContract.buildDocumentUriUsingTree(rootUri, entry.documentId),
@@ -1725,10 +2574,236 @@ private fun FileExplorer08(
                                     fontSize = 9.sp
                                 )
                             }
+                            Box {
+                                Text(
+                                    "⋮",
+                                    color = accent,
+                                    fontSize = 22.sp,
+                                    modifier = Modifier
+                                        .clickable { actionEntry = entry }
+                                        .padding(horizontal = 10.dp, vertical = 2.dp)
+                                        .semantics { contentDescription = "Más opciones para ${entry.name}" }
+                                )
+                            }
                             if (entry.isDirectory) Text("›", color = accent, fontSize = 22.sp)
                         }
                         HorizontalDivider(color = Color.White.copy(.08f))
                     }
+                }
+            }
+        }
+    }
+
+    actionEntry?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { actionEntry = null },
+            title = { Text(entry.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            text = { Text(if (entry.isDirectory) "Administrar carpeta" else "Administrar archivo") },
+            confirmButton = {
+                TextButton(onClick = {
+                    renameName = entry.name
+                    renameDocumentId = entry.documentId
+                    showRenameDialog = true
+                    actionEntry = null
+                }) { Text("Renombrar") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        deleteCandidate = entry
+                        actionEntry = null
+                    }) { Text("Eliminar") }
+                    TextButton(onClick = { actionEntry = null }) { Text("Cerrar") }
+                }
+            }
+        )
+    }
+
+    deleteCandidate?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { deleteCandidate = null },
+            title = { Text("¿Eliminar elemento?") },
+            text = {
+                Text("Se eliminará “${entry.name}”. Esta acción depende del proveedor de archivos y puede no tener deshacer.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteRequest = entry.documentId
+                    operationMessage = "Eliminando elemento…"
+                    deleteCandidate = null
+                }) { Text("Eliminar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteCandidate = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    if (showRenameDialog) {
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text("Renombrar elemento") },
+            text = {
+                OutlinedTextField(
+                    value = renameName,
+                    onValueChange = { renameName = it },
+                    singleLine = true,
+                    label = { Text("Nuevo nombre") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = renameName.isNotBlank(),
+                    onClick = {
+                        val name = renameName.trim()
+                        val documentId = renameDocumentId
+                        if (name.isNotEmpty() && documentId != null) {
+                            renameRequest = name to documentId
+                            operationMessage = "Renombrando elemento…"
+                        }
+                        showRenameDialog = false
+                        renameDocumentId = null
+                    }
+                ) { Text("Guardar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    if (showCreateFolder) {
+        AlertDialog(
+            onDismissRequest = { showCreateFolder = false },
+            title = { Text("Crear carpeta") },
+            text = {
+                OutlinedTextField(
+                    value = newFolderName,
+                    onValueChange = { newFolderName = it },
+                    singleLine = true,
+                    label = { Text("Nombre") },
+                    placeholder = { Text("Ej. Proyectos") }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newFolderName.isNotBlank() && currentDocumentId != null,
+                    onClick = {
+                        val name = newFolderName.trim()
+                        val parent = currentDocumentId
+                        if (name.isNotEmpty() && parent != null) {
+                            createFolderRequest = name to parent
+                            newFolderName = ""
+                            showCreateFolder = false
+                            operationMessage = "Creando carpeta…"
+                        }
+                    }
+                ) { Text("Crear") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateFolder = false }) { Text("Cancelar") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun InfinityWorkspaceScene(workspace: Int) {
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        when (infinityNormalizeWorkspace(workspace)) {
+            1 -> {
+                // AURORA: flowing atmospheric light bands and distant stars.
+                val upperRibbon = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(-w * .08f, h * .34f)
+                    cubicTo(w * .18f, h * .04f, w * .48f, h * .62f, w * 1.08f, h * .16f)
+                    lineTo(w * 1.08f, h * .34f)
+                    cubicTo(w * .58f, h * .80f, w * .25f, h * .24f, -w * .08f, h * .57f)
+                    close()
+                }
+                drawPath(
+                    upperRibbon,
+                    Brush.linearGradient(
+                        listOf(Color(0xFF4BE7D1).copy(alpha = .20f), Color(0xFF4A9BFF).copy(alpha = .08f), Color.Transparent),
+                        start = Offset(0f, h * .12f), end = Offset(w, h * .60f)
+                    )
+                )
+                val lowerRibbon = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(-w * .1f, h * .68f)
+                    cubicTo(w * .24f, h * .42f, w * .55f, h * .96f, w * 1.1f, h * .55f)
+                    lineTo(w * 1.1f, h * .72f)
+                    cubicTo(w * .58f, h * 1.04f, w * .22f, h * .65f, -w * .1f, h * .86f)
+                    close()
+                }
+                drawPath(lowerRibbon, Brush.linearGradient(listOf(Color(0xFF28BFD2).copy(alpha = .10f), Color(0xFF6D83FF).copy(alpha = .06f), Color.Transparent)))
+                for (i in 0..26) {
+                    val x = (i * 83f % w)
+                    val y = (i * 47f % (h * .78f))
+                    drawCircle(Color(0xFFB9F9FF).copy(alpha = .18f + (i % 3) * .08f), radius = if (i % 5 == 0) 2.4f else 1.1f, center = Offset(x, y))
+                }
+            }
+            2 -> {
+                // NEXUS: architectural data grid, circuit traces and illuminated nodes.
+                val grid = Color(0xFF69F5C1).copy(alpha = .075f)
+                val stepX = (w / 16f).coerceAtLeast(28f)
+                val stepY = (h / 12f).coerceAtLeast(28f)
+                var x = 0f
+                while (x <= w) {
+                    drawLine(grid, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
+                    x += stepX
+                }
+                var y = 0f
+                while (y <= h) {
+                    drawLine(grid, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+                    y += stepY
+                }
+                val trace = Color(0xFF4DE2AD).copy(alpha = .22f)
+                val routes = listOf(
+                    listOf(Offset(w * .06f, h * .26f), Offset(w * .28f, h * .26f), Offset(w * .28f, h * .12f), Offset(w * .46f, h * .12f)),
+                    listOf(Offset(w * .58f, h * .78f), Offset(w * .78f, h * .78f), Offset(w * .78f, h * .60f), Offset(w * .96f, h * .60f)),
+                    listOf(Offset(w * .08f, h * .82f), Offset(w * .22f, h * .82f), Offset(w * .22f, h * .66f), Offset(w * .40f, h * .66f))
+                )
+                routes.forEach { points ->
+                    points.zipWithNext().forEach { (start, end) -> drawLine(trace, start, end, strokeWidth = 3f) }
+                    points.forEach { point -> drawCircle(Color(0xFF83FFD0).copy(alpha = .38f), radius = 4f, center = point) }
+                }
+                drawRoundRect(
+                    Brush.radialGradient(listOf(Color(0xFF29DFA5).copy(alpha = .13f), Color.Transparent), center = Offset(w * .78f, h * .30f), radius = w * .30f),
+                    topLeft = Offset(w * .50f, h * .05f), size = androidx.compose.ui.geometry.Size(w * .48f, h * .48f)
+                )
+            }
+            else -> {
+                // ORBIT: planetary body, tilted orbital ellipses and satellite lights.
+                val planetCenter = Offset(w * .76f, h * .34f)
+                val planetRadius = (w * .16f).coerceAtLeast(58f)
+                drawCircle(
+                    Brush.radialGradient(
+                        listOf(Color(0xFFE7B8FF).copy(alpha = .82f), Color(0xFF8C54D8).copy(alpha = .55f), Color(0xFF291D62).copy(alpha = .12f)),
+                        center = Offset(planetCenter.x - planetRadius * .32f, planetCenter.y - planetRadius * .35f),
+                        radius = planetRadius * 1.65f
+                    ),
+                    radius = planetRadius, center = planetCenter
+                )
+                drawOval(
+                    Color(0xFFBCA3FF).copy(alpha = .30f),
+                    topLeft = Offset(planetCenter.x - planetRadius * 2.15f, planetCenter.y - planetRadius * .48f),
+                    size = androidx.compose.ui.geometry.Size(planetRadius * 4.3f, planetRadius * 1.55f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.2f)
+                )
+                drawOval(
+                    Color(0xFF79C9FF).copy(alpha = .18f),
+                    topLeft = Offset(planetCenter.x - planetRadius * 2.55f, planetCenter.y - planetRadius * .78f),
+                    size = androidx.compose.ui.geometry.Size(planetRadius * 5.1f, planetRadius * 2.1f),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.3f)
+                )
+                drawCircle(Color(0xFFFFD8A8).copy(alpha = .85f), radius = 5f, center = Offset(w * .39f, h * .22f))
+                drawCircle(Color(0xFF9CCBFF).copy(alpha = .75f), radius = 3f, center = Offset(w * .18f, h * .63f))
+                drawCircle(Color(0xFFE7C5FF).copy(alpha = .70f), radius = 2.5f, center = Offset(w * .58f, h * .78f))
+                for (i in 0..22) {
+                    val sx = (i * 97f % w)
+                    val sy = (i * 59f % h)
+                    drawCircle(Color.White.copy(alpha = .16f + (i % 4) * .05f), radius = 1.2f, center = Offset(sx, sy))
                 }
             }
         }
@@ -1742,6 +2817,7 @@ private fun Infinity08Window(
     installedApps: List<InstalledApp>,
     accent: Color,
     lightMode: Boolean,
+    desktopTheme: String,
     themeChoice: String,
     onThemeChange: (String) -> Unit,
     appearance: String,
@@ -1757,7 +2833,8 @@ private fun Infinity08Window(
     onMaximize: () -> Unit,
     onMove: (Float, Float) -> Unit,
     onResize: (Float, Float) -> Unit,
-    onFocus: () -> Unit
+    onFocus: () -> Unit,
+    showGeometryControls: Boolean
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("infinity_desktop", 0) }
@@ -1765,43 +2842,27 @@ private fun Infinity08Window(
         mutableStateOf(prefs.getString("note_${win.id}", "") ?: "")
     }
     val foreground = if (lightMode) Color(0xFF203149) else Color.White
+
+    val windowRadius = if (desktopTheme == "windows11") 12.dp else 20.dp
+    val windowSurface = if (desktopTheme == "windows11") {
+        if (lightMode) Color(0xF2F3F8FC) else Color(0xF21A3652)
+    } else if (lightMode) Color(0xF2F5F8FC) else Color(0xF21B2B40)
+    val titleBarSurface = if (desktopTheme == "windows11") {
+        if (lightMode) Color(0xFFE2EDF8) else Color(0xFF24496B)
+    } else if (lightMode) Color(0xFFE0EAF5) else Color(0xFF263D57)
+    val windowBorder = if (desktopTheme == "windows11") Color(0xFF8BCBFA).copy(.58f) else accent.copy(.38f)
+    val controlRadius = if (desktopTheme == "windows11") 8.dp else 14.dp
+
  
-    var windowVisible by remember(win.id) {
-        mutableStateOf(false)
-    }
-
-    LaunchedEffect(win.id) {
-        windowVisible = true
-    }
-
-    val windowAlpha by animateFloatAsState(
-        targetValue = if (windowVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = 280),
-        label = "windowAlpha"
-    )
-
-    val windowScale by animateFloatAsState(
-        targetValue = if (windowVisible) 1f else 0.92f,
-        animationSpec = tween(durationMillis = 280),
-        label = "windowScale"
-    )
     Column(
      
         Modifier.offset { IntOffset(win.x.roundToInt(), win.y.roundToInt()) }
             .zIndex(if (isFocused) 10f else 0f)
-            .graphicsLayer {
-                alpha = windowAlpha
-                scaleX = windowScale
-                scaleY = windowScale
-            }
             .width(win.width.dp)
             .height(win.height.dp)
-            .shadow(26.dp, RoundedCornerShape(20.dp))
-            .background(
-                if (lightMode) Color(0xF2F5F8FC) else Color(0xF21B2B40),
-                RoundedCornerShape(20.dp)
-            )
-            .border(1.dp, accent.copy(.38f), RoundedCornerShape(20.dp)) 
+             .shadow(26.dp, RoundedCornerShape(windowRadius))
+            .background(windowSurface, RoundedCornerShape(windowRadius))
+            .border(1.dp, windowBorder, RoundedCornerShape(windowRadius)) 
             .clickable { onFocus() }
     ) {
         
@@ -1810,11 +2871,10 @@ private fun Infinity08Window(
             Modifier
                 .fillMaxWidth()
                 .background(
-                    if (lightMode) Color(0xFFE0EAF5)
-                    else Color(0xFF263D57),
+                    titleBarSurface,
                     RoundedCornerShape(
-                        topStart = 20.dp,
-                        topEnd = 20.dp
+                        topStart = windowRadius,
+                        topEnd = windowRadius
                     )
                 ) 
                 .clickable { onFocus() }
@@ -1824,6 +2884,7 @@ private fun Infinity08Window(
                         onMove(drag.x, drag.y)
                     }
                 }
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1842,7 +2903,8 @@ private fun Infinity08Window(
                     }
                 ),
                 34.dp,
-                accent
+                accent,
+                desktopTheme
             )
 
             Column(
@@ -1869,10 +2931,10 @@ private fun Infinity08Window(
             IconButton(
                 onClick = onMinimize,
                 modifier = Modifier
-                    .size(36.dp)
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                     .background(
                         Color(0xFF71849B).copy(alpha = 0.22f),
-                        CircleShape
+                        RoundedCornerShape(controlRadius)
                     )
             ) {
                 Icon(
@@ -1884,13 +2946,13 @@ private fun Infinity08Window(
 
             Spacer(Modifier.width(3.dp))
 
-            IconButton(
+            if (showGeometryControls) IconButton(
                 onClick = onMaximize,
                 modifier = Modifier
                     .size(36.dp)
                     .background(
                         accent.copy(alpha = 0.20f),
-                        CircleShape
+                        RoundedCornerShape(controlRadius)
                     )
             ) {
                 Icon(
@@ -1911,7 +2973,7 @@ private fun Infinity08Window(
                     .size(36.dp)
                     .background(
                         Color(0xFFFF6262).copy(alpha = 0.20f),
-                        CircleShape
+                        RoundedCornerShape(controlRadius)
                     )
             ) {
                 Icon(
@@ -1939,7 +3001,7 @@ private fun Infinity08Window(
                     )
                 }
 
-                "files" -> InfinityFileManager(
+                "files" -> FileExplorer08(
                     rootUri = selectedFolder,
                     accent = accent,
                     onChooseFolder = onChooseFolder
@@ -1975,9 +3037,13 @@ private fun Infinity08Window(
                         LazyColumn(Modifier.fillMaxSize().padding(top = 6.dp)) {
                             items(filteredApps, key = { it.packageName }) { app ->
                                 Row(
-                                    Modifier.fillMaxWidth().clickable {
-                                        onLaunchApp(app.packageName)
-                                    }.padding(vertical = 8.dp),
+                                    Modifier.fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clickable(role = Role.Button) {
+                                            onLaunchApp(app.packageName)
+                                        }
+                                        .semantics { contentDescription = "Abrir aplicación ${app.label}" }
+                                        .padding(vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text("◈", color = accent, fontSize = 19.sp)
@@ -2005,7 +3071,15 @@ private fun Infinity08Window(
                         ).forEach { (id, label) ->
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.clickable { onThemeChange(id) }
+                                modifier = Modifier
+                                    .widthIn(min = 48.dp)
+                                    .heightIn(min = 48.dp)
+                                    .selectable(
+                                        selected = themeChoice == id,
+                                        role = Role.RadioButton,
+                                        onClick = { onThemeChange(id) }
+                                    )
+                                    .semantics { contentDescription = "Tema $label" }
                             ) {
                                 val color = when (id) {
                                     "ocean" -> Color(0xFF45B7FF)
@@ -2057,7 +3131,9 @@ private fun Infinity08Window(
             }
         }
 
-         // INFINITY DESKTOP 0.11 — CONTROL DE REDIMENSIONAMIENTO
+         // En teléfono se usa ventana adaptada a pantalla completa; se ocultan controles inoperantes.
+        if (showGeometryControls) {
+        // INFINITY DESKTOP 0.11 — CONTROL DE REDIMENSIONAMIENTO
         Box(
             Modifier
                 .align(Alignment.End)
@@ -2086,6 +3162,7 @@ private fun Infinity08Window(
                 fontSize = 25.sp,
                 fontWeight = FontWeight.Bold
             )
-        }      
+        }
+        }
     }
 }

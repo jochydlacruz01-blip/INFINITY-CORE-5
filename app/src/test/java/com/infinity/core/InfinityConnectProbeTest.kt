@@ -29,6 +29,42 @@ class InfinityConnectProbeTest {
     }
 
     @Test
+    fun blocksPublicAndDnsTargetsWithoutVpnBeforeOpeningSocket() = runBlocking {
+        assertEquals(
+            InfinityProbeStatus.VPN_REQUIRED,
+            probeInfinityTcpEndpoint("8.8.8.8", "3389", timeoutMs = 100)
+        )
+        assertEquals(
+            InfinityProbeStatus.VPN_REQUIRED,
+            probeInfinityTcpEndpoint("pc.example.com", "3389", timeoutMs = 100)
+        )
+    }
+
+    @Test
+    fun publicTargetMustBindSocketToVpnAndNeverFallsBackToDirectNetwork() = runBlocking {
+        var vpnResolverCalled = false
+        var vpnBinderCalled = false
+        val result = probeInfinityTcpEndpoint(
+            host = "8.8.8.8",
+            port = "3389",
+            timeoutMs = 100,
+            vpnRoute = InfinityConnectVpnRoute(
+                resolve = {
+                    vpnResolverCalled = true
+                    java.net.InetAddress.getByName("8.8.8.8")
+                },
+                bindSocket = {
+                    vpnBinderCalled = true
+                    throw java.io.IOException("VPN route unavailable")
+                }
+            )
+        )
+        assertEquals(InfinityProbeStatus.VPN_ROUTE_UNAVAILABLE, result)
+        assertEquals(true, vpnResolverCalled)
+        assertEquals(true, vpnBinderCalled)
+    }
+
+    @Test
     fun rejectsInvalidEndpointBeforeOpeningSocket() = runBlocking {
         assertEquals(
             InfinityProbeStatus.INVALID_ENDPOINT,

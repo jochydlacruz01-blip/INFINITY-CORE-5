@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -110,7 +111,7 @@ private fun loadInfinityProfiles(
 private fun saveInfinityProfiles(
     context: Context,
     profiles: List<InfinityConnectionProfile>
-) {
+): Boolean {
     val json = JSONArray()
 
     profiles.take(INFINITY_CONNECT_MAX_PROFILES).forEach { profile ->
@@ -124,12 +125,16 @@ private fun saveInfinityProfiles(
         )
     }
 
-    context.getSharedPreferences(
-        INFINITY_CONNECT_PREFS,
-        Context.MODE_PRIVATE
-    ).edit()
-        .putString(INFINITY_CONNECT_KEY, json.toString())
-        .apply()
+    return try {
+        context.getSharedPreferences(
+            INFINITY_CONNECT_PREFS,
+            Context.MODE_PRIVATE
+        ).edit()
+            .putString(INFINITY_CONNECT_KEY, json.toString())
+            .commit()
+    } catch (_: Exception) {
+        false
+    }
 }
 
 @Composable
@@ -144,12 +149,20 @@ fun InfinityConnectPanel() {
 
     val probeResults = remember { mutableStateMapOf<String, InfinityProbeStatus>() }
     val probeScope = rememberCoroutineScope()
+    val deviceNetwork = remember(context) {
+        mutableStateOf(inspectInfinityConnectDeviceNetwork(context))
+    }
 
     val showEditor = remember { mutableStateOf(false) }
     val editingName = remember { mutableStateOf("") }
     val editingHost = remember { mutableStateOf("") }
     val editingPort = remember { mutableStateOf("3389") }
     val editingUsername = remember { mutableStateOf("") }
+    val editingPassword = remember { mutableStateOf("") }
+    DisposableEffect(Unit) {
+        onDispose { editingPassword.value = "" }
+    }
+    val credentialVault = remember(context) { InfinityConnectCredentialVault(context) }
     val editingIndex = remember { mutableStateOf(-1) }
 
     fun notifyUser(message: String) {
@@ -234,6 +247,7 @@ fun InfinityConnectPanel() {
                 editingHost.value = ""
                 editingPort.value = "3389"
                 editingUsername.value = ""
+                editingPassword.value = ""
                 showEditor.value = true
             },
             modifier = Modifier.fillMaxWidth()
@@ -300,6 +314,7 @@ fun InfinityConnectPanel() {
                                             editingHost.value = profile.host
                                             editingPort.value = profile.port
                                             editingUsername.value = profile.username
+                                            editingPassword.value = credentialVault.retrieve(profile.address) ?: ""
                                             showEditor.value = true
                                         },
                                         modifier = Modifier.weight(1f)
@@ -311,9 +326,18 @@ fun InfinityConnectPanel() {
                                 }
                                 OutlinedButton(
                                     onClick = {
-                                        profiles.remove(profile)
-                                        saveInfinityProfiles(context, profiles)
-                                        notifyUser("Perfil eliminado")
+                                        val updatedProfiles = profiles.filterNot { it.address == profile.address }
+                                        if (!saveInfinityProfiles(context, updatedProfiles)) {
+                                            notifyUser("No se pudo guardar la eliminación del perfil.")
+                                        } else {
+                                            profiles.clear()
+                                            profiles.addAll(updatedProfiles)
+                                            val credentialRemoved = credentialVault.delete(profile.address)
+                                            notifyUser(
+                                                if (credentialRemoved) "Perfil eliminado"
+                                                else "Perfil eliminado; no se pudo confirmar el borrado de su credencial."
+                                            )
+                                        }
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("Eliminar computadora") }
@@ -330,6 +354,7 @@ fun InfinityConnectPanel() {
                                         editingHost.value = profile.host
                                         editingPort.value = profile.port
                                         editingUsername.value = profile.username
+                                        editingPassword.value = credentialVault.retrieve(profile.address) ?: ""
                                         showEditor.value = true
                                     },
                                     modifier = Modifier.weight(1f)
@@ -340,9 +365,18 @@ fun InfinityConnectPanel() {
                                 ) { Text("Copiar") }
                                 OutlinedButton(
                                     onClick = {
-                                        profiles.remove(profile)
-                                        saveInfinityProfiles(context, profiles)
-                                        notifyUser("Perfil eliminado")
+                                        val updatedProfiles = profiles.filterNot { it.address == profile.address }
+                                        if (!saveInfinityProfiles(context, updatedProfiles)) {
+                                            notifyUser("No se pudo guardar la eliminación del perfil.")
+                                        } else {
+                                            profiles.clear()
+                                            profiles.addAll(updatedProfiles)
+                                            val credentialRemoved = credentialVault.delete(profile.address)
+                                            notifyUser(
+                                                if (credentialRemoved) "Perfil eliminado"
+                                                else "Perfil eliminado; no se pudo confirmar el borrado de su credencial."
+                                            )
+                                        }
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) { Text("Eliminar") }
@@ -355,9 +389,11 @@ fun InfinityConnectPanel() {
                             val endpoint = profile.address
                             probeResults[endpoint] = InfinityProbeStatus.CHECKING
                             probeScope.launch {
+                                val vpnRoute = infinityActiveVpnRoute(context)
                                 probeResults[endpoint] = probeInfinityTcpEndpoint(
                                     profile.host,
-                                    profile.port
+                                    profile.port,
+                                    vpnRoute = vpnRoute
                                 )
                             }
                         },
@@ -384,15 +420,42 @@ fun InfinityConnectPanel() {
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
+            text = "DIAGNÓSTICO DE LA TABLET",
+            style = MaterialTheme.typography.titleMedium
+        )
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(deviceNetwork.value.summary)
+                Text(
+                    text = if (deviceNetwork.value.vpnActive) {
+                        "VPN del sistema detectada. La ruta hacia cada PC se comprueba por separado."
+                    } else {
+                        "No se detectó una VPN activa. Los destinos públicos permanecen bloqueados."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton(
+                    onClick = {
+                        deviceNetwork.value = inspectInfinityConnectDeviceNetwork(context)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Actualizar diagnóstico de red")
+                }
+            }
+        }
+
+        Text(
             text = "SEGURIDAD",
             style = MaterialTheme.typography.titleMedium
         )
 
         Text(
-            text = "INFINITY CONNECT no almacena contraseñas. " +
-                "Utiliza una conexión segura y evita exponer el puerto " +
-                "3389 directamente a Internet. Para conexiones externas, " +
-                "se recomienda utilizar una VPN como Tailscale."
+            text = "Las contraseñas opcionales se guardan cifradas con AES-GCM y una clave de Android Keystore. " +
+                "Evita exponer el puerto 3389 directamente a Internet; utiliza VPN para conexiones externas."
         )
 
         Text(
@@ -404,6 +467,7 @@ fun InfinityConnectPanel() {
     if (showEditor.value) {
         AlertDialog(
             onDismissRequest = {
+                editingPassword.value = ""
                 showEditor.value = false
             },
             title = {
@@ -465,6 +529,15 @@ fun InfinityConnectPanel() {
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
+                    
+                    OutlinedTextField(
+                        value = editingPassword.value,
+                        onValueChange = { editingPassword.value = it.take(256) },
+                        label = { Text("Contraseña (opcional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    )
                 }
             },
             confirmButton = {
@@ -496,16 +569,35 @@ fun InfinityConnectPanel() {
                                 username = editingUsername.value.trim()
                             )
 
-                            if (editingIndex.value in profiles.indices) {
-                                profiles[editingIndex.value] = profile
-                            } else {
-                                profiles.add(profile)
+                            // Persist profile and encrypted secret safely before removing an old secret.
+                            val previousProfile = profiles.getOrNull(editingIndex.value)
+                            val previousProfiles = profiles.toList()
+                            val updatedProfiles = previousProfiles.toMutableList().apply {
+                                if (editingIndex.value in indices) this[editingIndex.value] = profile
+                                else add(profile)
                             }
-                            saveInfinityProfiles(context, profiles)
+                            if (!saveInfinityProfiles(context, updatedProfiles)) {
+                                notifyUser("No se pudo guardar el perfil. No se modificaron las credenciales.")
+                                return@TextButton
+                            }
+                            if (!credentialVault.save(profile.address, editingPassword.value)) {
+                                saveInfinityProfiles(context, previousProfiles)
+                                notifyUser("No se pudo proteger la contraseña. El perfil anterior se conservó.")
+                                return@TextButton
+                            }
+                            profiles.clear()
+                            profiles.addAll(updatedProfiles)
+                            val oldCredentialRemoved = previousProfile == null ||
+                                previousProfile.address == profile.address ||
+                                credentialVault.delete(previousProfile.address)
 
+                            editingPassword.value = ""
                             showEditor.value = false
                             editingIndex.value = -1
-                            notifyUser("Computadora guardada")
+                            notifyUser(
+                                if (oldCredentialRemoved) "Computadora guardada"
+                                else "Perfil guardado, pero no se pudo confirmar el borrado de la credencial anterior."
+                            )
                         }
                     }
                 ) {
@@ -515,6 +607,7 @@ fun InfinityConnectPanel() {
             dismissButton = {
                 TextButton(
                     onClick = {
+                        editingPassword.value = ""
                         showEditor.value = false
                     }
                 ) {
