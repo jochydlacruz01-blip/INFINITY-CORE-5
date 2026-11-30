@@ -48,7 +48,7 @@ public sealed class TailscaleDiscoveryTests
           "BackendState": "Running",
           "Self": {
             "HostName": "infinity-pc",
-            "DNSName": "{dnsName}",
+            "DNSName": "{{dnsName}}",
             "TailscaleIPs": ["100.101.22.33"]
           }
         }
