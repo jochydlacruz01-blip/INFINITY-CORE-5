@@ -262,7 +262,7 @@ fun InfinityConnectEnrollmentPanel() {
                 singleLine = true
             )
             Button(
-                enabled = !busy && clientDeviceId.matches(Regex("[A-Za-z0-9._-]{1,64}")),
+                enabled = false,
                 onClick = {
                     runCatching {
                         val identity = InfinityConnectIdentityKeyStore()
@@ -277,7 +277,7 @@ fun InfinityConnectEnrollmentPanel() {
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("1 · Generar y exportar CSR firmado") }
+            ) { Text("Exportación manual de CSR deshabilitada · use el enrolamiento automático") }
 
             OutlinedTextField(
                 value = caPin,
@@ -287,10 +287,10 @@ fun InfinityConnectEnrollmentPanel() {
                 singleLine = true
             )
             OutlinedButton(
-                enabled = !busy && caPin.replace(":", "").replace(" ", "").matches(Regex("[A-Fa-f0-9]{64}")),
+                enabled = false,
                 onClick = { installChainLauncher.launch(arrayOf("application/octet-stream", "application/pkix-cert")) },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("2 · Instalar cadena de certificado emitida") }
+            ) { Text("Importación manual deshabilitada · certificado solo tras Approved") }
 
             OutlinedTextField(
                 value = companionHost,
