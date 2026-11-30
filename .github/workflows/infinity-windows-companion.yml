@@ -8,6 +8,7 @@ on:
       - INFINITY-0.11-VIRTUAL-DESKTOPS
     paths:
       - "windows/**"
+      - ".github/workflows/infinity-windows-companion.yml"
       - "app/src/main/**"
       - "app/build.gradle.kts"
 

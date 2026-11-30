@@ -10,7 +10,7 @@ Run after the three self-contained publish steps from the repository root:
 dotnet build .\windows\Infinity.WindowsInstaller.Package\Infinity.WindowsInstaller.Package.wixproj --configuration Release
 ```
 
-The WiX project reads the three publish directories under `artifacts/` and emits an MSI under `windows/Infinity.WindowsInstaller.Package/bin/Release/`.
+The WiX project reads the three publish directories under `artifacts/` and emits an MSI somewhere under `windows/Infinity.WindowsInstaller.Package/bin/`; CI discovers the generated package recursively so platform-specific output folders are supported.
 
 ## Deliberate first-stage boundary
 
