@@ -13,6 +13,7 @@ namespace Infinity.WindowsCompanion.Security;
 public sealed record TailscaleNodeStatus(
     string BackendState,
     string HostName,
+    string? DnsName,
     IReadOnlyList<IPAddress> Addresses);
 
 public static class TailscaleDiscovery
@@ -139,6 +140,7 @@ public static class TailscaleDiscovery
                 throw new InvalidOperationException("Tailscale did not report the local device.");
 
             var hostName = ReadString(self, "HostName") ?? string.Empty;
+            var dnsName = NormalizeDnsName(ReadString(self, "DNSName"));
             if (!self.TryGetProperty("TailscaleIPs", out var addressesElement) ||
                 addressesElement.ValueKind != JsonValueKind.Array)
                 throw new InvalidOperationException("Tailscale did not report private node addresses.");
@@ -159,12 +161,25 @@ public static class TailscaleDiscovery
                 throw new InvalidOperationException(
                     "No usable private Tailscale address was found. Check that the device is connected to its tailnet.");
 
-            return new TailscaleNodeStatus(backendState!, hostName, addresses);
+            return new TailscaleNodeStatus(backendState!, hostName, dnsName, addresses);
         }
         catch (JsonException error)
         {
             throw new InvalidOperationException("Tailscale returned malformed status data.", error);
         }
+    }
+
+    private static string? NormalizeDnsName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var candidate = value.Trim().TrimEnd('.').ToLowerInvariant();
+        if (candidate.Length is < 1 or > 253 || IPAddress.TryParse(candidate, out _)) return null;
+        var labels = candidate.Split('.');
+        if (labels.Any(label => label.Length is < 1 or > 63 ||
+            label[0] == '-' || label[^1] == '-' ||
+            label.Any(character => !(character is >= 'a' and <= 'z' or >= '0' and <= '9' or '-'))))
+            return null;
+        return candidate;
     }
 
     private static string? ReadString(JsonElement element, string propertyName) =>
