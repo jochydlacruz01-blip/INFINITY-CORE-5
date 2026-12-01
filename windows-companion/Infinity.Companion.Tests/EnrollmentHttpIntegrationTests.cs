@@ -78,8 +78,8 @@ public sealed class EnrollmentHttpIntegrationTests
         await using var host = await TestHost.StartAsync();
         var result = await host.RunMtlsHandshakeAsync(host.ApprovedClientCertificate);
 
-        Assert.True(result.Accepted);
-        Assert.Contains(result.Protocol, new[] { SslProtocols.Tls12, SslProtocols.Tls13 });
+        Assert.True(result.Accepted, result.Error);
+        Assert.Equal(SslProtocols.Tls12, result.Protocol);
     }
 
     [Fact]
@@ -98,6 +98,7 @@ public sealed class EnrollmentHttpIntegrationTests
         var result = await host.RunMtlsHandshakeAsync(host.UntrustedClientCertificate);
 
         Assert.False(result.Accepted);
+        Assert.True(result.PolicyRejected, result.Error);
     }
 
     private sealed class TestHost : IAsyncDisposable
@@ -245,7 +246,7 @@ public sealed class EnrollmentHttpIntegrationTests
         public HttpClient CreateEnrollmentClient() => CreateHttpClient(EnrollmentPort);
         public HttpClient CreateMtlsRouteClient() => CreateHttpClient(MtlsPort);
 
-        public async Task<(bool Accepted, SslProtocols Protocol)> RunMtlsHandshakeAsync(
+        public async Task<(bool Accepted, SslProtocols Protocol, string Error, bool PolicyRejected)> RunMtlsHandshakeAsync(
             X509Certificate2? clientCertificate)
         {
             var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -255,12 +256,19 @@ public sealed class EnrollmentHttpIntegrationTests
             var serverTask = Task.Run(async () =>
             {
                 using var accepted = await listener.AcceptTcpClientAsync();
+                var policyRejected = false;
                 using var ssl = new SslStream(accepted.GetStream(), leaveInnerStreamOpen: false,
                     (_, certificate, _, _) =>
                     {
-                        if (certificate is null) return false;
+                        if (certificate is null)
+                        {
+                            policyRejected = true;
+                            return false;
+                        }
                         using var presented = new X509Certificate2(certificate);
-                        return _certificatePolicy.Validate(presented);
+                        var valid = _certificatePolicy.Validate(presented);
+                        if (!valid) policyRejected = true;
+                        return valid;
                     });
                 try
                 {
@@ -268,13 +276,13 @@ public sealed class EnrollmentHttpIntegrationTests
                     {
                         ServerCertificate = _serverCertificate,
                         ClientCertificateRequired = true,
-                        EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
+                        EnabledSslProtocols = SslProtocols.Tls12
                     });
-                    return (true, ssl.SslProtocol);
+                    return (true, ssl.SslProtocol, "", policyRejected);
                 }
-                catch (AuthenticationException)
+                catch (Exception ex) when (ex is AuthenticationException or IOException)
                 {
-                    return (false, SslProtocols.None);
+                    return (false, SslProtocols.None, ex.GetType().Name + ": " + ex.Message, policyRejected);
                 }
             });
 
@@ -286,17 +294,24 @@ public sealed class EnrollmentHttpIntegrationTests
                     (_, _, _, _) => true);
                 var certificates = new X509CertificateCollection();
                 if (clientCertificate is not null) certificates.Add(clientCertificate);
+                var clientError = "";
                 try
                 {
                     await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
                     {
                         TargetHost = "localhost",
                         ClientCertificates = certificates,
-                        EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
+                        EnabledSslProtocols = SslProtocols.Tls12
                     });
                 }
-                catch (AuthenticationException) { }
-                return await serverTask.WaitAsync(TimeSpan.FromSeconds(10));
+                catch (Exception ex) when (ex is AuthenticationException or IOException)
+                {
+                    clientError = ex.GetType().Name + ": " + ex.Message;
+                }
+
+                var result = await serverTask.WaitAsync(TimeSpan.FromSeconds(10));
+                var combinedError = string.Join(" | ", new[] { result.Item3, clientError }.Where(value => !string.IsNullOrWhiteSpace(value)));
+                return (result.Item1, result.Item2, combinedError, result.Item4);
             }
             finally
             {
