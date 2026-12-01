@@ -638,8 +638,8 @@ LaunchedEffect(workspace) {
                     val current = iconOffsets[item.id] ?: Offset(22f, 90f)
                     val bounded = infinityBoundIconOffset(
                         current, Offset.Zero, viewportWidth, infinityDesktopHeightAboveDock(viewportHeight, dockHeight = with(density) { 88.dp.toPx() }, dockBottomInset = with(density) { 24.dp.toPx() }, safetyGap = with(density) { 56.dp.toPx() }),
-                        itemWidth = with(density) { 116.dp.toPx() },
-                        itemHeight = with(density) { 150.dp.toPx() }
+                        itemWidth = with(density) { desktopMetrics.itemWidthDp.dp.toPx() },
+                        itemHeight = with(density) { desktopMetrics.itemHeightDp.dp.toPx() }
                     )
                     if (bounded != current) {
                         iconOffsets[item.id] = bounded
@@ -659,11 +659,11 @@ LaunchedEffect(workspace) {
                 val ordered = desktopItems.map { iconOffsets[it.id] ?: Offset.Zero }
                 val resolved = infinityResolveIconOverlaps(
                     ordered, viewportWidth, viewportHeight,
-                    itemWidth = with(density) { 116.dp.toPx() },
-                    itemHeight = with(density) { 150.dp.toPx() },
-                    horizontalGap = with(density) { 12.dp.toPx() },
-                    verticalGap = with(density) { 14.dp.toPx() },
-                    topInset = with(density) { 118.dp.toPx() }
+                    itemWidth = with(density) { desktopMetrics.itemWidthDp.dp.toPx() },
+                    itemHeight = with(density) { desktopMetrics.itemHeightDp.dp.toPx() },
+                    horizontalGap = with(density) { desktopMetrics.horizontalGapDp.dp.toPx() },
+                    verticalGap = with(density) { desktopMetrics.verticalGapDp.dp.toPx() },
+                    topInset = with(density) { desktopMetrics.topInsetDp.dp.toPx() }
                 )
                 desktopItems.forEachIndexed { index, item ->
                     val next = resolved[index]
