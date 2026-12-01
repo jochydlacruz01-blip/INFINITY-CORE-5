@@ -63,6 +63,24 @@ class InfinityConnectPendingEnrollmentStoreTest {
         assertFalse(recreated.hasEncryptedSubmission())
     }
 
+    @Test fun updatingPendingStagePreservesExactEncryptedSubmission() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = InfinityConnectPendingEnrollmentStore(context)
+        store.clear()
+        val submitting = record()
+        val payload = "{\\\"exact\\\":\\\"original-post-body\\\"}".toByteArray()
+        assertTrue(store.save(submitting, payload))
+
+        val pending = submitting.copy(
+            stage = InfinityConnectPendingEnrollment.Stage.PENDING,
+            expiresAtEpochMillis = submitting.expiresAtEpochMillis + 60 * 60 * 1000L
+        )
+        assertTrue(store.updatePreservingEncryptedSubmission(pending))
+        val recreated = InfinityConnectPendingEnrollmentStore(context)
+        assertEquals(pending, recreated.load())
+        assertArrayEquals(payload, recreated.loadSubmission(requireNotNull(recreated.load())))
+    }
+
     @Test fun expiredOrMalformedCheckpointIsDiscarded() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = InfinityConnectPendingEnrollmentStore(context)
