@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val infinityTestEmulatorBuild = providers.gradleProperty("INFINITY_TEST_EMULATOR").orNull == "true"
+
 android {
     namespace = "com.infinity.core"
     compileSdk = 35
@@ -35,7 +37,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters += if (infinityTestEmulatorBuild) listOf("arm64-v8a", "x86_64") else listOf("arm64-v8a")
         }
     }
 

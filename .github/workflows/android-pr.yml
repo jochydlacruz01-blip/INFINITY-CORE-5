@@ -103,11 +103,11 @@ jobs:
         with:
           api-level: 35
           target: google_apis
-          arch: arm64-v8a
+          arch: x86_64
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
-          script: gradle -PINFINITY_BUILD_FREERDP_NATIVE=true connectedDebugAndroidTest --no-parallel --max-workers=2 --stacktrace
+          script: gradle -PINFINITY_TEST_EMULATOR=true -PINFINITY_BUILD_FREERDP_NATIVE=true connectedDebugAndroidTest --no-parallel --max-workers=2 --stacktrace
 
       - name: Run Android lint for Debug and Release
         run: gradle -PINFINITY_BUILD_FREERDP_NATIVE=true lintDebug lintRelease --no-parallel --max-workers=2 --stacktrace

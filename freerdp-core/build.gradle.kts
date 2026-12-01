@@ -5,6 +5,7 @@ plugins {
 
 val freeRdpRoot = "../external/FreeRDP/client/Android/Studio/freeRDPCore"
 val buildFreeRdpNative = providers.gradleProperty("INFINITY_BUILD_FREERDP_NATIVE").orNull == "true"
+val infinityTestEmulatorBuild = providers.gradleProperty("INFINITY_TEST_EMULATOR").orNull == "true"
 
 
 val checkoutPinnedFreeRdpSource = tasks.register<Exec>("checkoutPinnedFreeRdpSource") {
@@ -31,7 +32,7 @@ android {
             }
         }
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters += if (infinityTestEmulatorBuild) listOf("arm64-v8a", "x86_64") else listOf("arm64-v8a")
         }
         if (buildFreeRdpNative) {
             externalNativeBuild {
