@@ -4,16 +4,18 @@
 **Repositorio:** `jochydlacruz01-blip/INFINITY-CORE-5`  
 **Rama:** `INFINITY-RECOVERY-CONNECT`  
 **PR:** #95 (abierto; no fusionado)  
-**Commit de referencia de pruebas:** `f3eaa7960f8750ce3619efb7fc548401d39c2716`  
-**Workflow Windows:** [run 46548676528](https://github.com/jochydlacruz01-blip/INFINITY-CORE-5/actions/runs/46548676528) — SUCCESS  
-**Evidencia CI:** 78 pruebas aprobadas, 0 fallidas, 0 omitidas.  
+**Commit de referencia de pruebas:** `a4c1335a9113a00394106b6d0da0d380628d369b`  
+**Workflow Windows anterior:** [run 46548988937](https://github.com/jochydlacruz01-blip/INFINITY-CORE-5/actions/runs/46548988937) — SUCCESS, 78 pruebas aprobadas.  
+**Primera ejecución HTTPS:** [run 46549525780](https://github.com/jochydlacruz01-blip/INFINITY-CORE-5/actions/runs/46549525780) — FAILURE: build correcto, 78 pruebas aprobadas y 1 fallida. La prueba de aislamiento intentó acceder al listener principal sin certificado cliente; el listener mTLS la rechazó durante el handshake TLS, antes de llegar al middleware.  
+**Corrección aplicada:** `a4c1335a9113a00394106b6d0da0d380628d369b` actualiza esa prueba para presentar un certificado autorizado en el listener principal.  
+**Revalidación:** [run 46549814137](https://github.com/jochydlacruz01-blip/INFINITY-CORE-5/actions/runs/46549814137) — IN_PROGRESS al actualizar este documento; aún no se atribuyen resultados.  
 **Fecha de revisión:** 2026-11-30
 
 ## 1. Dictamen ejecutivo
 
 La implementación contiene controles de enrolamiento separado, aprobación administrativa en Windows, emisión condicionada, TLS 1.3 configurado en producción, pinning del certificado servidor, desafío firmado, PoP de la clave Android y verificación mTLS posterior. Se añadieron pruebas HTTP reales con Kestrel para los endpoints de enrolamiento y aislamiento de rutas, además de pruebas de handshake TLS con `SslStream` que reutilizan la política de certificados de producción.
 
-**Resultado demostrado en CI:** workflow Windows `46548676528` completado con SUCCESS; compilación correcta y 78/78 pruebas aprobadas. La evidencia cubre respuestas HTTP 409/200/410, comparación exacta de la cadena aprobada, aislamiento de rutas y aceptación/rechazo mTLS con certificado aprobado, ausente y no confiable. El handshake mTLS de la prueba se ejecutó con TLS 1.2; la negociación TLS 1.3 no quedó demostrada en el runner Windows. Las pruebas HTTP usan Kestrel sobre loopback sin TLS; no sustituyen la prueba E2E del proceso de producción con ambos listeners HTTPS.
+**Resultado demostrado hasta el commit anterior:** el workflow `46548988937` compiló y aprobó 78/78 pruebas. La primera ampliación HTTPS (`46549525780`) compiló correctamente, pero falló una prueba por una expectativa incorrecta: la prueba de aislamiento usaba un cliente sin certificado frente a un listener que exige mTLS. La conexión fue abortada correctamente durante TLS, antes de que pudiera responder HTTP 404. Se corrigió el harness para presentar un certificado autorizado (`a4c1335`). El workflow de revalidación `46549814137` está en curso; hasta que finalice no se declara aprobada la nueva batería HTTPS. La prueba mTLS previa con `SslStream` se ejecutó con TLS 1.2; TLS 1.3 se está intentando ahora con ambos listeners Kestrel configurados explícitamente para TLS 1.3 y clientes de prueba restringidos a TLS 1.3.
 
 **No se declara cumplimiento integral.** Sigue pendiente demostrar la negociación TLS 1.3 real del listener de producción, el pinning Android en una sesión real y la conexión física LTE↔VPN entre tablet y PC Windows. No se dispone de captura de paquetes ni de evidencia de esa sesión independiente. La certificación final continúa bloqueada hasta esas pruebas.
 
@@ -88,9 +90,9 @@ El pinning SHA-256, hostname verification y rechazo de redirects están comproba
 
 ## 6. Aislamiento de listeners y APIs mTLS
 
-El middleware compartido `ListenerIsolationMiddleware` enruta por puerto local y prefijo: listener de enrolamiento solo acepta rutas `/v1/enrollment`; el listener principal devuelve 404 para dichas rutas. Se extrajo el middleware de `Program.cs` a una clase reutilizable por producción y pruebas. Las pruebas levantan dos puertos Kestrel loopback y ejecutan rutas reales: `GET /v1/identity` en el puerto de enrolamiento devuelve 404; `POST /v1/enrollment/requests` en el puerto principal devuelve 404; `/v1/identity` en el puerto principal de prueba devuelve 200.
+El middleware compartido `ListenerIsolationMiddleware` enruta por puerto local y prefijo: listener de enrolamiento solo acepta rutas `/v1/enrollment`; el listener principal devuelve 404 para dichas rutas. Se extrajo el middleware de `Program.cs` a una clase reutilizable por producción y pruebas. Las pruebas levantan dos puertos Kestrel loopback, ambos con HTTPS/TLS 1.3: listener de enrolamiento sin certificado cliente y listener principal con certificado cliente obligatorio y la política `ClientCertificatePolicy` real. El cliente de aislamiento presenta un certificado autorizado al listener principal, permitiendo comprobar que `POST /v1/enrollment/requests` llega al middleware y devuelve 404, mientras `GET /v1/identity` en enrolamiento devuelve 404. El endpoint `/v1/identity` del listener principal devuelve 200 con certificado autorizado. La prueba adicional intenta el listener principal sin certificado y con certificado de CA no confiable y espera fallo de transporte/handshake. La primera ejecución reveló que el test antiguo sin certificado nunca podía llegar al middleware; se corrigió en `a4c1335` y está pendiente su revalidación.
 
-El handshake mTLS se verifica por separado mediante `SslStream` con la misma `ClientCertificatePolicy` de producción. Esto prueba la política de certificado y los rechazos, pero no inicia el `Program.cs` de producción con ambos listeners HTTPS simultáneos.
+El handshake mTLS se verifica por separado mediante `SslStream` con la misma `ClientCertificatePolicy` de producción. Además, el harness ahora inicia dos listeners Kestrel HTTPS simultáneos con TLS 1.3 y los modos de certificado de producción. La configuración de ambos endpoints se restringe a TLS 1.3 en servidor y cliente, de modo que una respuesta HTTP exitosa demuestra que se negoció TLS 1.3; los intentos sin certificado o con CA no confiable deben fallar antes de HTTP. Esta batería aún requiere que el workflow `46549814137` termine con éxito para considerarse evidencia CI aprobada. El harness usa los mismos componentes de política y endpoint, pero no arranca el `Program.cs` completo del servicio Windows.
 
 | Caso | Resultado esperado | Evidencia actual |
 |---|---|---|
@@ -131,23 +133,23 @@ No se ha ejecutado todavía una sesión física LTE↔VPN; no se afirma independ
 
 | ID | Hallazgo | Severidad | Acción requerida |
 |---|---|---|---|
-| IC-01 | HTTP Pending/Approved/Rejected/Expired probado en Kestrel loopback; falta repetir sobre HTTPS de producción | Media | Integrar ambos listeners HTTPS de `Program.cs` en el harness y verificar respuestas por puerto |
-| IC-02 | Aislamiento de rutas probado con middleware compartido en dos puertos Kestrel HTTP; falta validación del arranque HTTPS simultáneo | Media | Prueba de integración contra ambos listeners HTTPS reales |
-| IC-03 | Handshake mTLS probado con `SslStream` y política real en TLS 1.2; TLS 1.3 y pinning Android no probados en red | Alta | Ejecutar handshake TLS 1.3 y prueba Android con pin correcto/incorrecto, SAN y redirects |
+| IC-01 | HTTP Pending/Approved/Rejected/Expired probado en Kestrel loopback; listeners HTTPS TLS 1.3 añadidos al harness, ejecución de revalidación pendiente | Media | Confirmar run 46549814137 verde y, después, evaluar arranque completo del servicio |
+| IC-02 | Aislamiento en dos listeners Kestrel HTTPS/TLS 1.3 añadido; primera ejecución detectó un cliente de test sin certificado en el listener mTLS; corregido en a4c1335, revalidación pendiente | Media | Confirmar rutas cruzadas 404 y endpoint identity 200 en run 46549814137 |
+| IC-03 | Handshake `SslStream` previo TLS 1.2; nuevo harness Kestrel fuerza TLS 1.3 en servidor/cliente y comprueba certificado aprobado/ausente/no confiable; CI pendiente. Pinning Android sigue sin prueba física | Alta | Confirmar CI TLS 1.3 y ejecutar pruebas Android de pin, SAN y redirects |
 | IC-04 | Falta prueba E2E LTE Android ↔ Windows VPN | Alta | Ejecutar en tablet y PC reales, adjuntar logs anonimizados |
 | IC-05 | El flujo UI de enrolamiento automático está integrado en fuente, pero falta validar UX/lifecycle y recuperación tras cierre de app | Media | Prueba en dispositivo, reanudación de solicitudes pendientes |
 | IC-06 | Validar resolución y SAN cuando se use MagicDNS; el control de host Android actualmente admite direcciones privadas numéricas | Media | Probar IP privada VPN y documentar nombre/IP usado |
-| IC-07 | CI Windows compila con cuatro advertencias: CS8601 en `EnrollmentRequestStore.cs:105` y CS0162 en `Program.cs:160,233,305` | Media | Revisar nulabilidad y confirmar/documentar ramas intencionalmente inalcanzables sin silenciar advertencias globalmente |
+| IC-07 | Última compilación observada en run 46549525780: cuatro advertencias — CS8601 en `EnrollmentRequestStore.cs:105` y CS0162 en `Program.cs:160,233,305`. El run 46549814137 está pendiente; no hay aún nueva lectura de warnings | Media | Revisar nulabilidad y confirmar/documentar ramas intencionalmente inalcanzables sin silenciar advertencias globalmente |
 
 ## 10. Resultado de cumplimiento
 
 - **Diseño y controles de fuente:** implementados parcialmente y revisados estáticamente.
 - **Bloqueo de certificado antes de aprobación:** probado por HTTP real Kestrel: Pending=409, Approved=200 con cadena exacta, Rejected/Expired=410.
-- **Aislamiento de rutas:** probado con Kestrel en dos puertos y middleware compartido; falta ejecutar los dos listeners HTTPS de producción simultáneamente.
+- **Aislamiento de rutas:** harness actualizado a dos listeners Kestrel HTTPS/TLS 1.3; primera ejecución falló por cliente de prueba sin certificado en listener mTLS, corregido en a4c1335; revalidación pendiente.
 - **Política mTLS:** handshake TCP/TLS real con `SslStream`; certificado aprobado aceptado, certificado ausente y CA no confiable rechazados. Prueba ejecutada con TLS 1.2.
-- **TLS 1.3/pinning Android:** TLS 1.3 está configurado en producción, pero el handshake no quedó demostrado en CI; pinning/hostname/redirect siguen pendientes de E2E Android.
+- **TLS 1.3:** ahora se fuerza TLS 1.3 tanto en Kestrel de prueba como en HttpClient; éxito de handshake/requests aún pendiente de run 46549814137. Pinning/hostname/redirect siguen pendientes de E2E Android.
 - **LTE ↔ VPN:** no probado.
-- **CI Windows:** SUCCESS; 78/78 pruebas aprobadas; artefacto de evidencia `INFINITY-WINDOWS-COMPANION-TESTS-a90f28752cc4ee6439bc2f4c656ac25c92bc53ac.zip` (Artifact ID `15439926381`).
+- **CI Windows:** run 46548988937 SUCCESS con 78/78 pruebas en commit anterior. Run 46549525780 FAILURE (build correcto, 78 aprobadas y 1 fallo de test de aislamiento debido a que el cliente omitió certificado mTLS). Corrección en a4c1335; run 46549814137 en curso. No se presenta aún artefacto de esta revalidación.
 - **Advertencias de compilación:** 4, registradas como IC-07; no bloquearon el build.
 - **Certificación final:** NO APROBADO / PENDIENTE DE EVIDENCIA.
 
