@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -22,7 +23,7 @@ public sealed class EnrollmentHttpIntegrationTests
         var pending = await client.GetAsync($"/v1/enrollment/requests/{requestId:D}/certificate");
         Assert.Equal(HttpStatusCode.Conflict, pending.StatusCode);
         var pendingBody = await pending.Content.ReadAsByteArrayAsync();
-        Assert.DoesNotContain(host.ApprovedChainMarker, pendingBody);
+        Assert.False(pendingBody.AsSpan().SequenceEqual(host.ApprovedChainMarker));
         Assert.Equal("application/json", pending.Content.Headers.ContentType?.MediaType);
 
         var expectedChain = host.ApprovedChainMarker;
@@ -45,13 +46,13 @@ public sealed class EnrollmentHttpIntegrationTests
         Assert.True(host.Store.Reject(rejectedId));
         var rejected = await client.GetAsync($"/v1/enrollment/requests/{rejectedId:D}/certificate");
         Assert.Equal(HttpStatusCode.Gone, rejected.StatusCode);
-        Assert.DoesNotContain(host.ApprovedChainMarker, await rejected.Content.ReadAsByteArrayAsync());
+        Assert.False((await rejected.Content.ReadAsByteArrayAsync()).AsSpan().SequenceEqual(host.ApprovedChainMarker));
 
         var expiredId = host.CreatePendingRequest(TimeSpan.FromMinutes(1));
         host.Time.Advance(TimeSpan.FromMinutes(2));
         var expired = await client.GetAsync($"/v1/enrollment/requests/{expiredId:D}/certificate");
         Assert.Equal(HttpStatusCode.Gone, expired.StatusCode);
-        Assert.DoesNotContain(host.ApprovedChainMarker, await expired.Content.ReadAsByteArrayAsync());
+        Assert.False((await expired.Content.ReadAsByteArrayAsync()).AsSpan().SequenceEqual(host.ApprovedChainMarker));
     }
 
     [Fact]
@@ -64,7 +65,7 @@ public sealed class EnrollmentHttpIntegrationTests
         var identityOnEnrollment = await enrollmentClient.GetAsync("/v1/identity");
         Assert.Equal(HttpStatusCode.NotFound, identityOnEnrollment.StatusCode);
 
-        var enrollmentOnMtls = await mtlsClient.GetAsync("/v1/enrollment/requests");
+        var enrollmentOnMtls = await mtlsClient.PostAsync("/v1/enrollment/requests", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
         Assert.Equal(HttpStatusCode.NotFound, enrollmentOnMtls.StatusCode);
 
         var identityOnMtls = await mtlsClient.GetAsync("/v1/identity");
@@ -99,7 +100,6 @@ public sealed class EnrollmentHttpIntegrationTests
         private readonly X509Certificate2 _serverCertificate;
         private readonly X509Certificate2 _approvedClientCertificate;
         private readonly X509Certificate2 _untrustedClientCertificate;
-        private readonly ClientCertificatePolicy _certificatePolicy;
 
         private TestHost(
             WebApplication app,
@@ -120,7 +120,6 @@ public sealed class EnrollmentHttpIntegrationTests
             _serverCertificate = serverCertificate;
             _approvedClientCertificate = approvedClientCertificate;
             _untrustedClientCertificate = untrustedClientCertificate;
-            _certificatePolicy = certificatePolicy;
             Store = store;
             Time = time;
             EnrollmentPort = enrollmentPort;
@@ -244,7 +243,8 @@ public sealed class EnrollmentHttpIntegrationTests
         {
             var handler = new HttpClientHandler
             {
-                ServerCertificateCustomValidationCallback = (_, _, _, _) => true
+                ServerCertificateCustomValidationCallback = (_, _, _, _) => true,
+                ClientCertificateOptions = ClientCertificateOption.Manual
             };
             handler.SslProtocols = SslProtocols.Tls13;
             if (clientCertificate is not null)
