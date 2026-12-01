@@ -106,7 +106,8 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -gpu swiftshader_indirect
           script: gradle -PINFINITY_TEST_EMULATOR=true -PINFINITY_BUILD_FREERDP_NATIVE=true connectedDebugAndroidTest --no-parallel --max-workers=2 --stacktrace
 
       - name: Run Android lint for Debug and Release
