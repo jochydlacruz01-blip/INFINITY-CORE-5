@@ -171,7 +171,14 @@ public sealed class EnrollmentHttpIntegrationTests
             san.AddDnsName("localhost");
             san.AddIpAddress(IPAddress.Loopback);
             serverRequest.CertificateExtensions.Add(san.Build());
-            var serverCertificate = serverRequest.CreateSelfSigned(now.AddMinutes(-5), now.AddDays(7));
+            using var generatedServerCertificate =
+                serverRequest.CreateSelfSigned(now.AddMinutes(-5), now.AddDays(7));
+            var serverCertificate = new X509Certificate2(
+                generatedServerCertificate.Export(X509ContentType.Pfx, "infinity-test-password"),
+                "infinity-test-password",
+                X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+            if (!serverCertificate.HasPrivateKey)
+                throw new InvalidOperationException("The Kestrel test server certificate has no private key.");
 
             const string approvedDeviceId = "tablet-http-test";
             var approvedClientCertificate = CreateClientCertificate(ca, approvedDeviceId, now);
