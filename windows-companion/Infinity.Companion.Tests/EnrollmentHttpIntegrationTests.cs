@@ -206,7 +206,7 @@ public sealed class EnrollmentHttpIntegrationTests
                 options.Listen(IPAddress.Loopback, mtlsPort, listen => listen.UseHttps(https =>
                 {
                     https.ServerCertificate = serverCertificate;
-                    https.SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13;
+                    https.SslProtocols = SslProtocols.None;
                     https.ClientCertificateMode = ClientCertificateMode.RequireCertificate;
                     https.ClientCertificateValidation = (certificate, _, _) =>
                         certificate is not null && certificatePolicy.Validate(certificate);
@@ -271,7 +271,7 @@ public sealed class EnrollmentHttpIntegrationTests
                 ClientCertificateOptions = ClientCertificateOption.Manual,
                 UseProxy = false
             };
-            handler.SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13;
+            handler.SslProtocols = SslProtocols.None;
             if (clientCertificate is not null)
                 handler.ClientCertificates.Add(clientCertificate);
             return new HttpClient(handler)
