@@ -1394,13 +1394,25 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
             // INFINITY START: búsqueda y catálogo de aplicaciones.
             if (startOpen) {
                 Card(
-                    Modifier.then(if (iconPack == "windows11") Modifier.align(Alignment.BottomCenter) else Modifier.align(Alignment.BottomStart))
+                    Modifier.then(
+                        if (iconPack == "windows11" || desktopMetrics.isCompactPhone) {
+                            Modifier.align(Alignment.BottomCenter)
+                        } else {
+                            Modifier.align(Alignment.BottomStart)
+                        }
+                    )
                         .zIndex(15f)
-                        .fillMaxWidth(0.96f)
-                        .widthIn(max = 520.dp)
-                        .fillMaxHeight(if (maxW >= 600.dp) .82f else .84f)
-                        .padding(bottom = 84.dp)
-                        .heightIn(max = (maxH - 116.dp).coerceAtLeast(220.dp))
+                        .fillMaxWidth(if (desktopMetrics.isCompactPhone) 0.98f else 0.96f)
+                        .widthIn(max = if (desktopMetrics.isCompactPhone) 440.dp else 520.dp)
+                        .fillMaxHeight(
+                            if (desktopMetrics.isCompactPhone) .76f
+                            else if (maxW >= 600.dp) .82f else .84f
+                        )
+                        .padding(bottom = if (desktopMetrics.isCompactPhone) 76.dp else 84.dp)
+                        .heightIn(
+                            max = (maxH - if (desktopMetrics.isCompactPhone) 132.dp else 116.dp)
+                                .coerceAtLeast(220.dp)
+                        )
                         .shadow(28.dp, RoundedCornerShape(28.dp)),
                     shape = RoundedCornerShape(if (iconPack == "windows11") 16.dp else 28.dp),
                     colors = CardDefaults.cardColors(containerColor = when (iconPack) {
@@ -1412,8 +1424,15 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                         else -> accent.copy(alpha = .28f)
                     })
                 ) {
-                    Column(Modifier.fillMaxSize().padding(14.dp)) {
-                        Text(if (iconPack == "windows11") "INICIO" else "INFINITY START", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    Column(
+                        Modifier.fillMaxSize().padding(if (desktopMetrics.isCompactPhone) 10.dp else 14.dp)
+                    ) {
+                        Text(
+                            if (iconPack == "windows11") "INICIO" else "INFINITY START",
+                            color = Color.White,
+                            fontSize = if (desktopMetrics.isCompactPhone) 18.sp else 20.sp,
+                            fontWeight = FontWeight.Black
+                        )
                         Text(if (iconPack == "windows11") "Aplicaciones ancladas y recomendadas" else "Tus herramientas y aplicaciones", color = InfinityMuted, fontSize = 10.sp)
                         Spacer(Modifier.height(10.dp))
                         OutlinedTextField(
