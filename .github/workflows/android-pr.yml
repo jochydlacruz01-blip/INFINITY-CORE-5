@@ -17,7 +17,7 @@ concurrency:
 jobs:
   verify:
     name: Verify PR (Debug, Lint, Tests, Temporary Signed Release)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
 
     steps:
