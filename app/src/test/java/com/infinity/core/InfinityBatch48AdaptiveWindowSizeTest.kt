@@ -25,7 +25,7 @@ class InfinityBatch48AdaptiveWindowSizeTest {
     }
 
     @Test fun largeDesktopWindowStillFitsConstrainedViewport() {
-        assertEquals(536f to 420f, infinityAdaptiveInitialWindowSize(600f, 600f))
+        assertEquals(620f to 320f, infinityAdaptiveInitialWindowSize(1200f, 500f))
     }
 
     @Test fun phoneAndTabletKeepExistingWindowDimensions() {
