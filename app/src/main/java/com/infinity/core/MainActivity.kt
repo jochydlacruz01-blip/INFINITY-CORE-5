@@ -1005,8 +1005,8 @@ LaunchedEffect(workspace) {
                                         Offset(drag.x, drag.y),
                                         viewportWidth,
                                         safeDesktopHeight,
-                                        itemWidth = with(density) { 116.dp.toPx() },
-                                        itemHeight = with(density) { 150.dp.toPx() }
+                                        itemWidth = with(density) { desktopMetrics.itemWidthDp.dp.toPx() },
+                                        itemHeight = with(density) { desktopMetrics.itemHeightDp.dp.toPx() }
                                     )
                                     iconOffsets[item.id] = dragged
                                     // Resolve collisions immediately after a drop, not only on screen rotation.
@@ -1015,11 +1015,11 @@ LaunchedEffect(workspace) {
                                         orderedOffsets,
                                         viewportWidth,
                                         safeDesktopHeight,
-                                        itemWidth = with(density) { 116.dp.toPx() },
-                                        itemHeight = with(density) { 150.dp.toPx() },
-                                        horizontalGap = with(density) { 12.dp.toPx() },
-                                        verticalGap = with(density) { 14.dp.toPx() },
-                                        topInset = with(density) { 118.dp.toPx() }
+                                        itemWidth = with(density) { desktopMetrics.itemWidthDp.dp.toPx() },
+                                        itemHeight = with(density) { desktopMetrics.itemHeightDp.dp.toPx() },
+                                        horizontalGap = with(density) { desktopMetrics.horizontalGapDp.dp.toPx() },
+                                        verticalGap = with(density) { desktopMetrics.verticalGapDp.dp.toPx() },
+                                        topInset = with(density) { desktopMetrics.topInsetDp.dp.toPx() }
                                     )
                                     desktopItems.forEachIndexed { index, desktopItem ->
                                         val position = resolvedOffsets[index]
@@ -1045,7 +1045,7 @@ LaunchedEffect(workspace) {
                             }
                             .padding(6.dp)
                     ) {
-                        val badgeSize = if (desktopMetrics.isCompactPhone) desktopMetrics.badgeSizeDp.dp else (iconSize + 14f).dp
+                        val badgeSize = if (desktopMetrics.isCompactPhone || desktopMetrics.isLargeDesktop) desktopMetrics.badgeSizeDp.dp else (iconSize + 14f).dp
                         InfinityAppBadge(item, badgeSize, accent, iconPack)
                         Spacer(Modifier.height(if (desktopMetrics.isCompactPhone) 4.dp else 7.dp))
                         Text(
