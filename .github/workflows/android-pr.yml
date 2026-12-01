@@ -142,6 +142,8 @@ jobs:
     name: Android CONNECT instrumentation (Linux x86_64 emulator)
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Checkout pull request
         uses: actions/checkout@v4
