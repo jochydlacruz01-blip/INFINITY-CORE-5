@@ -37,6 +37,32 @@ class InfinityConnectPendingEnrollmentStoreTest {
         assertNull(InfinityConnectPendingEnrollmentStore(context).load())
     }
 
+    @Test fun encryptedSubmissionSurvivesStoreRecreationAndRejectsTampering() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = InfinityConnectPendingEnrollmentStore(context)
+        store.clear()
+        val expected = record()
+        val payload = """{"requestId":"${expected.requestId}","csr":"public-material"}""".toByteArray()
+        assertTrue(store.save(expected, payload))
+        assertTrue(store.hasEncryptedSubmission())
+
+        val prefs = context.getSharedPreferences("infinity_connect_pending_enrollment", Context.MODE_PRIVATE)
+        val ciphertext = requireNotNull(prefs.getString("encrypted_submission", null))
+        assertFalse(ciphertext.contains("public-material"))
+
+        val recreated = InfinityConnectPendingEnrollmentStore(context)
+        val restored = requireNotNull(recreated.load())
+        assertEquals(expected, restored)
+        assertArrayEquals(payload, recreated.loadSubmission(restored))
+
+        val tampered = ciphertext.toCharArray()
+        tampered[0] = if (tampered[0] == 'A') 'B' else 'A'
+        assertTrue(prefs.edit().putString("encrypted_submission", String(tampered)).commit())
+        assertNull(recreated.loadSubmission(restored))
+        assertNull(recreated.load())
+        assertFalse(recreated.hasEncryptedSubmission())
+    }
+
     @Test fun expiredOrMalformedCheckpointIsDiscarded() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = InfinityConnectPendingEnrollmentStore(context)
