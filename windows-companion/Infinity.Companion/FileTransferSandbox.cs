@@ -313,5 +313,5 @@ internal sealed class FileTransferSandbox
 internal static class FileTransferPolicy
 {
     // Keep disabled until source review, automated validation and explicit user acceptance finish.
-    public const bool Enabled = false;
+    public static readonly bool Enabled = false;
 }
