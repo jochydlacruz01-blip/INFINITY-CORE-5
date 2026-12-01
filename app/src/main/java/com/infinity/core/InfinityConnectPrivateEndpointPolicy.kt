@@ -3,7 +3,7 @@ package com.infinity.core
 import java.net.Inet6Address
 import java.net.InetAddress
 
-/** Restricts the remote Companion endpoint to numeric LAN/VPN addresses; DNS and loopback are rejected. */
+/** Restricts Companion endpoints to private LAN/VPN IPs or signed Tailscale MagicDNS names resolving only to tailnet addresses. */
 internal object InfinityConnectPrivateEndpointPolicy {
     fun isAllowedHost(host: String): Boolean {
         val value = host.trim().removePrefix("[").removeSuffix("]")
