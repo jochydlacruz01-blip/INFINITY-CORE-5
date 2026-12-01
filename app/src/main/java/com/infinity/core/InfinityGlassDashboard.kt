@@ -146,6 +146,22 @@ internal fun InfinityGlassDashboard(
                                 }
                             }
                         }
+                    } else if (large) {
+                        // En escritorio amplio, los cuatro módulos principales ocupan una sola
+                        // fila como en la composición de referencia; tablet conserva 2 columnas.
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            modules.forEachIndexed { index, entry ->
+                                GlassModuleCard(entry.first.first, entry.first.second, entry.first.third, entry.second,
+                                    Modifier.weight(1f)) {
+                                    when (index) {
+                                        0 -> onShowDesktop()
+                                        1 -> onOpenOrbit()
+                                        2 -> onOpenWindow("connect")
+                                        else -> onOpenAdvanced()
+                                    }
+                                }
+                            }
+                        }
                     } else {
                         modules.chunked(2).forEach { pair ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
