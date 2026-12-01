@@ -715,6 +715,20 @@ LaunchedEffect(workspace) {
                 )
             )
 
+            // Controles laterales persistentes para cambiar de espacio.
+            // La navegación directa reemplaza la indicación central de deslizamiento.
+            if (!dashboardOpen && maxH >= 420.dp) {
+                WorkspaceEdgeArrow(
+                    direction = "left",
+                    enabled = workspace > 1,
+                    modifier = Modifier.align(Alignment.CenterStart).padding(start = 5.dp)
+                ) { if (workspace > 1) switchWorkspace(workspace - 1) }
+                WorkspaceEdgeArrow(
+                    direction = "right",
+                    enabled = workspace < 3,
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 5.dp)
+                ) { if (workspace < 3) switchWorkspace(workspace + 1) }
+            }
             // Cabecera de marca para tablet; no sustituye los accesos ni el fondo elegido.
             if (maxW >= 600.dp && !dashboardOpen && futuristicDesktop) {
                 InfinityDesktopMasthead(
@@ -3341,5 +3355,37 @@ private fun Infinity08Window(
             )
         }
         }
+    }
+}
+
+
+@Composable
+private fun WorkspaceEdgeArrow(
+    direction: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val isLeft = direction == "left"
+    Box(
+        modifier.size(42.dp).clip(CircleShape)
+            .background(Color(0xAA0B1B30))
+            .border(1.dp, Color(0x6656DDF5), CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = if (isLeft) {
+                    "Espacio anterior" + if (enabled) "" else ", no disponible"
+                } else {
+                    "Espacio siguiente" + if (enabled) "" else ", no disponible"
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = if (isLeft) "‹" else "›",
+            color = Color.White.copy(alpha = if (enabled) 1f else .32f),
+            fontSize = 34.sp,
+            fontWeight = FontWeight.Light
+        )
     }
 }
