@@ -139,9 +139,11 @@ jobs:
           retention-days: 7
 
   instrumentation:
-    name: Android CONNECT instrumentation (macOS software acceleration)
+    name: Android CONNECT instrumentation (macOS TCG fallback)
     runs-on: macos-15
     timeout-minutes: 60
+    env:
+      ANDROID_I_WANT_MY_TCG: "yes"
     steps:
       - name: Checkout pull request
         uses: actions/checkout@v4
