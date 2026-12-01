@@ -593,6 +593,7 @@ LaunchedEffect(workspace) {
             val maxW = maxWidth
             val maxH = maxHeight
             val density = LocalDensity.current
+            val desktopMetrics = infinityDesktopAdaptiveMetrics(maxW.value, maxH.value)
             // Gestures starting on empty desktop space move between workspaces; icon/window drags remain independent.
             Box(
                 Modifier.fillMaxSize().pointerInput(workspace) {
@@ -617,19 +618,20 @@ LaunchedEffect(workspace) {
                 ids = desktopItems.map { it.id },
                 viewportWidth = with(density) { maxW.toPx() },
                 viewportHeight = with(density) { maxH.toPx() },
-                itemWidth = with(density) { 116.dp.toPx() },
-                itemHeight = with(density) { 150.dp.toPx() },
-                leftInset = with(density) { 16.dp.toPx() },
-                topInset = with(density) { 118.dp.toPx() },
-                rightInset = with(density) { 16.dp.toPx() },
-                bottomInset = with(density) { 168.dp.toPx() },
-                horizontalGap = with(density) { 12.dp.toPx() },
-                verticalGap = with(density) { 14.dp.toPx() }
+                itemWidth = with(density) { desktopMetrics.itemWidthDp.dp.toPx() },
+                itemHeight = with(density) { desktopMetrics.itemHeightDp.dp.toPx() },
+                leftInset = with(density) { desktopMetrics.leftInsetDp.dp.toPx() },
+                topInset = with(density) { desktopMetrics.topInsetDp.dp.toPx() },
+                rightInset = with(density) { desktopMetrics.rightInsetDp.dp.toPx() },
+                bottomInset = with(density) { desktopMetrics.bottomInsetDp.dp.toPx() },
+                horizontalGap = with(density) { desktopMetrics.horizontalGapDp.dp.toPx() },
+                verticalGap = with(density) { desktopMetrics.verticalGapDp.dp.toPx() }
             )
             val visibleDesktopItemIds = desktopViewportPlacement.positions.keys
 
             // Reubica iconos guardados cuando cambia el tamaño/orientación del dispositivo.
             LaunchedEffect(maxW, maxH) {
+                if (desktopMetrics.isCompactPhone) return@LaunchedEffect
                 val viewportWidth = with(density) { maxW.toPx() }
                 val viewportHeight = with(density) { maxH.toPx() }
                 desktopItems.forEach { item ->
@@ -651,6 +653,7 @@ LaunchedEffect(workspace) {
 
             // Automatically displace overlapping saved icons while preserving valid placements.
             LaunchedEffect(maxW, maxH, iconOffsets.keys.toList()) {
+                if (desktopMetrics.isCompactPhone) return@LaunchedEffect
                 val viewportWidth = with(density) { maxW.toPx() }
                 val viewportHeight = with(density) { infinityDesktopHeightAboveDock(maxH.toPx(), 88f * density.density, 24f * density.density, 56f * density.density) }
                 val ordered = desktopItems.map { iconOffsets[it.id] ?: Offset.Zero }
@@ -940,12 +943,16 @@ LaunchedEffect(workspace) {
                 )
             } else if (desktopIconsVisible) {
                 desktopItems.filter { it.id in visibleDesktopItemIds }.forEach { item ->
-                    val offset = iconOffsets[item.id] ?: Offset(22f, 90f)
+                    val offset = if (desktopMetrics.isCompactPhone) {
+                        desktopViewportPlacement.positions[item.id] ?: Offset.Zero
+                    } else {
+                        iconOffsets[item.id] ?: Offset(22f, 90f)
+                    }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
-                            .width(108.dp)
+                            .width(desktopMetrics.tileWidthDp.dp)
                             .clip(RoundedCornerShape(if (iconPack == "windows11") 12.dp else 18.dp))
                             .background(
                                 if (maxW >= 600.dp && futuristicDesktop) Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
@@ -965,8 +972,9 @@ LaunchedEffect(workspace) {
                                 ),
                                 RoundedCornerShape(if (iconPack == "windows11") 12.dp else 18.dp)
                             )
-                            .padding(8.dp)
-                            .pointerInput(item.id, workspace) {
+                            .padding(desktopMetrics.tilePaddingDp.dp)
+                            .pointerInput(item.id, workspace, desktopMetrics.isCompactPhone) {
+                                if (desktopMetrics.isCompactPhone) return@pointerInput
                                 detectDragGestures { change, drag ->
                                     change.consume()
                                     val viewportWidth = with(density) { maxW.toPx() }
@@ -1023,17 +1031,21 @@ LaunchedEffect(workspace) {
                             }
                             .padding(6.dp)
                     ) {
-                        InfinityAppBadge(item, (iconSize + 14f).dp, accent, iconPack)
-                        Spacer(Modifier.height(7.dp))
+                        val badgeSize = if (desktopMetrics.isCompactPhone) desktopMetrics.badgeSizeDp.dp else (iconSize + 14f).dp
+                        InfinityAppBadge(item, badgeSize, accent, iconPack)
+                        Spacer(Modifier.height(if (desktopMetrics.isCompactPhone) 4.dp else 7.dp))
                         Text(
                             item.label,
                             modifier = Modifier
                                 .shadow(10.dp, RoundedCornerShape(12.dp))
                                 .background(if (iconPack == "windows11") Color(0xCC173653) else Color(0xDD101D30), RoundedCornerShape(if (iconPack == "windows11") 8.dp else 12.dp))
                                 .border(1.dp, if (iconPack == "windows11") Color(0xFF8BCBFA).copy(alpha = 0.38f) else accent.copy(alpha = 0.38f), RoundedCornerShape(if (iconPack == "windows11") 8.dp else 12.dp))
-                                .padding(horizontal = 9.dp, vertical = 6.dp),
+                                .padding(
+                                    horizontal = if (desktopMetrics.isCompactPhone) 5.dp else 9.dp,
+                                    vertical = if (desktopMetrics.isCompactPhone) 4.dp else 6.dp
+                                ),
                             color = Color.White,
-                            fontSize = 10.sp,
+                            fontSize = if (desktopMetrics.isCompactPhone) 9.sp else 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 2,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -1044,7 +1056,7 @@ LaunchedEffect(workspace) {
             }
 
             if (desktopIconsVisible && desktopViewportPlacement.overflowIds.isNotEmpty() &&
-                !dashboardOpen && !startOpen
+                !dashboardOpen && !startOpen && !desktopMetrics.isCompactPhone
             ) {
                 Box(
                     Modifier.align(Alignment.TopEnd)
