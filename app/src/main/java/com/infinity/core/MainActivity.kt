@@ -1465,21 +1465,29 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                 }
                             }
                         }
+                        val matchingAndroidApps = installedApps.filter {
+                            it.label.contains(search, true) || it.packageName.contains(search, true)
+                        }
                         Text(
-                            "APLICACIONES ANDROID (${installedApps.count {
-                                it.label.contains(search, true) || it.packageName.contains(search, true)
-                            }})",
+                            "APLICACIONES ANDROID (${matchingAndroidApps.size})",
                             color = accent,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                         )
+                        if (matchingAndroidApps.isEmpty()) {
+                            Text(
+                                if (search.isBlank()) "No se encontraron aplicaciones instaladas."
+                                else "No hay aplicaciones que coincidan con «$search».",
+                                color = InfinityMuted,
+                                fontSize = 12.sp,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
                         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                             items(
-                                installedApps.filter {
-                                    it.label.contains(search, true) ||
-                                        it.packageName.contains(search, true)
-                                },
+                                matchingAndroidApps,
                                 key = { it.packageName }
                             ) { app ->
                                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 2.dp),
