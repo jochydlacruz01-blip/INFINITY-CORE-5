@@ -42,6 +42,27 @@ internal fun infinityInitialWindowSize(
         safePreferredHeight.coerceAtMost(availableHeight)
 }
 
+/** Larger desktop displays receive a wider default window while phone/tablet sizing stays unchanged. */
+internal fun infinityAdaptiveInitialWindowSize(
+    viewportWidth: Float,
+    viewportHeight: Float
+): Pair<Float, Float> {
+    val width = viewportWidth.takeIf { it.isFinite() && it > 0f } ?: 1f
+    return if (width >= 1200f) {
+        val preferredWidth = if (width >= 1600f) 720f else 620f
+        infinityInitialWindowSize(
+            viewportWidth = width,
+            viewportHeight = viewportHeight,
+            preferredWidth = preferredWidth,
+            preferredHeight = 560f,
+            horizontalMargin = 64f,
+            verticalMargin = 180f
+        )
+    } else {
+        infinityInitialWindowSize(width, viewportHeight)
+    }
+}
+
 /** Clamp a window's top-left position after movement, recovering from invalid geometry. */
 internal fun infinityClampWindowPosition(
     x: Float,
