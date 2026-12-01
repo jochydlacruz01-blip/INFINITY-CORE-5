@@ -147,18 +147,19 @@ public sealed class EnrollmentHttpIntegrationTests
             caRequest.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(caRequest.PublicKey, false));
             var ca = caRequest.CreateSelfSigned(now.AddDays(-1), now.AddDays(30));
 
-            using var serverKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-            var serverRequest = new CertificateRequest("CN=localhost", serverKey, HashAlgorithmName.SHA256);
+            using var serverKey = RSA.Create(2048);
+            var serverRequest = new CertificateRequest(
+                "CN=localhost", serverKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             serverRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
-            serverRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+            serverRequest.CertificateExtensions.Add(new X509KeyUsageExtension(
+                X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, true));
             var serverEku = new OidCollection { new("1.3.6.1.5.5.7.3.1") };
             serverRequest.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(serverEku, true));
             var san = new SubjectAlternativeNameBuilder();
             san.AddDnsName("localhost");
             san.AddIpAddress(IPAddress.Loopback);
             serverRequest.CertificateExtensions.Add(san.Build());
-            using var serverPublicCertificate = serverRequest.Create(ca, now.AddMinutes(-5), now.AddDays(7), RandomNumberGenerator.GetBytes(16));
-            var serverCertificate = serverPublicCertificate.CopyWithPrivateKey(serverKey);
+            var serverCertificate = serverRequest.CreateSelfSigned(now.AddMinutes(-5), now.AddDays(7));
 
             const string approvedDeviceId = "tablet-http-test";
             var approvedClientCertificate = CreateClientCertificate(ca, approvedDeviceId, now);
