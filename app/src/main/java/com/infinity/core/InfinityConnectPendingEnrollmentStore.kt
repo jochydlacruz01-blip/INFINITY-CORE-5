@@ -12,8 +12,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Durable, non-secret checkpoint for an Android CONNECT enrollment.
- * Never stores CSR bytes, challenge nonce, proof signature, private keys or certificates.
+ * Durable checkpoint for an Android CONNECT enrollment.
+ * Submission material is stored only as AES-GCM ciphertext; device private keys and certificates
+ * remain in Android Keystore and are never serialized into this preferences store.
  */
 internal data class InfinityConnectPendingEnrollment(
     val requestId: String,
