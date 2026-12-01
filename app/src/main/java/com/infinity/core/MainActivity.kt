@@ -1093,14 +1093,20 @@ LaunchedEffect(workspace) {
             windows.filter { !it.minimized && it.workspace == workspace }.forEach { win ->
                 key(win.id) {
                     val shown = if (win.maximized || maxW < 600.dp) {
-                        // En teléfonos, las ventanas se ajustan automáticamente
-                        // al espacio disponible para evitar recortes horizontales.
+                        // Maximized windows reserve the masthead/safe top and the full Dock area.
+                        // Compact phones keep their established geometry; large desktop gets
+                        // a little more breathing room for the persistent desktop chrome.
+                        val compactPhone = maxW < 600.dp
+                        val largeDesktop = maxW >= 1200.dp
                         win.copy(
-                            x = 8f,
-                            y = if (maxW < 600.dp) 62f else 8f,
-                            width = (maxW.value - 16f).coerceAtLeast(1f),
-                            height = (maxH.value - if (maxW < 600.dp) 132f else 100f)
-                                .coerceAtLeast(180f)
+                            x = if (compactPhone) 8f else if (largeDesktop) 12f else 8f,
+                            y = if (compactPhone) 62f else if (largeDesktop) 12f else 8f,
+                            width = (maxW.value - if (compactPhone) 16f else 24f).coerceAtLeast(1f),
+                            height = (maxH.value - when {
+                                compactPhone -> 132f
+                                largeDesktop -> 124f
+                                else -> 108f
+                            }).coerceAtLeast(180f)
                         )
                     } else win
 
@@ -1204,9 +1210,16 @@ LaunchedEffect(workspace) {
                                 val availableHeight =
                                     (maxH.value - current.y).coerceAtLeast(1f)
 
+                                val largeDesktop = maxW.value >= 1200f
                                 windows[index] = current.copy(
-                                    width = infinityResizeDimension(current.width, deltaWidthDp, availableWidth, 280f),
-                                    height = infinityResizeDimension(current.height, deltaHeightDp, availableHeight, 190f)
+                                    width = infinityResizeDimension(
+                                        current.width, deltaWidthDp, availableWidth,
+                                        if (largeDesktop) 420f else 280f
+                                    ),
+                                    height = infinityResizeDimension(
+                                        current.height, deltaHeightDp, availableHeight,
+                                        if (largeDesktop) 280f else 190f
+                                    )
                                 )
                             }
                         },
