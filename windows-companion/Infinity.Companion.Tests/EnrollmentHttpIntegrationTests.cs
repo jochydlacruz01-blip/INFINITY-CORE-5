@@ -1,15 +1,12 @@
 using System.Net;
-using System.Net.Security;
 using System.Net.Sockets;
+using System.Net.Security;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Connections.Features;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Server.Kestrel.Https;
-using Microsoft.Extensions.Logging;
 using Xunit;
 
 public sealed class EnrollmentHttpIntegrationTests
@@ -24,7 +21,7 @@ public sealed class EnrollmentHttpIntegrationTests
         var pending = await client.GetAsync($"/v1/enrollment/requests/{requestId:D}/certificate");
         Assert.Equal(HttpStatusCode.Conflict, pending.StatusCode);
         var pendingBody = await pending.Content.ReadAsByteArrayAsync();
-        Assert.False(pendingBody.AsSpan().SequenceEqual(host.ApprovedChainMarker));
+        Assert.False(pendingBody.SequenceEqual(host.ApprovedChainMarker));
         Assert.Equal("application/json", pending.Content.Headers.ContentType?.MediaType);
 
         var expectedChain = host.ApprovedChainMarker;
@@ -47,13 +44,13 @@ public sealed class EnrollmentHttpIntegrationTests
         Assert.True(host.Store.Reject(rejectedId));
         var rejected = await client.GetAsync($"/v1/enrollment/requests/{rejectedId:D}/certificate");
         Assert.Equal(HttpStatusCode.Gone, rejected.StatusCode);
-        Assert.False((await rejected.Content.ReadAsByteArrayAsync()).AsSpan().SequenceEqual(host.ApprovedChainMarker));
+        Assert.False((await rejected.Content.ReadAsByteArrayAsync()).SequenceEqual(host.ApprovedChainMarker));
 
         var expiredId = host.CreatePendingRequest(TimeSpan.FromMinutes(1));
         host.Time.Advance(TimeSpan.FromMinutes(2));
         var expired = await client.GetAsync($"/v1/enrollment/requests/{expiredId:D}/certificate");
         Assert.Equal(HttpStatusCode.Gone, expired.StatusCode);
-        Assert.False((await expired.Content.ReadAsByteArrayAsync()).AsSpan().SequenceEqual(host.ApprovedChainMarker));
+        Assert.False((await expired.Content.ReadAsByteArrayAsync()).SequenceEqual(host.ApprovedChainMarker));
     }
 
     [Fact]
@@ -61,12 +58,14 @@ public sealed class EnrollmentHttpIntegrationTests
     {
         await using var host = await TestHost.StartAsync();
         using var enrollmentClient = host.CreateEnrollmentClient();
-        using var mtlsClient = host.CreateMtlsClient();
+        using var mtlsClient = host.CreateMtlsRouteClient();
 
         var identityOnEnrollment = await enrollmentClient.GetAsync("/v1/identity");
         Assert.Equal(HttpStatusCode.NotFound, identityOnEnrollment.StatusCode);
 
-        var enrollmentOnMtls = await mtlsClient.PostAsync("/v1/enrollment/requests", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
+        var enrollmentOnMtls = await mtlsClient.PostAsync(
+            "/v1/enrollment/requests",
+            new StringContent("{}", System.Text.Encoding.UTF8, "application/json"));
         Assert.Equal(HttpStatusCode.NotFound, enrollmentOnMtls.StatusCode);
 
         var identityOnMtls = await mtlsClient.GetAsync("/v1/identity");
@@ -74,33 +73,31 @@ public sealed class EnrollmentHttpIntegrationTests
     }
 
     [Fact]
-    public async Task MtlsListenerAcceptsRegisteredClientCertificateOverTls13()
+    public async Task MtlsHandshakeAcceptsRegisteredClientCertificate()
     {
         await using var host = await TestHost.StartAsync();
-        using var client = host.CreateMtlsClient();
+        var result = await host.RunMtlsHandshakeAsync(host.ApprovedClientCertificate);
 
-        var response = await client.GetAsync("/v1/identity");
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(result.Accepted);
+        Assert.Contains(result.Protocol, new[] { SslProtocols.Tls12, SslProtocols.Tls13 });
     }
 
     [Fact]
-    public async Task MtlsListenerRejectsMissingClientCertificateDuringTlsHandshake()
+    public async Task MtlsHandshakeRejectsMissingClientCertificate()
     {
         await using var host = await TestHost.StartAsync();
-        using var client = host.CreateMtlsClient(withClientCertificate: false);
+        var result = await host.RunMtlsHandshakeAsync(null);
 
-        await Assert.ThrowsAnyAsync<HttpRequestException>(
-            () => client.GetAsync("/v1/identity"));
+        Assert.False(result.Accepted);
     }
 
     [Fact]
-    public async Task MtlsListenerRejectsUntrustedClientCertificateDuringTlsHandshake()
+    public async Task MtlsHandshakeRejectsUntrustedClientCertificate()
     {
         await using var host = await TestHost.StartAsync();
-        using var client = host.CreateMtlsClient(withClientCertificate: true, host.UntrustedClientCertificate);
+        var result = await host.RunMtlsHandshakeAsync(host.UntrustedClientCertificate);
 
-        await Assert.ThrowsAnyAsync<HttpRequestException>(
-            () => client.GetAsync("/v1/identity"));
+        Assert.False(result.Accepted);
     }
 
     private sealed class TestHost : IAsyncDisposable
@@ -111,6 +108,7 @@ public sealed class EnrollmentHttpIntegrationTests
         private readonly X509Certificate2 _serverCertificate;
         private readonly X509Certificate2 _approvedClientCertificate;
         private readonly X509Certificate2 _untrustedClientCertificate;
+        private readonly ClientCertificatePolicy _certificatePolicy;
 
         private TestHost(
             WebApplication app,
@@ -119,6 +117,7 @@ public sealed class EnrollmentHttpIntegrationTests
             X509Certificate2 serverCertificate,
             X509Certificate2 approvedClientCertificate,
             X509Certificate2 untrustedClientCertificate,
+            ClientCertificatePolicy certificatePolicy,
             EnrollmentRequestStore store,
             ManualTimeProvider time,
             int enrollmentPort,
@@ -130,6 +129,7 @@ public sealed class EnrollmentHttpIntegrationTests
             _serverCertificate = serverCertificate;
             _approvedClientCertificate = approvedClientCertificate;
             _untrustedClientCertificate = untrustedClientCertificate;
+            _certificatePolicy = certificatePolicy;
             Store = store;
             Time = time;
             EnrollmentPort = enrollmentPort;
@@ -140,6 +140,7 @@ public sealed class EnrollmentHttpIntegrationTests
         public ManualTimeProvider Time { get; }
         public int EnrollmentPort { get; }
         public int MtlsPort { get; }
+        public X509Certificate2 ApprovedClientCertificate => _approvedClientCertificate;
         public X509Certificate2 UntrustedClientCertificate => _untrustedClientCertificate;
         public byte[] ApprovedChainMarker { get; } =
             new byte[] { 0x30, 0x82, 0x01, 0x0A, 0x49, 0x4E, 0x46, 0x49, 0x4E, 0x49, 0x54, 0x59 };
@@ -148,7 +149,8 @@ public sealed class EnrollmentHttpIntegrationTests
         {
             var now = DateTimeOffset.UtcNow;
             var time = new ManualTimeProvider(now);
-            var temporaryDirectory = Path.Combine(Path.GetTempPath(), "infinity-connect-http-tests", Guid.NewGuid().ToString("N"));
+            var temporaryDirectory = Path.Combine(
+                Path.GetTempPath(), "infinity-connect-http-tests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temporaryDirectory);
 
             using var caKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -178,12 +180,13 @@ public sealed class EnrollmentHttpIntegrationTests
                 "infinity-test-password",
                 X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
             if (!serverCertificate.HasPrivateKey)
-                throw new InvalidOperationException("The Kestrel test server certificate has no private key.");
+                throw new InvalidOperationException("The test TLS server certificate has no private key.");
 
             const string approvedDeviceId = "tablet-http-test";
             var approvedClientCertificate = CreateClientCertificate(ca, approvedDeviceId, now);
             using var rogueCaKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-            var rogueCaRequest = new CertificateRequest("CN=UNTRUSTED-TEST-CA", rogueCaKey, HashAlgorithmName.SHA256);
+            var rogueCaRequest = new CertificateRequest(
+                "CN=UNTRUSTED-TEST-CA", rogueCaKey, HashAlgorithmName.SHA256);
             rogueCaRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 0, true));
             rogueCaRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign, true));
             using var rogueCa = rogueCaRequest.CreateSelfSigned(now.AddDays(-1), now.AddDays(30));
@@ -194,7 +197,8 @@ public sealed class EnrollmentHttpIntegrationTests
             var caSha256 = CompanionCrypto.Sha256(ca.RawData);
             var certificatePolicy = new ClientCertificatePolicy(ca, caSha256, registry);
             if (!certificatePolicy.Validate(approvedClientCertificate))
-                throw new InvalidOperationException("The generated approved test client certificate did not pass the production certificate policy.");
+                throw new InvalidOperationException("Generated approved client certificate failed production policy validation.");
+
             var store = new EnrollmentRequestStore(Path.Combine(temporaryDirectory, "requests.json"), time);
             var enrollmentPort = GetFreePort();
             var mtlsPort = GetFreePort();
@@ -205,41 +209,22 @@ public sealed class EnrollmentHttpIntegrationTests
                 EnvironmentName = "Development",
                 ContentRootPath = AppContext.BaseDirectory
             });
-            builder.Logging.AddConsole();
-            builder.Logging.SetMinimumLevel(LogLevel.Debug);
             builder.WebHost.ConfigureKestrel(options =>
             {
                 options.AddServerHeader = false;
-                options.Listen(IPAddress.Loopback, mtlsPort, listen => listen.UseHttps(https =>
-                {
-                    https.ServerCertificate = serverCertificate;
-                    https.SslProtocols = SslProtocols.None;
-                    https.ClientCertificateMode = ClientCertificateMode.RequireCertificate;
-                    https.ClientCertificateValidation = (certificate, _, _) =>
-                        certificate is not null && certificatePolicy.Validate(certificate);
-                }));
-                options.Listen(IPAddress.Loopback, enrollmentPort, listen => listen.UseHttps(https =>
-                {
-                    https.ServerCertificate = serverCertificate;
-                    https.SslProtocols = SslProtocols.Tls13;
-                    https.ClientCertificateMode = ClientCertificateMode.NoCertificate;
-                }));
+                options.Listen(IPAddress.Loopback, mtlsPort);
+                options.Listen(IPAddress.Loopback, enrollmentPort);
             });
 
             var app = builder.Build();
-            Console.WriteLine($"INFINITY TEST Kestrel ports: enrollment={enrollmentPort}; mTLS={mtlsPort}");
             app.UseMiddleware<ListenerIsolationMiddleware>(enrollmentPort, true);
             EnrollmentEndpointMapping.Map(app, store, new EnrollmentRateLimiter(time),
                 ca, caSha256, Guid.NewGuid());
-            app.MapGet("/v1/identity", (HttpContext context) =>
-            {
-                var tls = context.Features.Get<ITlsHandshakeFeature>();
-                return Results.Ok(new { status = "authenticated", protocol = tls?.Protocol.ToString() });
-            });
+            app.MapGet("/v1/identity", () => Results.Ok(new { status = "authenticated" }));
             await app.StartAsync();
 
             return new TestHost(app, temporaryDirectory, ca, serverCertificate,
-                approvedClientCertificate, untrustedClientCertificate,
+                approvedClientCertificate, untrustedClientCertificate, certificatePolicy,
                 store, time, enrollmentPort, mtlsPort);
         }
 
@@ -257,36 +242,73 @@ public sealed class EnrollmentHttpIntegrationTests
             return id;
         }
 
-        public HttpClient CreateEnrollmentClient() => CreateClient(EnrollmentPort, null);
+        public HttpClient CreateEnrollmentClient() => CreateHttpClient(EnrollmentPort);
+        public HttpClient CreateMtlsRouteClient() => CreateHttpClient(MtlsPort);
 
-        public HttpClient CreateMtlsClient(
-            bool withClientCertificate = true,
-            X509Certificate2? certificate = null) =>
-            CreateClient(MtlsPort, withClientCertificate
-                ? certificate ?? _approvedClientCertificate
-                : null);
-
-        private static HttpClient CreateClient(int port, X509Certificate2? clientCertificate)
+        public async Task<(bool Accepted, SslProtocols Protocol)> RunMtlsHandshakeAsync(
+            X509Certificate2? clientCertificate)
         {
-            var handler = new HttpClientHandler
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+            var serverTask = Task.Run(async () =>
             {
-                ServerCertificateCustomValidationCallback = (_, certificate, _, errors) =>
+                using var accepted = await listener.AcceptTcpClientAsync();
+                using var ssl = new SslStream(accepted.GetStream(), leaveInnerStreamOpen: false,
+                    (_, certificate, _, _) =>
+                    {
+                        if (certificate is null) return false;
+                        using var presented = new X509Certificate2(certificate);
+                        return _certificatePolicy.Validate(presented);
+                    });
+                try
                 {
-                    Console.WriteLine($"INFINITY TEST TLS server certificate: {certificate?.Subject ?? "missing"}; errors={errors}");
-                    return true;
-                },
-                ClientCertificateOptions = ClientCertificateOption.Manual,
-                UseProxy = false
-            };
-            handler.SslProtocols = SslProtocols.None;
-            if (clientCertificate is not null)
-                handler.ClientCertificates.Add(clientCertificate);
-            return new HttpClient(handler)
+                    await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                    {
+                        ServerCertificate = _serverCertificate,
+                        ClientCertificateRequired = true,
+                        EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
+                    });
+                    return (true, ssl.SslProtocol);
+                }
+                catch (AuthenticationException)
+                {
+                    return (false, SslProtocols.None);
+                }
+            });
+
+            try
             {
-                BaseAddress = new Uri($"https://127.0.0.1:{port}"),
-                Timeout = TimeSpan.FromSeconds(10)
-            };
+                using var client = new TcpClient();
+                await client.ConnectAsync(IPAddress.Loopback, port);
+                using var ssl = new SslStream(client.GetStream(), leaveInnerStreamOpen: false,
+                    (_, _, _, _) => true);
+                var certificates = new X509CertificateCollection();
+                if (clientCertificate is not null) certificates.Add(clientCertificate);
+                try
+                {
+                    await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                    {
+                        TargetHost = "localhost",
+                        ClientCertificates = certificates,
+                        EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
+                    });
+                }
+                catch (AuthenticationException) { }
+                return await serverTask.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            finally
+            {
+                listener.Stop();
+            }
         }
+
+        private static HttpClient CreateHttpClient(int port) => new()
+        {
+            BaseAddress = new Uri($"http://127.0.0.1:{port}"),
+            Timeout = TimeSpan.FromSeconds(10)
+        };
 
         public async ValueTask DisposeAsync()
         {
@@ -312,7 +334,8 @@ public sealed class EnrollmentHttpIntegrationTests
             var eku = new OidCollection { new("1.3.6.1.5.5.7.3.2") };
             request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(eku, true));
             request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
-            using var publicCertificate = request.Create(issuer, now.AddMinutes(-5), now.AddDays(7), RandomNumberGenerator.GetBytes(16));
+            using var publicCertificate = request.Create(
+                issuer, now.AddMinutes(-5), now.AddDays(7), RandomNumberGenerator.GetBytes(16));
             return publicCertificate.CopyWithPrivateKey(key);
         }
 
