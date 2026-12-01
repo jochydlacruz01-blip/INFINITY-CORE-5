@@ -170,7 +170,8 @@ private data class ExplorerEntry(
     val documentId: String,
     val name: String,
     val mimeType: String?,
-    val size: Long
+    val size: Long,
+    val lastModified: Long = 0L
 ) {
     val isDirectory: Boolean
         get() = mimeType == DocumentsContract.Document.MIME_TYPE_DIR
@@ -2550,6 +2551,7 @@ private fun FileExplorer08(
     var loading by remember(rootUri, currentDocumentId) { mutableStateOf(false) }
     var error by remember(rootUri, currentDocumentId) { mutableStateOf<String?>(null) }
     var fileSearch by remember(rootUri, currentDocumentId) { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf(InfinityFilesSortMode.NAME) }
     var showCreateFolder by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
     var createFolderRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -2561,7 +2563,13 @@ private fun FileExplorer08(
     var renameRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
     var deleteRequest by remember { mutableStateOf<String?>(null) }
     var deleteCandidate by remember { mutableStateOf<ExplorerEntry?>(null) }
-    val filteredEntries = entries.filter { it.name.contains(fileSearch.trim(), ignoreCase = true) }
+    val sortedEntries = infinitySortFiles(
+        entries.map { entry ->
+            InfinityFileSortEntry(entry.documentId, entry.name, entry.mimeType, entry.size, entry.lastModified)
+        },
+        sortMode
+    )
+    val filteredEntries = sortedEntries.filter { it.name.contains(fileSearch.trim(), ignoreCase = true) }
 
     LaunchedEffect(rootUri, currentDocumentId, refreshVersion) {
         val tree = rootUri
@@ -2576,7 +2584,8 @@ private fun FileExplorer08(
                         DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                         DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                         DocumentsContract.Document.COLUMN_MIME_TYPE,
-                        DocumentsContract.Document.COLUMN_SIZE
+                        DocumentsContract.Document.COLUMN_SIZE,
+                        DocumentsContract.Document.COLUMN_LAST_MODIFIED
                     )
                     val found = mutableListOf<ExplorerEntry>()
                     val cursor = context.contentResolver.query(
@@ -2595,6 +2604,7 @@ private fun FileExplorer08(
                         // MIME type and size are optional across SAF providers.
                         val mimeColumn = it.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
                         val sizeColumn = it.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                        val modifiedColumn = it.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
                         while (it.moveToNext()) {
                             found.add(
                                 ExplorerEntry(
@@ -2603,17 +2613,14 @@ private fun FileExplorer08(
                                     if (mimeColumn < 0 || it.isNull(mimeColumn)) null
                                         else it.getString(mimeColumn),
                                     if (sizeColumn < 0 || it.isNull(sizeColumn)) -1L
-                                        else it.getLong(sizeColumn)
+                                        else it.getLong(sizeColumn),
+                                    if (modifiedColumn < 0 || it.isNull(modifiedColumn)) 0L
+                                        else it.getLong(modifiedColumn)
                                 )
                             )
                         }
                     }
-                    Result.success(
-                        found.sortedWith(
-                            compareByDescending<ExplorerEntry> { it.isDirectory }
-                                .thenBy { it.name.lowercase(Locale.getDefault()) }
-                        )
-                    )
+                    Result.success(found)
                 } catch (exception: Exception) {
                     Result.failure(exception)
                 }
@@ -2699,6 +2706,19 @@ private fun FileExplorer08(
     Column(Modifier.fillMaxSize().padding(12.dp)) {
         Text("INFINITY FILE EXPLORER", color = accent, fontWeight = FontWeight.Bold)
         Text("Navega por carpetas y abre archivos con aplicaciones Android.", color = InfinityMuted, fontSize = 10.sp)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            InfinityFilesSortMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = sortMode == mode,
+                    onClick = { sortMode = mode },
+                    label = { Text(mode.label, fontSize = 10.sp) }
+                )
+            }
+        }
         OutlinedTextField(
             value = fileSearch,
             onValueChange = { fileSearch = it },
