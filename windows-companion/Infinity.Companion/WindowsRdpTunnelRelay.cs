@@ -98,5 +98,5 @@ internal static class RemoteDesktopPolicy
 {
     // Hard-disabled until the Windows relay, capability authorization, Android transport
     // lifecycle and separately authorized physical acceptance are all complete.
-    public const bool Enabled = false;
+    public static readonly bool Enabled = false;
 }
