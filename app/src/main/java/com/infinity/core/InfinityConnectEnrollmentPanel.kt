@@ -58,7 +58,8 @@ fun InfinityConnectEnrollmentPanel() {
         context.getSharedPreferences(CONNECT_ENROLLMENT_PREFS, Context.MODE_PRIVATE)
     }
     LaunchedEffect(context) {
-        InfinityConnectEnrollmentResumeWorker.scheduleIfPending(context.applicationContext, replaceExisting = true)
+        // KEEP avoids cancelling an in-flight worker while it may be polling or installing the approved certificate.
+        InfinityConnectEnrollmentResumeWorker.scheduleIfPending(context.applicationContext)
     }
     val savedClientId = remember {
         prefs.getString("client_device_id", null) ?: UUID.randomUUID().toString().also {
