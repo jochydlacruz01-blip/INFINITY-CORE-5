@@ -39,5 +39,27 @@ class InfinityFilesSortPolicyTest {
         val result = infinitySortFiles(listOf(largeTxt, recentPdf, smallPdf), InfinityFilesSortMode.TYPE)
         assertEquals(listOf("informe.pdf", "reciente.pdf", "notas.txt"), result.map { it.name })
     }
-}
+    @Test
+    fun filtersOnlyFolders() {
+        val result = infinityFilterFiles(
+            listOf(folder, smallPdf, largeTxt),
+            InfinityFilesTypeFilter.FOLDERS
+        )
+        assertEquals(listOf("Z carpeta"), result.map { it.name })
+    }
 
+    @Test
+    fun filtersOnlyFiles() {
+        val result = infinityFilterFiles(
+            listOf(folder, smallPdf, largeTxt),
+            InfinityFilesTypeFilter.FILES
+        )
+        assertEquals(listOf("informe.pdf", "notas.txt"), result.map { it.name })
+    }
+
+    @Test
+    fun allFilterPreservesEveryEntry() {
+        val entries = listOf(folder, smallPdf, largeTxt)
+        assertEquals(entries, infinityFilterFiles(entries, InfinityFilesTypeFilter.ALL))
+    }
+}
