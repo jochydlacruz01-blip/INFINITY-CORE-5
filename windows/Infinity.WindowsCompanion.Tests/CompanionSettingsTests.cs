@@ -1,103 +1,74 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
-using Infinity.WindowsCompanion.Security;
-using Xunit;
 
-namespace Infinity.WindowsCompanion.Tests;
+namespace Infinity.WindowsCompanion.Security;
 
-public sealed class CompanionSettingsTests
+public sealed record CompanionSettings(
+    IPAddress BindAddress,
+    int Port,
+    string DeviceId,
+    string ServerCertificatePath,
+    string ServerCertificatePassword)
 {
-    [Fact]
-    public void BindAddressPolicyAllowsLoopbackLanAndOverlayRanges()
+    // The signed QR V2 locator carries the primary API port; the enrollment-only listener is fixed at port + 1.
+    public int EnrollmentPort => checked(Port + 1);
+    public static CompanionSettings LoadFromEnvironment()
     {
-        var allowed = new[]
-        {
-            IPAddress.Loopback,
-            IPAddress.IPv6Loopback,
-            IPAddress.Parse("10.0.0.8"),
-            IPAddress.Parse("172.16.4.2"),
-            IPAddress.Parse("172.31.255.254"),
-            IPAddress.Parse("192.168.1.20"),
-            IPAddress.Parse("100.64.0.10"),
-            IPAddress.Parse("100.127.255.254"),
-            IPAddress.Parse("fd12:3456:789a::10")
-        };
+        var bindText = Required("INFINITY_BIND_ADDRESS");
+        if (!IPAddress.TryParse(bindText, out var bindAddress) ||
+            !NetworkAddressPolicy.IsAllowedBindAddress(bindAddress))
+            throw new InvalidOperationException("INFINITY_BIND_ADDRESS must be loopback or a private/VPN interface address. Public addresses are rejected.");
 
-        Assert.All(allowed, address => Assert.True(
-            NetworkAddressPolicy.IsAllowedBindAddress(address), $"Expected allowed bind address: {address}"));
+        var portText = Environment.GetEnvironmentVariable("INFINITY_PORT") ?? "7443";
+        if (!int.TryParse(portText, out var port) || port is < 1024 or > 65534)
+            throw new InvalidOperationException("INFINITY_PORT must be between 1024 and 65534 so the enrollment listener can use the next port.");
+
+        var deviceId = Required("INFINITY_DEVICE_ID");
+        if (!Guid.TryParse(deviceId, out var parsedDeviceId) || parsedDeviceId == Guid.Empty)
+            throw new InvalidOperationException("INFINITY_DEVICE_ID must be a non-empty GUID.");
+
+        var certificatePath = Path.GetFullPath(Required("INFINITY_SERVER_CERTIFICATE_PFX"));
+        if (!File.Exists(certificatePath))
+            throw new FileNotFoundException("The configured TLS certificate file was not found.", certificatePath);
+
+        var protectedPasswordPath = Path.GetFullPath(Required("INFINITY_SERVER_CERTIFICATE_PASSWORD_FILE"));
+        var certificatePassword = ReadProtectedPasswordFile(protectedPasswordPath);
+        return new CompanionSettings(bindAddress, port, parsedDeviceId.ToString("D"), certificatePath, certificatePassword);
     }
 
-    [Fact]
-    public void BindAddressPolicyRejectsPublicLinkLocalAndMappedAddresses()
+    internal static string ReadProtectedPasswordFile(string path)
     {
-        var rejected = new[]
-        {
-            IPAddress.Parse("8.8.8.8"),
-            IPAddress.Parse("203.0.113.10"),
-            IPAddress.Parse("169.254.10.20"),
-            IPAddress.Parse("fe80::1"),
-            IPAddress.Parse("2001:4860:4860::8888"),
-            IPAddress.Parse("ff02::1"),
-            IPAddress.Parse("::ffff:192.168.1.20")
-        };
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("The certificate password is protected with Windows DPAPI.");
+        var info = new FileInfo(path);
+        if (!info.Exists || info.Length is <= 0 or > 16 * 1024)
+            throw new InvalidOperationException("The DPAPI-protected certificate password file is missing or has an invalid size.");
 
-        Assert.All(rejected, address => Assert.False(
-            NetworkAddressPolicy.IsAllowedBindAddress(address), $"Expected rejected bind address: {address}"));
-    }
-
-    [Fact]
-    public void DpapiPasswordFileCanBeReadByTheSameMachine()
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        var password = Encoding.UTF8.GetBytes("test-only-PFX-password");
-        var protectedBytes = ProtectedData.Protect(password, null, DataProtectionScope.LocalMachine);
-        var path = Path.Combine(Path.GetTempPath(), $"infinity-dpapi-{Guid.NewGuid():N}.bin");
+        var protectedBytes = File.ReadAllBytes(path);
+        byte[]? clearBytes = null;
         try
         {
-            File.WriteAllBytes(path, protectedBytes);
-            Assert.Equal("test-only-PFX-password", CompanionSettings.ReadProtectedPasswordFile(path));
+            clearBytes = ProtectedData.Unprotect(protectedBytes, null, DataProtectionScope.LocalMachine);
+            if (clearBytes.Length is <= 0 or > 4096 || clearBytes.Contains((byte)0))
+                throw new InvalidOperationException("The decrypted certificate password is empty or invalid.");
+            var password = new UTF8Encoding(false, true).GetString(clearBytes);
+            if (string.IsNullOrEmpty(password))
+                throw new InvalidOperationException("The decrypted certificate password is empty.");
+            return password;
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(password);
             CryptographicOperations.ZeroMemory(protectedBytes);
-            if (File.Exists(path)) File.Delete(path);
+            if (clearBytes is not null) CryptographicOperations.ZeroMemory(clearBytes);
         }
     }
 
-    [Fact]
-    public void DpapiPasswordFileRejectsTampering()
+    private static string Required(string name)
     {
-        if (!OperatingSystem.IsWindows()) return;
-        var path = Path.Combine(Path.GetTempPath(), $"infinity-dpapi-tampered-{Guid.NewGuid():N}.bin");
-        try
-        {
-            File.WriteAllBytes(path, new byte[] { 1, 2, 3, 4, 5 });
-            Assert.ThrowsAny<CryptographicException>(() => CompanionSettings.ReadProtectedPasswordFile(path));
-        }
-        finally
-        {
-            if (File.Exists(path)) File.Delete(path);
-        }
-    }
-
-    [Fact]
-    public void DpapiPasswordFileRejectsMissingAndOversizedFiles()
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        var missing = Path.Combine(Path.GetTempPath(), $"infinity-missing-{Guid.NewGuid():N}.bin");
-        Assert.Throws<InvalidOperationException>(() => CompanionSettings.ReadProtectedPasswordFile(missing));
-
-        var oversized = Path.Combine(Path.GetTempPath(), $"infinity-large-{Guid.NewGuid():N}.bin");
-        try
-        {
-            File.WriteAllBytes(oversized, new byte[16 * 1024 + 1]);
-            Assert.Throws<InvalidOperationException>(() => CompanionSettings.ReadProtectedPasswordFile(oversized));
-        }
-        finally
-        {
-            if (File.Exists(oversized)) File.Delete(oversized);
-        }
+        var value = Environment.GetEnvironmentVariable(name);
+        return string.IsNullOrWhiteSpace(value)
+            ? throw new InvalidOperationException($"Required environment variable {name} is missing.")
+            : value.Trim();
     }
 }

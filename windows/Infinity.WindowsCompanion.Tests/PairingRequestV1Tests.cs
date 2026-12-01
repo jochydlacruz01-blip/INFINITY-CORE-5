@@ -10,6 +10,7 @@ namespace Infinity.WindowsCompanion.Tests;
 public sealed class PairingRequestV1Tests : IDisposable
 {
     private readonly string registryPath = $@"SOFTWARE\INFINITY\Tests\PairingReplay-{Guid.NewGuid():N}";
+    private readonly string enrollmentRegistryPath = $@"SOFTWARE\INFINITY\Tests\EnrollmentQueue-{Guid.NewGuid():N}";
 
     [Fact]
     public void VerifiesSignedChallengeCsrAndProofThenRejectsReplayAcrossStoreInstances()
@@ -25,6 +26,64 @@ public sealed class PairingRequestV1Tests : IDisposable
         Assert.Throws<CryptographicException>(() => PairingRequestV1.VerifyAndConsume(
             payload, fixture.CaCertificate.RawData, fixture.CompanionId,
             new PairingReplayStore(registryPath), fixture.Now));
+    }
+
+    [Fact]
+    public void OnlineIntakePersistsOnlyCryptographicallyVerifiedPendingRequests()
+    {
+        using var fixture = new Fixture();
+        var payload = fixture.CreateRequest();
+        var accepted = EnrollmentRequestIntake.Accept(
+            payload, fixture.CaCertificate.RawData, fixture.CompanionId,
+            new PairingReplayStore(registryPath),
+            new PersistentEnrollmentRequestStore(enrollmentRegistryPath),
+            fixture.Now);
+
+        Assert.Equal(fixture.AndroidDeviceId, accepted.AndroidDeviceId);
+        var rows = new PersistentEnrollmentRequestStore(enrollmentRegistryPath).List();
+        try
+        {
+            var row = Assert.Single(rows);
+            Assert.Equal(accepted.RequestId, row.RequestId);
+            Assert.Equal(PersistentEnrollmentRequestStore.RequestState.Pending, row.State);
+            Assert.Equal(Convert.ToHexString(SHA256.HashData(fixture.CsrDer)), row.CsrSha256);
+            Assert.Equal(fixture.CsrDer, row.CsrDer);
+        }
+        finally
+        {
+            foreach (var row in rows) CryptographicOperations.ZeroMemory(row.CsrDer);
+        }
+    }
+
+    [Fact]
+    public void OnlineIntakeRejectsOversizeBeforeConsumingChallenge()
+    {
+        using var fixture = new Fixture();
+        var payload = fixture.CreateRequest();
+        var replay = new PairingReplayStore(registryPath);
+        var queue = new PersistentEnrollmentRequestStore(enrollmentRegistryPath);
+        Assert.Throws<CryptographicException>(() => EnrollmentRequestIntake.Accept(
+            new byte[PairingRequestV1.MaximumRequestBytes + 1], fixture.CaCertificate.RawData,
+            fixture.CompanionId, replay, queue, fixture.Now));
+        var accepted = EnrollmentRequestIntake.Accept(
+            payload, fixture.CaCertificate.RawData, fixture.CompanionId, replay, queue, fixture.Now);
+        Assert.Equal(fixture.AndroidDeviceId, accepted.AndroidDeviceId);
+    }
+
+    [Fact]
+    public void OnlineIntakeRejectsReplayAndDoesNotDuplicateQueueEntries()
+    {
+        using var fixture = new Fixture();
+        var payload = fixture.CreateRequest();
+        var replay = new PairingReplayStore(registryPath);
+        var queue = new PersistentEnrollmentRequestStore(enrollmentRegistryPath);
+        EnrollmentRequestIntake.Accept(payload, fixture.CaCertificate.RawData,
+            fixture.CompanionId, replay, queue, fixture.Now);
+        Assert.Throws<CryptographicException>(() => EnrollmentRequestIntake.Accept(
+            payload, fixture.CaCertificate.RawData, fixture.CompanionId, replay, queue, fixture.Now));
+        var rows = queue.List();
+        try { Assert.Single(rows); }
+        finally { foreach (var row in rows) CryptographicOperations.ZeroMemory(row.CsrDer); }
     }
 
     [Fact]
@@ -66,6 +125,8 @@ public sealed class PairingRequestV1Tests : IDisposable
     public void Dispose()
     {
         try { Registry.LocalMachine.DeleteSubKeyTree(registryPath, throwOnMissingSubKey: false); }
+        catch (UnauthorizedAccessException) { }
+        try { Registry.LocalMachine.DeleteSubKeyTree(enrollmentRegistryPath, throwOnMissingSubKey: false); }
         catch (UnauthorizedAccessException) { }
     }
 

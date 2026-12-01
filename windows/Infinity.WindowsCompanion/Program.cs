@@ -633,7 +633,19 @@ app.MapGet("/v1/tunnel/rdp", async (HttpContext context) =>
 
 });
 
-await app.RunAsync();
+var enrollmentApp = EnrollmentListenerHost.Build(settings, serverCertificate);
+try
+{
+    await app.StartAsync();
+    await enrollmentApp.StartAsync();
+    await app.WaitForShutdownAsync();
+}
+finally
+{
+    await enrollmentApp.StopAsync();
+    await app.StopAsync();
+    await enrollmentApp.DisposeAsync();
+}
 await revocationMonitor;
 
 static string? ReadBearerToken(HttpContext context)
