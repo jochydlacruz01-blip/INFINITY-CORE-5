@@ -19,6 +19,19 @@ class InfinityBatch48AdaptiveWindowSizeTest {
         assertEquals(370f to 330f, infinityInitialWindowSize(1200f, 900f))
     }
 
+    @Test fun largeDesktopGetsWiderDefaultWindow() {
+        assertEquals(620f to 560f, infinityAdaptiveInitialWindowSize(1200f, 900f))
+        assertEquals(720f to 560f, infinityAdaptiveInitialWindowSize(1800f, 1000f))
+    }
+
+    @Test fun largeDesktopWindowStillFitsConstrainedViewport() {
+        assertEquals(536f to 420f, infinityAdaptiveInitialWindowSize(600f, 600f))
+    }
+
+    @Test fun phoneAndTabletKeepExistingWindowDimensions() {
+        assertEquals(370f to 330f, infinityAdaptiveInitialWindowSize(1199f, 900f))
+    }
+
     @Test fun initialPositionUsesAdaptiveWindowDimensions() {
         val (width, height) = infinityInitialWindowSize(360f, 700f)
         val (x, y) = infinityInitialWindowPosition(0, 360f, 700f, width, height)
