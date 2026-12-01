@@ -39,8 +39,25 @@ class InfinityDesktopAdaptiveMetricsTest {
         assertEquals(62f, metrics.badgeSizeDp, 0f)
     }
 
+    @Test fun largeDesktopUsesRoomierIconGridAndInsets() {
+        val metrics = infinityDesktopAdaptiveMetrics(1440f, 900f)
+        assertFalse(metrics.isCompactPhone)
+        assertTrue(metrics.isLargeDesktop)
+        assertEquals(132f, metrics.itemWidthDp, 0f)
+        assertEquals(166f, metrics.itemHeightDp, 0f)
+        assertEquals(132f, metrics.topInsetDp, 0f)
+        assertEquals(184f, metrics.bottomInsetDp, 0f)
+        assertEquals(72f, metrics.badgeSizeDp, 0f)
+    }
+
+    @Test fun tabletKeepsLargeDesktopModeDisabled() {
+        val metrics = infinityDesktopAdaptiveMetrics(800f, 900f)
+        assertFalse(metrics.isLargeDesktop)
+    }
+
     @Test fun invalidOrZeroWidthDoesNotSelectCompactPhoneMode() {
         assertFalse(infinityDesktopAdaptiveMetrics(Float.NaN, 600f).isCompactPhone)
+        assertFalse(infinityDesktopAdaptiveMetrics(Float.NaN, 600f).isLargeDesktop)
         assertFalse(infinityDesktopAdaptiveMetrics(0f, 600f).isCompactPhone)
     }
 
