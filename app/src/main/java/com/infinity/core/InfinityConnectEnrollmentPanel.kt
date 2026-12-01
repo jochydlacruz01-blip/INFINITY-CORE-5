@@ -332,23 +332,31 @@ internal fun InfinityConnectEnrollmentPanel(
                         scope.launch {
                             busy = true
                             status = "Enviando solicitud por HTTPS aislado; Windows deberá aprobarla localmente..."
-                            val metadataSaved = prefs.edit()
-                                .putString("online_request_id", onlineEnrollmentRequestId)
-                                .putString("online_csr_sha256", onlineEnrollmentCsrSha256)
-                                .putString("online_device_id", onlineEnrollmentDeviceId)
-                                .putString("online_state", "pending")
-                                .putString("host", companionHost.trim())
-                                .putString("port", companionPort)
-                                .putString("server_pin", serverPin)
-                                .putString("server_id", expectedServerId)
-                                .putString("ca_pin", caPin)
-                                .commit()
+                            val descriptor = scannedPairingQr?.connectionDescriptor
                             val result = runCatching {
+                                require(descriptor != null) { "El enrolamiento online requiere un QR V2 firmado." }
+                                val descriptorPin = descriptor.serverCertificateSha256.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+                                require(companionHost.trim().equals(descriptor.host, ignoreCase = true) &&
+                                    companionPort.toIntOrNull() == descriptor.port &&
+                                    serverPin.replace(":", "").replace(" ", "").equals(descriptorPin, ignoreCase = true)) {
+                                    "El host, puerto o pin TLS no coincide con el localizador firmado por Windows."
+                                }
+                                val metadataSaved = prefs.edit()
+                                    .putString("online_request_id", onlineEnrollmentRequestId)
+                                    .putString("online_csr_sha256", onlineEnrollmentCsrSha256)
+                                    .putString("online_device_id", onlineEnrollmentDeviceId)
+                                    .putString("online_state", "pending")
+                                    .putString("host", descriptor.host)
+                                    .putString("port", descriptor.port.toString())
+                                    .putString("server_pin", descriptorPin)
+                                    .putString("server_id", expectedServerId)
+                                    .putString("ca_pin", caPin)
+                                    .commit()
                                 require(metadataSaved) { "No se pudo guardar la identidad de la solicitud para recuperar el enrolamiento." }
                                 withContext(Dispatchers.IO) {
                                     InfinityConnectOnlineEnrollmentTransport().submit(
-                                        companionHost.trim(), companionPort.toInt() + 1, serverPin,
-                                        onlineEnrollmentRequestId, clientDeviceId, requestBytes
+                                        descriptor.host, descriptor.port + 1, descriptorPin,
+                                        onlineEnrollmentRequestId, onlineEnrollmentDeviceId, requestBytes
                                     )
                                 }
                             }
