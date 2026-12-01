@@ -73,6 +73,26 @@ public sealed class EnrollmentHttpIntegrationTests
     }
 
     [Fact]
+    public async Task ProductionStyleHttpsListenersNegotiateTls13AndEnforceClientCertificates()
+    {
+        await using var host = await TestHost.StartAsync();
+
+        using var enrollmentClient = host.CreateEnrollmentClient();
+        var enrollmentResponse = await enrollmentClient.GetAsync("/v1/identity");
+        Assert.Equal(HttpStatusCode.NotFound, enrollmentResponse.StatusCode);
+
+        using var approvedClient = host.CreateMtlsRouteClient(host.ApprovedClientCertificate);
+        var identity = await approvedClient.GetAsync("/v1/identity");
+        Assert.Equal(HttpStatusCode.OK, identity.StatusCode);
+
+        using var missingCertificateClient = host.CreateMtlsRouteClient(null);
+        await Assert.ThrowsAnyAsync<Exception>(() => missingCertificateClient.GetAsync("/v1/identity"));
+
+        using var untrustedClient = host.CreateMtlsRouteClient(host.UntrustedClientCertificate);
+        await Assert.ThrowsAnyAsync<Exception>(() => untrustedClient.GetAsync("/v1/identity"));
+    }
+
+    [Fact]
     public async Task MtlsHandshakeAcceptsRegisteredClientCertificate()
     {
         await using var host = await TestHost.StartAsync();
@@ -210,8 +230,28 @@ public sealed class EnrollmentHttpIntegrationTests
             builder.WebHost.ConfigureKestrel(options =>
             {
                 options.AddServerHeader = false;
-                options.Listen(IPAddress.Loopback, mtlsPort);
-                options.Listen(IPAddress.Loopback, enrollmentPort);
+                options.Listen(IPAddress.Loopback, mtlsPort, listen =>
+                {
+                    listen.UseHttps(https =>
+                    {
+                        https.ServerCertificate = serverCertificate;
+                        https.SslProtocols = SslProtocols.Tls13;
+                        https.ClientCertificateMode =
+                            Microsoft.AspNetCore.Server.Kestrel.Https.ClientCertificateMode.RequireCertificate;
+                        https.ClientCertificateValidation = (certificate, _, _) =>
+                            certificate is not null && certificatePolicy.Validate(certificate);
+                    });
+                });
+                options.Listen(IPAddress.Loopback, enrollmentPort, listen =>
+                {
+                    listen.UseHttps(https =>
+                    {
+                        https.ServerCertificate = serverCertificate;
+                        https.SslProtocols = SslProtocols.Tls13;
+                        https.ClientCertificateMode =
+                            Microsoft.AspNetCore.Server.Kestrel.Https.ClientCertificateMode.NoCertificate;
+                    });
+                });
             });
 
             var app = builder.Build();
@@ -240,8 +280,29 @@ public sealed class EnrollmentHttpIntegrationTests
             return id;
         }
 
-        public HttpClient CreateEnrollmentClient() => CreateHttpClient(EnrollmentPort);
-        public HttpClient CreateMtlsRouteClient() => CreateHttpClient(MtlsPort);
+        public HttpClient CreateEnrollmentClient() => CreateHttpsClient(EnrollmentPort, null);
+        public HttpClient CreateMtlsRouteClient(X509Certificate2? certificate = null) =>
+            CreateHttpsClient(MtlsPort, certificate);
+
+        private HttpClient CreateHttpsClient(int port, X509Certificate2? clientCertificate)
+        {
+            var handler = new HttpClientHandler
+            {
+                SslProtocols = SslProtocols.Tls13,
+                ServerCertificateCustomValidationCallback = (_, certificate, _, errors) =>
+                    certificate is not null &&
+                    (errors & SslPolicyErrors.RemoteCertificateNameMismatch) == 0 &&
+                    string.Equals(certificate.GetCertHashString(), _serverCertificate.GetCertHashString(),
+                        StringComparison.OrdinalIgnoreCase)
+            };
+            if (clientCertificate is not null)
+                handler.ClientCertificates.Add(clientCertificate);
+            return new HttpClient(handler)
+            {
+                BaseAddress = new Uri($"https://localhost:{port}"),
+                Timeout = TimeSpan.FromSeconds(10)
+            };
+        }
 
         public async Task<(bool Accepted, SslProtocols Protocol, string Error, bool PolicyRejected)> RunMtlsHandshakeAsync(
             X509Certificate2? clientCertificate)
