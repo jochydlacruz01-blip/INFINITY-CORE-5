@@ -14,12 +14,11 @@ import java.net.ConnectException
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.URL
-import java.security.MessageDigest
+import java.net.UnknownHostException
 import java.time.Instant
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLException
 import org.json.JSONObject
-import android.util.Base64
 
 /**
  * Resumes the exact encrypted CONNECT request after process death or a connectivity interruption.
