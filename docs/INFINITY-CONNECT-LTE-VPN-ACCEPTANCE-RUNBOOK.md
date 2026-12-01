@@ -76,7 +76,7 @@ Ejecutar con solicitudes/dispositivos de prueba separados y registrar el resulta
 | Certificado no confiable | Presentar certificado de CA ajena | Fallo de handshake mTLS |
 | Rutas cruzadas | Llamar endpoint de identidad en puerto enrollment y endpoint enrollment en puerto principal | HTTP 404 cuando la conexión TLS del listener principal se autentica correctamente |
 | Redirección | Simular respuesta 3xx en entorno controlado | Android no sigue la redirección ni acepta éxito |
-| Pérdida de VPN/LTE | Interrumpir temporalmente conectividad y restaurarla | La app recupera el estado sin duplicar solicitud ni reutilizar nonce; documentar comportamiento real |
+| Pérdida de VPN/LTE | Interrumpir temporalmente conectividad y restaurarla durante el polling | Actualmente la reanudación tras cierre de proceso/pérdida de red no está implementada; registrar la limitación y NO aprobar aceptación hasta implementar y probar recuperación por RequestId sin reenviar el challenge |
 
 No generar deliberadamente certificados maliciosos ni manipular CA de producción. Las pruebas negativas se realizan con certificados y solicitudes desechables.
 
@@ -96,7 +96,7 @@ La prueba física se considera aprobada únicamente si:
 - No aparecen secretos ni material criptográfico sensible en logs.
 - Se conserva evidencia reproducible con fecha UTC, versiones, SHA y resultados.
 
-Cualquier incumplimiento bloquea la aceptación. No se relajan TLS, pinning, SAN, firewall ni políticas para conseguir un resultado verde.
+Cualquier incumplimiento bloquea la aceptación. No se relajan TLS, pinning, SAN, firewall ni políticas para conseguir un resultado verde. La reanudación segura del polling tras pérdida de red/cierre de proceso (hallazgo IC-08 del informe de seguridad) debe implementarse y probarse antes de declarar aprobada la aceptación LTE↔VPN.
 
 ## 8. Plantilla de evidencia (sin secretos)
 
