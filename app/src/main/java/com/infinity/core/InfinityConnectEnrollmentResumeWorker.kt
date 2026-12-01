@@ -190,26 +190,33 @@ internal class InfinityConnectEnrollmentResumeWorker(
             initialDelayMillis: Long = 0L,
             replaceExisting: Boolean = false
         ) {
-            val store = InfinityConnectPendingEnrollmentStore(context.applicationContext)
-            val record = store.load() ?: return
-            if (!store.hasEncryptedSubmission()) return
-            if (record.expiresAtEpochMillis <= System.currentTimeMillis()) {
-                store.clear()
-                return
+            // The encrypted checkpoint is the durable source of truth. A scheduler
+            // initialization/database failure must never abort the foreground POST
+            // after that checkpoint has been committed; a later panel entry can retry.
+            try {
+                val store = InfinityConnectPendingEnrollmentStore(context.applicationContext)
+                val record = store.load() ?: return
+                if (!store.hasEncryptedSubmission()) return
+                if (record.expiresAtEpochMillis <= System.currentTimeMillis()) {
+                    store.clear()
+                    return
+                }
+                val request = OneTimeWorkRequestBuilder<InfinityConnectEnrollmentResumeWorker>()
+                    .setConstraints(
+                        Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                    )
+                    .setInitialDelay(initialDelayMillis.coerceAtLeast(0L), java.util.concurrent.TimeUnit.MILLISECONDS)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
+                WorkManager.getInstance(context.applicationContext)
+                    .enqueueUniqueWork(
+                        UNIQUE_WORK,
+                        if (replaceExisting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+                        request
+                    )
+            } catch (error: Exception) {
+                android.util.Log.w("InfinityConnectResume", "Unable to schedule encrypted enrollment recovery; checkpoint remains available.", error)
             }
-            val request = OneTimeWorkRequestBuilder<InfinityConnectEnrollmentResumeWorker>()
-                .setConstraints(
-                    Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-                )
-                .setInitialDelay(initialDelayMillis.coerceAtLeast(0L), java.util.concurrent.TimeUnit.MILLISECONDS)
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
-                .build()
-            WorkManager.getInstance(context.applicationContext)
-                .enqueueUniqueWork(
-                    UNIQUE_WORK,
-                    if (replaceExisting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
-                    request
-                )
         }
     }
 }
