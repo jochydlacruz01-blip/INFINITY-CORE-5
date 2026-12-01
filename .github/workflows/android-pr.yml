@@ -98,6 +98,17 @@ jobs:
       - name: Run Debug and Release unit tests
         run: gradle -PINFINITY_BUILD_FREERDP_NATIVE=true compileDebugAndroidTestKotlin testDebugUnitTest testReleaseUnitTest --no-parallel --max-workers=2 --stacktrace
 
+      - name: Run CONNECT and Android instrumentation tests on API 35 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: arm64-v8a
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
+          script: gradle -PINFINITY_BUILD_FREERDP_NATIVE=true connectedDebugAndroidTest --no-parallel --max-workers=2 --stacktrace
+
       - name: Run Android lint for Debug and Release
         run: gradle -PINFINITY_BUILD_FREERDP_NATIVE=true lintDebug lintRelease --no-parallel --max-workers=2 --stacktrace
 
