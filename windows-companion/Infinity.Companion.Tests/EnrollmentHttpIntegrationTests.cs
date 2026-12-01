@@ -8,7 +8,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 public sealed class EnrollmentHttpIntegrationTests
@@ -108,7 +107,6 @@ public sealed class EnrollmentHttpIntegrationTests
             X509Certificate2 serverCertificate,
             X509Certificate2 approvedClientCertificate,
             X509Certificate2 untrustedClientCertificate,
-            ClientCertificatePolicy certificatePolicy,
             EnrollmentRequestStore store,
             ManualTimeProvider time,
             int enrollmentPort,
@@ -130,7 +128,6 @@ public sealed class EnrollmentHttpIntegrationTests
         public ManualTimeProvider Time { get; }
         public int EnrollmentPort { get; }
         public int MtlsPort { get; }
-        public Guid CompanionId { get; } = Guid.NewGuid();
         public byte[] ApprovedChainMarker { get; } =
             new byte[] { 0x30, 0x82, 0x01, 0x0A, 0x49, 0x4E, 0x46, 0x49, 0x4E, 0x49, 0x54, 0x59 };
 
@@ -212,7 +209,7 @@ public sealed class EnrollmentHttpIntegrationTests
             await app.StartAsync();
 
             return new TestHost(app, temporaryDirectory, ca, serverCertificate,
-                approvedClientCertificate, untrustedClientCertificate, certificatePolicy,
+                approvedClientCertificate, untrustedClientCertificate,
                 store, time, enrollmentPort, mtlsPort);
         }
 
