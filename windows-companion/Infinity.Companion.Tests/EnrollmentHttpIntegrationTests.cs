@@ -176,10 +176,7 @@ public sealed class EnrollmentHttpIntegrationTests
             serverRequest.CertificateExtensions.Add(san.Build());
             using var generatedServerCertificate =
                 serverRequest.CreateSelfSigned(now.AddMinutes(-5), now.AddDays(7));
-            var serverCertificate = new X509Certificate2(
-                generatedServerCertificate.Export(X509ContentType.Pfx, "infinity-test-password"),
-                "infinity-test-password",
-                X509KeyStorageFlags.EphemeralKeySet | X509KeyStorageFlags.Exportable);
+            var serverCertificate = PersistPrivateKey(generatedServerCertificate);
             if (!serverCertificate.HasPrivateKey)
                 throw new InvalidOperationException("The test TLS server certificate has no private key.");
 
@@ -351,7 +348,25 @@ public sealed class EnrollmentHttpIntegrationTests
             request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
             using var publicCertificate = request.Create(
                 issuer, now.AddMinutes(-5), now.AddDays(7), RandomNumberGenerator.GetBytes(16));
-            return publicCertificate.CopyWithPrivateKey(key);
+            using var certificateWithKey = publicCertificate.CopyWithPrivateKey(key);
+            return PersistPrivateKey(certificateWithKey);
+        }
+
+        private static X509Certificate2 PersistPrivateKey(X509Certificate2 certificate)
+        {
+            const string password = "infinity-test-key-storage";
+            var pfx = certificate.Export(X509ContentType.Pfx, password);
+            try
+            {
+                return new X509Certificate2(
+                    pfx, password,
+                    X509KeyStorageFlags.UserKeySet | X509KeyStorageFlags.PersistKeySet |
+                    X509KeyStorageFlags.Exportable);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(pfx);
+            }
         }
 
         private static int GetFreePort()
