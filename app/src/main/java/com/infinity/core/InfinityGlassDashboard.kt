@@ -159,7 +159,7 @@ internal fun InfinityGlassDashboard(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GlassWorkspaceChip("PRINCIPAL", workspace == 1) { onWorkspaceChange(1) }
                         GlassWorkspaceChip("TRABAJO", workspace == 2) { onWorkspaceChange(2) }
                         GlassWorkspaceChip("PERSONAL", workspace == 3) { onWorkspaceChange(3) }
@@ -351,9 +351,9 @@ private fun GlassQuickPanel(modifier: Modifier, onOpenWindow: (String) -> Unit) 
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text("ACCESO RÁPIDO", color = GlassCyan, fontSize = 10.sp, fontWeight = FontWeight.Black)
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 listOf("Archivos" to "files", "Notas" to "notes", "Apps" to "apps", "Ajustes" to "settings").forEach { (name, id) ->
-                    OutlinedButton(onClick = { onOpenWindow(id) }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { onOpenWindow(id) }, modifier = Modifier.widthIn(min = 76.dp)) {
                         Text(name, fontSize = 8.sp, maxLines = 1)
                     }
                 }
