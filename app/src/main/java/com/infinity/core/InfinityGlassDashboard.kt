@@ -77,7 +77,7 @@ internal fun InfinityGlassDashboard(
         Row(Modifier.fillMaxSize()) {
             if (wide) {
                 GlassSidebar(
-                    onHome = onShowDesktop,
+                    onHome = { onWorkspaceChange(workspace) },
                     onProjects = { onOpenWindow("apps") },
                     onComponents = { onOpenWindow("files") },
                     onSettings = onOpenControl,
@@ -95,7 +95,7 @@ internal fun InfinityGlassDashboard(
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GlassNavChip("⌂", "Inicio", true, onShowDesktop)
+                        GlassNavChip("⌂", "Inicio", true) { onWorkspaceChange(workspace) }
                         GlassNavChip("▦", "Proyectos", false) { onOpenWindow("apps") }
                         GlassNavChip("▤", "Componentes", false) { onOpenWindow("files") }
                         GlassNavChip("⚙", "Configuración", false, onOpenControl)
