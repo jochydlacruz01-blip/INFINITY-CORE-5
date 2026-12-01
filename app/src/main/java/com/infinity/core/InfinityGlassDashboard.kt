@@ -76,10 +76,12 @@ internal fun InfinityGlassDashboard(
             .background(Brush.linearGradient(listOf(Color(0xFF071326), Color(0xFF10264A), Color(0xFF160F35))))
     ) {
         val wide = maxWidth >= 760.dp
+        val large = maxWidth >= 1200.dp
         val compact = maxWidth < 420.dp
         Row(Modifier.fillMaxSize()) {
             if (wide) {
                 GlassSidebar(
+                    sidebarWidth = if (large) 224.dp else 194.dp,
                     onHome = { onWorkspaceChange(workspace) },
                     onProjects = { onOpenWindow("apps") },
                     onComponents = { onOpenWindow("files") },
@@ -109,19 +111,19 @@ internal fun InfinityGlassDashboard(
                 }
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                        .padding(horizontal = if (compact) 12.dp else 20.dp)
-                        .padding(top = if (wide) 16.dp else 10.dp, bottom = 104.dp),
-                    verticalArrangement = Arrangement.spacedBy(13.dp)
+                        .padding(horizontal = when { compact -> 12.dp; large -> 28.dp; else -> 20.dp })
+                        .padding(top = when { large -> 22.dp; wide -> 16.dp; else -> 10.dp }, bottom = if (large) 112.dp else 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (large) 16.dp else 13.dp)
                 ) {
                     GlassTopHeader(workspace, onWorkspaceChange, compact)
-                    GlassHero(compact, onShowDesktop)
+                    GlassHero(compact, onShowDesktop, expanded = large)
                     if (wide) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            GlassActivityGraph(Modifier.weight(1.45f))
+                            GlassActivityGraph(Modifier.weight(1.45f), expanded = large)
                             GlassSystemCard(Modifier.weight(1f), onOpenOrbit)
                         }
                     } else {
-                        GlassActivityGraph(Modifier.fillMaxWidth())
+                        GlassActivityGraph(Modifier.fillMaxWidth(), expanded = large)
                         GlassSystemCard(Modifier.fillMaxWidth(), onOpenOrbit)
                     }
                     Text("MÓDULOS PRINCIPALES", color = GlassCyan, fontSize = 10.sp,
@@ -184,12 +186,13 @@ internal fun InfinityGlassDashboard(
 
 @Composable
 private fun GlassSidebar(
+    sidebarWidth: androidx.compose.ui.unit.Dp,
     onHome: () -> Unit, onProjects: () -> Unit, onComponents: () -> Unit,
     onSettings: () -> Unit, onInsights: () -> Unit, onProfile: () -> Unit,
     onSupport: () -> Unit, onExit: () -> Unit
 ) {
     Column(
-        Modifier.width(194.dp).fillMaxHeight().background(Color(0xD9081830))
+        Modifier.width(sidebarWidth).fillMaxHeight().background(Color(0xD9081830))
             .border(1.dp, Color(0x553CAFFF)).padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -265,17 +268,17 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
 }
 
 @Composable
-private fun GlassHero(compact: Boolean, onOpenDesktop: () -> Unit) {
+private fun GlassHero(compact: Boolean, onOpenDesktop: () -> Unit, expanded: Boolean = false) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Box(Modifier.fillMaxWidth().background(
             Brush.linearGradient(listOf(Color(0xEE173F6C), Color(0xCC24204E), Color(0xDD111B35)))
-        ).padding(if (compact) 15.dp else 21.dp)) {
+        ).padding(when { compact -> 15.dp; expanded -> 27.dp; else -> 21.dp })) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("∞  INFINITY GLASS", color = GlassCyan, fontSize = 10.sp,
                     fontWeight = FontWeight.Black, letterSpacing = 2.sp)
                 Text("Tu mundo digital,\nsin límites.", color = GlassText,
-                    fontSize = if (compact) 22.sp else 30.sp, fontWeight = FontWeight.Black, lineHeight = 34.sp)
+                    fontSize = when { compact -> 22.sp; expanded -> 36.sp; else -> 30.sp }, fontWeight = FontWeight.Black, lineHeight = if (expanded) 40.sp else 34.sp)
                 Text("Accede a tu escritorio, herramientas y conexiones desde un solo lugar.",
                     color = GlassMuted, fontSize = 10.sp)
                 Button(onClick = onOpenDesktop) { Text("ABRIR ESCRITORIO  →", fontSize = 10.sp) }
@@ -285,7 +288,7 @@ private fun GlassHero(compact: Boolean, onOpenDesktop: () -> Unit) {
 }
 
 @Composable
-private fun GlassActivityGraph(modifier: Modifier) {
+private fun GlassActivityGraph(modifier: Modifier, expanded: Boolean = false) {
     Card(modifier, shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Column(Modifier.padding(13.dp)) {
@@ -293,7 +296,7 @@ private fun GlassActivityGraph(modifier: Modifier) {
             Text("Actividad visual", color = GlassText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text("Visualización decorativa; las métricas reales se consultan en ORBIT.",
                 color = GlassMuted, fontSize = 9.sp)
-            Canvas(Modifier.fillMaxWidth().height(82.dp).padding(top = 8.dp)) {
+            Canvas(Modifier.fillMaxWidth().height(if (expanded) 104.dp else 82.dp).padding(top = 8.dp)) {
                 val path = Path().apply {
                     moveTo(0f, size.height * .72f)
                     cubicTo(size.width * .13f, size.height * .08f, size.width * .18f, size.height * .95f, size.width * .31f, size.height * .5f)
