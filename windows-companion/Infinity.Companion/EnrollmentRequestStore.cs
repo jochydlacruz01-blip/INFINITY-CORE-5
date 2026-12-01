@@ -61,8 +61,11 @@ internal sealed class EnrollmentRequestStore
         DateTimeOffset challengeExpiresAtUtc,
         DateTimeOffset requestExpiresAtUtc)
     {
+        if (deviceId is null || !DeviceIdPattern.IsMatch(deviceId))
+            return false;
+
         var now = _timeProvider.GetUtcNow();
-        if (requestId == Guid.Empty || !DeviceIdPattern.IsMatch(deviceId ?? "") ||
+        if (requestId == Guid.Empty ||
             challengePayload.IsEmpty || challengePayload.Length > EnrollmentPairingChallengeV1.MaxPayloadBytes ||
             csrDer.IsEmpty || csrDer.Length > MaxCsrBytes ||
             proofSignature.Length is < 8 or > MaxProofBytes ||
