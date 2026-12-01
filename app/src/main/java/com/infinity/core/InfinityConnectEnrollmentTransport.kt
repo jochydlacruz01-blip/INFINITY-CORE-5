@@ -84,6 +84,11 @@ internal class InfinityConnectEnrollmentTransport(
         require(checkpointStore.save(checkpoint, requestBody)) {
             "No se pudo guardar de forma cifrada la solicitud pendiente; no se enviará por red."
         }
+        // Arm recovery before networking; the foreground flow has up to 30 minutes.
+        InfinityConnectEnrollmentResumeWorker.scheduleIfPending(
+            context.applicationContext,
+            initialDelayMillis = 31L * 60L * 1_000L
+        )
 
         try {
             val submit = open(base, "/v1/enrollment/requests", tls)
