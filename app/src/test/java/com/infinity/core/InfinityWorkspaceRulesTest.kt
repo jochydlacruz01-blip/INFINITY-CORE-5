@@ -117,6 +117,7 @@ class InfinityWorkspaceRulesTest {
         assertNotEquals(baseline, infinityWindowSnapshotKey(listOf(files.copy(minimized = true), notes)))
         assertNotEquals(baseline, infinityWindowSnapshotKey(listOf(files.copy(workspace = 2), notes)))
         assertNotEquals(baseline, infinityWindowSnapshotKey(listOf(files.copy(maximized = true), notes)))
+        assertNotEquals(baseline, infinityWindowSnapshotKey(listOf(files.copy(appPackageName = "com.example.productivity"), notes)))
     }
 
     @Test fun emptyWindowSnapshotKeyIsStable() {

@@ -54,8 +54,10 @@ internal fun InfinityInternalWebAppWindow(
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val target = request.url
+                    val targetPort = if (target.port == -1 && target.scheme.equals("https", true)) 443 else target.port
+                    val originPort = if (origin.port == -1 && origin.scheme.equals("https", true)) 443 else origin.port
                     val sameOrigin = target.scheme.equals("https", true) &&
-                        target.host.equals(origin.host, true) && target.port == origin.port
+                        target.host.equals(origin.host, true) && targetPort == originPort
                     if (sameOrigin) return false
                     if (target.scheme.equals("https", true)) {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, target)) }
@@ -75,9 +77,6 @@ internal fun InfinityInternalWebAppWindow(
     }
     AndroidView(
         factory = { webView },
-        modifier = modifier,
-        update = { view ->
-            if (view.url != safeUrl && view.url != "about:blank") view.loadUrl(safeUrl)
-        }
+        modifier = modifier
     )
 }
