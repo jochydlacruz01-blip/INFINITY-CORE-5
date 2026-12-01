@@ -15,11 +15,11 @@ public sealed class CompanionSettingsTests
     }
 
     [Fact]
-    public void EnrollmentPortRejectsOverflow()
+    public void EnrollmentPortRejectsInvalidPrimaryPort()
     {
         var settings = CreateSettings(65535);
 
-        Assert.Throws<OverflowException>(() => _ = settings.EnrollmentPort);
+        Assert.Throws<InvalidOperationException>(() => _ = settings.EnrollmentPort);
     }
 
     private static CompanionSettings CreateSettings(int port) =>

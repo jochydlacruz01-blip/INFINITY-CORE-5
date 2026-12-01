@@ -12,7 +12,16 @@ public sealed record CompanionSettings(
     string ServerCertificatePassword)
 {
     // The signed QR V2 locator carries the primary API port; the enrollment-only listener is fixed at port + 1.
-    public int EnrollmentPort => checked(Port + 1);
+    public int EnrollmentPort
+    {
+        get
+        {
+            if (Port is < 1024 or > 65534)
+                throw new InvalidOperationException("The primary API port must be between 1024 and 65534 so the enrollment listener can use the next port.");
+            return checked(Port + 1);
+        }
+    }
+
     public static CompanionSettings LoadFromEnvironment()
     {
         var bindText = Required("INFINITY_BIND_ADDRESS");
