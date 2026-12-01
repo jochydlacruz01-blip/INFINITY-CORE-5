@@ -698,6 +698,15 @@ internal class InfinityConnectMtlsTransport(
         }
     }
 
+    /** TLS server authentication for the isolated enrollment listener; deliberately sends no client certificate. */
+    internal fun createEnrollmentBootstrapTlsContext(trustedServerSha256: String): SSLContext {
+        val serverPin = normalizePin(trustedServerSha256)
+            ?: throw IllegalArgumentException("A valid Windows server SHA-256 fingerprint is required.")
+        return SSLContext.getInstance("TLSv1.3").apply {
+            init(null, arrayOf<TrustManager>(PinnedServerTrustManager(serverPin)), null)
+        }
+    }
+
     private fun openMtlsConnection(
         endpoint: String,
         clientKeyAlias: String,

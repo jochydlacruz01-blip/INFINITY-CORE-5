@@ -59,6 +59,9 @@ internal fun InfinityConnectEnrollmentPanel(
     var expectedServerId by remember { mutableStateOf(prefs.getString("server_id", "") ?: "") }
     var scannedPairingQr by remember { mutableStateOf<InfinityConnectPairingQrV1.Envelope?>(null) }
     var pendingPairingRequest by remember { mutableStateOf<ByteArray?>(null) }
+    var onlineEnrollmentRequest by remember { mutableStateOf<ByteArray?>(null) }
+    var onlineEnrollmentRequestId by remember { mutableStateOf("") }
+    var onlineEnrollmentState by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Enrolamiento pendiente. Todavía no hay una identidad Windows verificada.") }
     var busy by remember { mutableStateOf(false) }
     var confirmForget by remember { mutableStateOf(false) }
@@ -277,12 +280,10 @@ internal fun InfinityConnectEnrollmentPanel(
                                         transcript.fill(0)
                                     }
                                     try {
-                                        InfinityConnectPairingQrV1.createRequestPackage(
-                                            envelope,
-                                            clientDeviceId,
-                                            csr,
-                                            proof
+                                        val requestPackage = InfinityConnectPairingQrV1.createRequestPackage(
+                                            envelope, clientDeviceId, csr, proof
                                         )
+                                        requestPackage
                                     } finally {
                                         csr.fill(0)
                                         proof.fill(0)
@@ -291,7 +292,11 @@ internal fun InfinityConnectEnrollmentPanel(
                             }
                             busy = false
                             if (result.isSuccess) {
-                                pendingPairingRequest = result.getOrThrow()
+                                val generated = result.getOrThrow()
+                                pendingPairingRequest = generated
+                                onlineEnrollmentRequest = generated.copyOf()
+                                onlineEnrollmentRequestId = envelope.challenge.requestId.toString()
+                                onlineEnrollmentState = "Solicitud creada; todavía no enviada."
                                 caPin = envelope.challenge.caSha256.joinToString("") { "%02X".format(it) }
                                 prefs.edit().putString("ca_pin", caPin).apply()
                                 createPairingRequestLauncher.launch("infinity-${clientDeviceId}.infpair")
@@ -308,6 +313,84 @@ internal fun InfinityConnectEnrollmentPanel(
                 onClick = { installChainLauncher.launch(arrayOf("application/octet-stream", "application/pkix-cert")) },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("3 · Instalar cadena de certificado emitida") }
+            OutlinedButton(
+                enabled = !busy && onlineEnrollmentRequest != null &&
+                    scannedPairingQr?.connectionDescriptor != null &&
+                    companionPort.toIntOrNull()?.let { it in 1024..65534 } == true &&
+                    companionHost.isNotBlank() && serverPin.replace(":", "").replace(" ", "").matches(Regex("[A-Fa-f0-9]{64}")),
+                onClick = {
+                    val requestBytes = onlineEnrollmentRequest
+                    if (requestBytes == null || scannedPairingQr == null) {
+                        status = "Genera primero la solicitud firmada y escanea el QR V2."
+                    } else {
+                        scope.launch {
+                            busy = true
+                            status = "Enviando solicitud por HTTPS aislado; Windows deberá aprobarla localmente..."
+                            val result = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    InfinityConnectOnlineEnrollmentTransport().submit(
+                                        companionHost.trim(), companionPort.toInt() + 1, serverPin,
+                                        onlineEnrollmentRequestId, clientDeviceId, requestBytes
+                                    )
+                                }
+                            }
+                            busy = false
+                            if (result.isSuccess) {
+                                onlineEnrollmentRequest?.fill(0)
+                                onlineEnrollmentRequest = null
+                                onlineEnrollmentState = "Pendiente de aprobación local en Windows."
+                                status = "Windows recibió la solicitud. La aprobación solo puede realizarse desde la consola local."
+                            } else status = infinityConnectSafeFailure("Enviar enrolamiento online", result.exceptionOrNull())
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("3 · Enviar solicitud online a Windows") }
+            if (onlineEnrollmentRequestId.isNotBlank()) {
+                Text("Solicitud online: $onlineEnrollmentRequestId · $onlineEnrollmentState",
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(
+                    enabled = !busy && onlineEnrollmentRequest == null,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            status = "Consultando aprobación local en Windows..."
+                            val result = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val transport = InfinityConnectOnlineEnrollmentTransport()
+                                    val current = transport.status(
+                                        companionHost.trim(), companionPort.toInt() + 1, serverPin,
+                                        onlineEnrollmentRequestId, clientDeviceId
+                                    )
+                                    if (current.state == "approved") {
+                                        val chain = transport.downloadCertificateChain(
+                                            companionHost.trim(), companionPort.toInt() + 1, serverPin,
+                                            onlineEnrollmentRequestId, clientDeviceId, current.csrSha256
+                                        )
+                                        try {
+                                            InfinityConnectClientCertificateInstaller().install(
+                                                CONNECT_CLIENT_KEY_ALIAS, chain, caPin
+                                            )
+                                        } finally { chain.fill(0) }
+                                    }
+                                    current
+                                }
+                            }
+                            busy = false
+                            if (result.isSuccess) {
+                                val current = result.getOrThrow()
+                                onlineEnrollmentState = current.state
+                                status = when (current.state) {
+                                    "approved" -> "Windows aprobó localmente la tablet. Certificado validado e instalado en Android Keystore."
+                                    "rejected" -> "Windows rechazó la solicitud desde su consola local."
+                                    else -> "La solicitud continúa pendiente. No se ha instalado ningún certificado."
+                                }
+                            } else status = infinityConnectSafeFailure("Consultar aprobación", result.exceptionOrNull())
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("4 · Consultar aprobación e instalar certificado") }
+            }
 
             OutlinedTextField(
                 value = companionHost,
