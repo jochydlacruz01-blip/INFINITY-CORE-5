@@ -1558,11 +1558,11 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                             val newPosition = infinityDesktopIconGridOffset(
                                                 desktopItems.lastIndex,
                                                 with(density) { maxW.toPx() },
-                                                with(density) { 116.dp.toPx() },
-                                                with(density) { 150.dp.toPx() },
-                                                horizontalGap = with(density) { 12.dp.toPx() },
-                                                verticalGap = with(density) { 14.dp.toPx() },
-                                                topInset = with(density) { 118.dp.toPx() }
+                                                with(density) { desktopMetrics.itemWidthDp.dp.toPx() },
+                                                with(density) { desktopMetrics.itemHeightDp.dp.toPx() },
+                                                horizontalGap = with(density) { desktopMetrics.horizontalGapDp.dp.toPx() },
+                                                verticalGap = with(density) { desktopMetrics.verticalGapDp.dp.toPx() },
+                                                topInset = with(density) { desktopMetrics.topInsetDp.dp.toPx() }
                                             )
                                             iconOffsets[shortcutId] = newPosition
                                             prefs.edit()
