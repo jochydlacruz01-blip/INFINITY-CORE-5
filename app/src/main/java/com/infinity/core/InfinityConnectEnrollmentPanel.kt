@@ -61,6 +61,7 @@ internal fun InfinityConnectEnrollmentPanel(
     var pendingPairingRequest by remember { mutableStateOf<ByteArray?>(null) }
     var onlineEnrollmentRequest by remember { mutableStateOf<ByteArray?>(null) }
     var onlineEnrollmentRequestId by remember { mutableStateOf("") }
+    var onlineEnrollmentCsrSha256 by remember { mutableStateOf("") }
     var onlineEnrollmentState by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Enrolamiento pendiente. Todavía no hay una identidad Windows verificada.") }
     var busy by remember { mutableStateOf(false) }
@@ -283,7 +284,9 @@ internal fun InfinityConnectEnrollmentPanel(
                                         val requestPackage = InfinityConnectPairingQrV1.createRequestPackage(
                                             envelope, clientDeviceId, csr, proof
                                         )
-                                        requestPackage
+                                        val csrHash = java.security.MessageDigest.getInstance("SHA-256")
+                                            .digest(csr).joinToString("") { "%02X".format(it) }
+                                        requestPackage to csrHash
                                     } finally {
                                         csr.fill(0)
                                         proof.fill(0)
@@ -293,9 +296,10 @@ internal fun InfinityConnectEnrollmentPanel(
                             busy = false
                             if (result.isSuccess) {
                                 val generated = result.getOrThrow()
-                                pendingPairingRequest = generated
-                                onlineEnrollmentRequest = generated.copyOf()
+                                pendingPairingRequest = generated.first
+                                onlineEnrollmentRequest = generated.first.copyOf()
                                 onlineEnrollmentRequestId = envelope.challenge.requestId.toString()
+                                onlineEnrollmentCsrSha256 = generated.second
                                 onlineEnrollmentState = "Solicitud creada; todavía no enviada."
                                 caPin = envelope.challenge.caSha256.joinToString("") { "%02X".format(it) }
                                 prefs.edit().putString("ca_pin", caPin).apply()
@@ -362,6 +366,9 @@ internal fun InfinityConnectEnrollmentPanel(
                                         companionHost.trim(), companionPort.toInt() + 1, serverPin,
                                         onlineEnrollmentRequestId, clientDeviceId
                                     )
+                                    require(current.csrSha256.equals(onlineEnrollmentCsrSha256, ignoreCase = true)) {
+                                        "El certificado consultado no corresponde al CSR generado por esta tablet."
+                                    }
                                     if (current.state == "approved") {
                                         val chain = transport.downloadCertificateChain(
                                             companionHost.trim(), companionPort.toInt() + 1, serverPin,

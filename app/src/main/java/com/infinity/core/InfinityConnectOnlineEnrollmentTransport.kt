@@ -99,7 +99,7 @@ internal class InfinityConnectOnlineEnrollmentTransport(
                     }
                     output.toByteArray().toString(Charsets.UTF_8)
                 }.orEmpty()
-                throw IOException("Windows enrollment returned HTTP $code\${if (error.isBlank()) "" else ": $error"}")
+                throw IOException("Windows enrollment returned HTTP $code" + if (error.isBlank()) "" else ": $error")
             }
             val declared = connection.contentLengthLong
             require(declared == -1L || declared in 0..maxResponseBytes.toLong()) {
