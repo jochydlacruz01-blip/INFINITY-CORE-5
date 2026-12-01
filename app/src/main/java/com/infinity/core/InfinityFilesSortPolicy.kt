@@ -42,3 +42,18 @@ internal fun infinitySortFiles(
     }
     return sortedDirectories + sortedFiles
 }
+
+internal enum class InfinityFilesTypeFilter(val label: String) {
+    ALL("Todos"),
+    FOLDERS("Carpetas"),
+    FILES("Archivos")
+}
+
+internal fun infinityFilterFiles(
+    entries: List<InfinityFileSortEntry>,
+    filter: InfinityFilesTypeFilter
+): List<InfinityFileSortEntry> = when (filter) {
+    InfinityFilesTypeFilter.ALL -> entries
+    InfinityFilesTypeFilter.FOLDERS -> entries.filter { it.isDirectory }
+    InfinityFilesTypeFilter.FILES -> entries.filterNot { it.isDirectory }
+}
