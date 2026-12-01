@@ -31,6 +31,58 @@ public sealed class EnrollmentRequestStoreTests
     }
 
     [Fact]
+    public void ExactSubmissionRetryMatchesAfterPairingChallengeExpires()
+    {
+        var path = NewPath();
+        var time = new ManualTimeProvider(DateTimeOffset.Parse("2026-11-30T20:00:00Z"));
+        var id = Guid.NewGuid();
+        const string deviceId = "tablet-idempotent";
+        var challenge = Encoding.UTF8.GetBytes("{\"challenge\":\"original\"}");
+        var csr = new byte[] { 1, 3, 5, 7 };
+        var proof = new byte[] { 2, 4, 6, 8, 10, 12, 14, 16 };
+        var nonce = RandomNumberGenerator.GetBytes(32);
+        try
+        {
+            var store = new EnrollmentRequestStore(path, time);
+            Assert.True(store.TryCreatePending(id, deviceId, challenge, csr, proof, nonce,
+                time.GetUtcNow().AddMinutes(5), time.GetUtcNow().AddHours(24)));
+            Assert.True(store.TryCreatePending(id, deviceId, challenge, csr, proof, nonce,
+                time.GetUtcNow().AddMinutes(5), time.GetUtcNow().AddHours(24)));
+
+            time.Advance(TimeSpan.FromMinutes(6));
+            Assert.True(store.TryMatchExistingSubmission(
+                id, deviceId, challenge, csr, proof, nonce, out var snapshot));
+            Assert.Equal(EnrollmentRequestStatus.Pending, snapshot!.Status);
+            Assert.False(store.TryMatchExistingSubmission(
+                id, deviceId, challenge, new byte[] { 1, 3, 5, 8 }, proof, nonce, out _));
+            Assert.False(store.TryMatchExistingSubmission(
+                Guid.NewGuid(), deviceId, challenge, csr, proof, nonce, out _));
+        }
+        finally { DeletePath(path); }
+    }
+
+    [Fact]
+    public void SameRequestIdWithDifferentSubmissionIsRejected()
+    {
+        var path = NewPath();
+        var time = new ManualTimeProvider(DateTimeOffset.Parse("2026-11-30T20:00:00Z"));
+        var id = Guid.NewGuid();
+        var challenge = Encoding.UTF8.GetBytes("{\"challenge\":\"original\"}");
+        var nonce = RandomNumberGenerator.GetBytes(32);
+        try
+        {
+            var store = new EnrollmentRequestStore(path, time);
+            Assert.True(store.TryCreatePending(id, "tablet-idempotent-2", challenge,
+                new byte[] { 1, 2, 3 }, new byte[8], nonce,
+                time.GetUtcNow().AddMinutes(5), time.GetUtcNow().AddHours(24)));
+            Assert.False(store.TryCreatePending(id, "tablet-idempotent-2", challenge,
+                new byte[] { 1, 2, 4 }, new byte[8], nonce,
+                time.GetUtcNow().AddMinutes(5), time.GetUtcNow().AddHours(24)));
+        }
+        finally { DeletePath(path); }
+    }
+
+    [Fact]
     public void ExpiredPendingRequestCannotBeApprovedOrDownloaded()
     {
         var path = NewPath();
