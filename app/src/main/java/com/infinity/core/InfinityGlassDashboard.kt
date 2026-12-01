@@ -39,6 +39,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -218,7 +221,9 @@ private fun GlassSideItem(icon: String, label: String, selected: Boolean, onClic
         Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
             .background(if (selected) Brush.horizontalGradient(listOf(Color(0xCC1269C8), Color(0x6654BFFF))) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
             .border(if (selected) 1.dp else 0.dp, if (selected) GlassCyan else Color.Transparent, RoundedCornerShape(11.dp))
-            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 11.dp),
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(horizontal = 10.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(icon, color = if (selected) Color.White else GlassMuted, fontSize = 18.sp)
@@ -232,7 +237,9 @@ private fun GlassSideItem(icon: String, label: String, selected: Boolean, onClic
 private fun GlassNavChip(icon: String, label: String, selected: Boolean, onClick: () -> Unit) {
     Row(Modifier.clip(RoundedCornerShape(10.dp))
         .background(if (selected) Color(0xFF1265B7) else Color(0x44233D5F))
-        .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp),
+        .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(icon, color = GlassCyan, fontSize = 14.sp)
         Text(label, color = GlassText, fontSize = 9.sp, modifier = Modifier.padding(start = 5.dp), maxLines = 1)
@@ -304,7 +311,8 @@ private fun GlassActivityGraph(modifier: Modifier) {
 
 @Composable
 private fun GlassSystemCard(modifier: Modifier, onOpenOrbit: () -> Unit) {
-    Card(modifier.clickable(onClick = onOpenOrbit), shape = RoundedCornerShape(18.dp),
+    Card(modifier.clickable(role = Role.Button, onClick = onOpenOrbit)
+        .semantics { contentDescription = "Estado del sistema. Abrir ORBIT para consultar métricas reales" }, shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text("ESTADO DEL SISTEMA", color = GlassCyan, fontSize = 10.sp, fontWeight = FontWeight.Black)
@@ -318,7 +326,8 @@ private fun GlassSystemCard(modifier: Modifier, onOpenOrbit: () -> Unit) {
 @Composable
 private fun GlassModuleCard(title: String, subtitle: String, icon: String, tint: Color,
                             modifier: Modifier, onClick: () -> Unit) {
-    Card(modifier.clickable(onClick = onClick), shape = RoundedCornerShape(17.dp),
+    Card(modifier.clickable(role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = "$title. $subtitle" }, shape = RoundedCornerShape(17.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
@@ -340,7 +349,9 @@ private fun GlassWorkspaceChip(label: String, selected: Boolean, onClick: () -> 
     Box(Modifier.clip(RoundedCornerShape(12.dp))
         .background(if (selected) Color(0x5533BDEB) else Color(0x4420304A))
         .border(1.dp, if (selected) GlassCyan else GlassLine, RoundedCornerShape(12.dp))
-        .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp)) {
+        .clickable(role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = "$label, ${if (selected) "seleccionado" else "no seleccionado"}" }
+        .padding(horizontal = 12.dp, vertical = 9.dp)) {
         Text(label, color = if (selected) GlassCyan else GlassMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
     }
 }
@@ -364,7 +375,8 @@ private fun GlassQuickPanel(modifier: Modifier, onOpenWindow: (String) -> Unit) 
 
 @Composable
 private fun GlassNoticePanel(modifier: Modifier, onOpenSupport: () -> Unit) {
-    Card(modifier.clickable(onClick = onOpenSupport), shape = RoundedCornerShape(17.dp),
+    Card(modifier.clickable(role = Role.Button, onClick = onOpenSupport)
+        .semantics { contentDescription = "Centro de ayuda. Abrir soporte y diagnóstico" }, shape = RoundedCornerShape(17.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("CENTRO DE AYUDA", color = GlassCyan, fontSize = 10.sp, fontWeight = FontWeight.Black)
