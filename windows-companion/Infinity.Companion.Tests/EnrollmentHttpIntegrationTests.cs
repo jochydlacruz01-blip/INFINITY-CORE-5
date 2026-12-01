@@ -5,6 +5,7 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Connections.Features;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
@@ -205,7 +206,7 @@ public sealed class EnrollmentHttpIntegrationTests
                 options.Listen(IPAddress.Loopback, mtlsPort, listen => listen.UseHttps(https =>
                 {
                     https.ServerCertificate = serverCertificate;
-                    https.SslProtocols = SslProtocols.Tls13;
+                    https.SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13;
                     https.ClientCertificateMode = ClientCertificateMode.RequireCertificate;
                     https.ClientCertificateValidation = (certificate, _, _) =>
                         certificate is not null && certificatePolicy.Validate(certificate);
@@ -223,7 +224,11 @@ public sealed class EnrollmentHttpIntegrationTests
             app.UseMiddleware<ListenerIsolationMiddleware>(enrollmentPort, true);
             EnrollmentEndpointMapping.Map(app, store, new EnrollmentRateLimiter(time),
                 ca, caSha256, Guid.NewGuid());
-            app.MapGet("/v1/identity", () => Results.Ok(new { status = "authenticated" }));
+            app.MapGet("/v1/identity", (HttpContext context) =>
+            {
+                var tls = context.Features.Get<ITlsHandshakeFeature>();
+                return Results.Ok(new { status = "authenticated", protocol = tls?.Protocol.ToString() });
+            });
             await app.StartAsync();
 
             return new TestHost(app, temporaryDirectory, ca, serverCertificate,
@@ -266,7 +271,7 @@ public sealed class EnrollmentHttpIntegrationTests
                 ClientCertificateOptions = ClientCertificateOption.Manual,
                 UseProxy = false
             };
-            handler.SslProtocols = SslProtocols.Tls13;
+            handler.SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13;
             if (clientCertificate is not null)
                 handler.ClientCertificates.Add(clientCertificate);
             return new HttpClient(handler)
