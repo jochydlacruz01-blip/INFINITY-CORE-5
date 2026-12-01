@@ -87,7 +87,10 @@ fun InfinityAdvancedAutomationCard(
                 value = targetPackage,
                 onValueChange = {
                     targetPackage = it.trim()
-                    check(preferences.edit().putString("target_package", targetPackage).commit()) { "Unable to persist automation target" }
+                    // Text input fires on every keystroke. apply() updates the in-memory
+                    // preference immediately and persists asynchronously, avoiding disk I/O
+                    // on the Compose/UI thread; authorization changes remain synchronous.
+                    preferences.edit().putString("target_package", targetPackage).apply()
                 },
                 modifier = Modifier.fillMaxWidth().testTag("advanced-automation-package"),
                 label = { Text("Nombre de paquete Android") },
