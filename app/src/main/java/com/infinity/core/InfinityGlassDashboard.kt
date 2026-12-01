@@ -162,7 +162,7 @@ internal fun InfinityGlassDashboard(
                     if (compact) {
                         modules.forEachIndexed { index, entry ->
                             GlassModuleCard(entry.first.first, entry.first.second, entry.first.third, entry.second,
-                                Modifier.fillMaxWidth()) {
+                                Modifier.fillMaxWidth(), expanded = large) {
                                 when (index) {
                                     0 -> onShowDesktop()
                                     1 -> onOpenOrbit()
@@ -177,7 +177,7 @@ internal fun InfinityGlassDashboard(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             modules.forEachIndexed { index, entry ->
                                 GlassModuleCard(entry.first.first, entry.first.second, entry.first.third, entry.second,
-                                    Modifier.weight(1f)) {
+                                    Modifier.weight(1f), expanded = large) {
                                     when (index) {
                                         0 -> onShowDesktop()
                                         1 -> onOpenOrbit()
@@ -193,7 +193,7 @@ internal fun InfinityGlassDashboard(
                                 pair.forEach { entry ->
                                     val index = modules.indexOf(entry)
                                     GlassModuleCard(entry.first.first, entry.first.second, entry.first.third, entry.second,
-                                        Modifier.weight(1f)) {
+                                        Modifier.weight(1f), expanded = large) {
                                         when (index) {
                                             0 -> onShowDesktop()
                                             1 -> onOpenOrbit()
@@ -392,19 +392,19 @@ private fun GlassSystemCard(modifier: Modifier, onOpenOrbit: () -> Unit) {
 
 @Composable
 private fun GlassModuleCard(title: String, subtitle: String, icon: String, tint: Color,
-                            modifier: Modifier, onClick: () -> Unit) {
+                            modifier: Modifier, expanded: Boolean = false, onClick: () -> Unit) {
     Card(modifier.clickable(role = Role.Button, onClick = onClick)
         .semantics { contentDescription = "$title. $subtitle" }, shape = RoundedCornerShape(17.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
-        Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
+        Row(Modifier.fillMaxWidth().padding(if (expanded) 17.dp else 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(if (expanded) 54.dp else 42.dp).clip(RoundedCornerShape(13.dp))
                 .background(tint.copy(alpha = .16f)).border(1.dp, tint.copy(alpha = .6f), RoundedCornerShape(13.dp)),
                 contentAlignment = Alignment.Center) {
-                Text(icon, color = tint, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(icon, color = tint, fontSize = if (expanded) 27.sp else 22.sp, fontWeight = FontWeight.Bold)
             }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text(title, color = GlassText, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                Text(subtitle, color = GlassMuted, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, color = GlassText, fontSize = if (expanded) 12.sp else 10.sp, fontWeight = FontWeight.Black)
+                Text(subtitle, color = GlassMuted, fontSize = if (expanded) 10.sp else 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             Text("→", color = tint, fontSize = 20.sp)
         }
