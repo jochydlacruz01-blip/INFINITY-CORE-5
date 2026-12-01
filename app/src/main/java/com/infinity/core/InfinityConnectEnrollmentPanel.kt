@@ -223,6 +223,7 @@ fun InfinityConnectEnrollmentPanel() {
                                 require(host.none { it.isWhitespace() || it == '/' || it == '@' }) { "Host privado/VPN inválido." }
                                 val formattedHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
                                 InfinityConnectEnrollmentTransport().enroll(
+                                    context.applicationContext,
                                     "https://$formattedHost:$enrollmentPort/",
                                     serverPin, enrollmentCaDer!!, caPin, enrollmentChallenge!!,
                                     UUID.fromString(clientDeviceId).toString(),
