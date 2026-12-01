@@ -135,17 +135,7 @@ builder.WebHost.ConfigureKestrel(options =>
 
 var app = builder.Build();
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
-app.Use(async (context, next) =>
-{
-    var enrollmentListener = enrollmentEnabled && context.Connection.LocalPort == enrollmentPort;
-    var enrollmentPath = context.Request.Path.StartsWithSegments("/v1/enrollment");
-    if (enrollmentListener != enrollmentPath)
-    {
-        context.Response.StatusCode = StatusCodes.Status404NotFound;
-        return;
-    }
-    await next();
-});
+app.UseMiddleware<ListenerIsolationMiddleware>(enrollmentPort, enrollmentEnabled);
 app.Use(async (context, next) =>
 {
     context.Response.Headers.CacheControl = "no-store";
