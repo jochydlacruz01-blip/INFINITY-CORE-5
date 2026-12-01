@@ -134,11 +134,11 @@ internal fun InfinityGlassDashboard(
                             GlassModuleCard(entry.first.first, entry.first.second, entry.first.third, entry.second,
                                 Modifier.fillMaxWidth()) {
                                 when (index) {
-                                    0 -> onShowDesktop
-                                    1 -> onOpenOrbit
-                                    2 -> { onOpenWindow("connect") }
-                                    else -> onOpenAdvanced
-                                }.invoke()
+                                    0 -> onShowDesktop()
+                                    1 -> onOpenOrbit()
+                                    2 -> onOpenWindow("connect")
+                                    else -> onOpenAdvanced()
+                                }
                             }
                         }
                     } else {
@@ -149,11 +149,11 @@ internal fun InfinityGlassDashboard(
                                     GlassModuleCard(entry.first.first, entry.first.second, entry.first.third, entry.second,
                                         Modifier.weight(1f)) {
                                         when (index) {
-                                            0 -> onShowDesktop
-                                            1 -> onOpenOrbit
-                                            2 -> { onOpenWindow("connect") }
-                                            else -> onOpenAdvanced
-                                        }.invoke()
+                                            0 -> onShowDesktop()
+                                            1 -> onOpenOrbit()
+                                            2 -> onOpenWindow("connect")
+                                            else -> onOpenAdvanced()
+                                        }
                                     }
                                 }
                             }
