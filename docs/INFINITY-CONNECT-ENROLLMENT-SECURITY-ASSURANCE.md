@@ -117,7 +117,23 @@ El listener registra eventos estructurados sin incluir CSR, nonce, firma PoP, cl
 
 La aprobación/rechazo administrativa debe conservar además la salida de la herramienta local y los registros del sistema Windows. Los logs deben almacenarse con ACL restringidas, retención definida, sincronización horaria y protección contra modificación. No registrar tokens, claves ni datos privados.
 
-## 8. Operación en redes independientes
+## 8. Persistencia y recuperación del enrolamiento Android
+
+La revisión del flujo Android (InfinityConnectEnrollmentTransport.enroll) confirma que el cliente envía la solicitud y realiza polling cada 3 segundos durante un máximo de 30 minutos dentro de la misma operación. El almacén Windows mantiene la solicitud hasta su expiración (hasta 24 horas), pero Android no persiste actualmente el RequestId/DeviceId/CSR hash/fecha de expiración para reanudar la consulta tras cerrar el panel, terminar el proceso o perder la conectividad durante el polling. Si el transporte falla después de que Windows haya consumido el desafío, no debe asumirse que volver a enviar el mismo desafío sea válido: el nonce es de un solo uso.
+
+**Impacto:** una pérdida de LTE/VPN o la terminación de la app durante la espera puede dejar una solicitud Pending válida en Windows sin una vía Android de recuperación desde la UI. No es un bypass de autenticación, pero sí un problema de disponibilidad y experiencia operativa que bloquea la aceptación LTE↔VPN.
+
+**Cierre requerido antes de aceptación física:**
+1. Separar el envío inicial de la consulta de estado y exponer un RequestId solo después de validar la respuesta HTTP 202.
+2. Persistir de forma mínima y no secreta RequestId, DeviceId, CSR SHA-256, Companion ID y expiración UTC en almacenamiento privado Android.
+3. Implementar acción explícita “Reanudar solicitud pendiente” que consulte el RequestId existente; nunca volver a enviar CSR/PoP ni reutilizar el desafío consumido.
+4. Aplicar timeout/reintentos acotados solo a fallos transitorios de red/timeout/servidor; no reintentar errores de autenticación, configuración o estados terminales.
+5. Borrar el registro local solo tras estado terminal confirmado o expiración; conservar una indicación de error recuperable si la red se interrumpe.
+6. Añadir pruebas de unidad para persistencia, expiración, reanudación, solicitud terminal y no duplicación; probar cierre forzado y cambio LTE↔VPN en dispositivo real.
+
+No se debe persistir CSR completo, nonce, firma PoP, token de sesión, clave privada ni material de CA. La clave Android permanece en Android Keystore.
+
+## 9. Operación en redes independientes
 
 Escenario de aceptación pendiente:
 
@@ -130,7 +146,7 @@ Escenario de aceptación pendiente:
 
 No se ha ejecutado todavía una sesión física LTE↔VPN; no se afirma independencia de red probada.
 
-## 9. Hallazgos y acciones de cierre
+## 10. Hallazgos y acciones de cierre
 
 | ID | Hallazgo | Severidad | Acción requerida |
 |---|---|---|---|
@@ -140,16 +156,16 @@ No se ha ejecutado todavía una sesión física LTE↔VPN; no se afirma independ
 | IC-04 | Falta prueba E2E LTE Android ↔ Windows VPN | Alta | Ejecutar en tablet y PC reales, adjuntar logs anonimizados |
 | IC-05 | El flujo UI de enrolamiento automático está integrado en fuente, pero falta validar UX/lifecycle y recuperación tras cierre de app | Media | Prueba en dispositivo, reanudación de solicitudes pendientes |
 | IC-06 | Validar resolución y SAN cuando se use MagicDNS; el control de host Android actualmente admite direcciones privadas numéricas | Media | Probar IP privada VPN y documentar nombre/IP usado |
-| IC-07 | Cuatro advertencias anteriores (CS8601 y tres CS0162) corregidas en código; el log de build del run 46550275760 no muestra esas advertencias | Baja | Mantener análisis de warnings en futuras compilaciones y evitar supresiones globales |
+| IC-07 | Cuatro advertencias anteriores (CS8601 y tres CS0162) corregidas en código; el log de build del run 46550275760 no muestra esas advertencias | Baja | Mantener análisis de warnings en futuras compilaciones y evitar supresiones globales |\n| IC-08 | Android no persiste RequestId ni ofrece reanudación del polling si la app se cierra o cae LTE/VPN durante el enrolamiento | Media | Implementar persistencia mínima del estado y acción de reanudación sin reutilizar challenge/nonce; añadir pruebas de lifecycle y red |
 
-## 10. Resultado de cumplimiento
+## 11. Resultado de cumplimiento
 
 - **Diseño y controles de fuente:** implementados parcialmente y revisados estáticamente.
 - **Bloqueo de certificado antes de aprobación:** probado por HTTP real Kestrel: Pending=409, Approved=200 con cadena exacta, Rejected/Expired=410.
 - **Aislamiento de rutas:** dos listeners Kestrel HTTPS/TLS 1.3 probados y aprobados en CI (79/79).
 - **Política mTLS:** handshake TCP/TLS real con `SslStream`; certificado aprobado aceptado, certificado ausente y CA no confiable rechazados. Prueba ejecutada con TLS 1.2.
 - **TLS 1.3:** negociación demostrada por requests exitosas con Kestrel y HttpClient restringidos a TLS 1.3; pinning/hostname/redirect Android siguen pendientes de prueba física E2E.
-- **LTE ↔ VPN:** no probado.
+- **LTE ↔ VPN:** no probado. La recuperación de polling tras pérdida de red/cierre de proceso aún no está implementada; la aceptación física debe esperar a cerrar IC-08.
 - **CI Windows:** run 46549814137 SUCCESS (79/79) y run 46550275760 SUCCESS (79/79). El segundo corresponde al commit `2cf24df0d1cbf59816f1832a9658cca7bb514a50`. Evidencia de test subida por workflow; no es APK ni artefacto de distribución.
 - **Advertencias de compilación:** las cuatro advertencias observadas anteriormente no aparecen en el log de compilación de run 46550275760; continuar vigilando regresiones.
 - **Certificación final:** NO APROBADO / PENDIENTE DE EVIDENCIA.
