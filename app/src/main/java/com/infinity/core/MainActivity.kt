@@ -910,7 +910,7 @@ LaunchedEffect(workspace) {
             }
 
             if (dashboardOpen) {
-                InfinityRealDashboard(
+                InfinityGlassDashboard(
                     workspace = workspace,
                     onWorkspaceChange = { target -> switchWorkspace(target); dashboardOpen = true },
                     onOpenWindow = { id ->
