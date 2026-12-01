@@ -1,5 +1,6 @@
 package com.infinity.core
 
+import android.content.Context
 import android.util.Base64
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -22,6 +23,7 @@ internal class InfinityConnectEnrollmentTransport(
     data class Result(val requestId: String, val deviceId: String, val certificateSha256: String)
 
     fun enroll(
+        context: Context,
         enrollmentBaseUrl: String,
         serverCertificateSha256: String,
         caCertificateDer: ByteArray,
@@ -64,6 +66,25 @@ internal class InfinityConnectEnrollmentTransport(
             .toString().toByteArray(Charsets.UTF_8)
         require(requestBody.size <= MAX_SUBMISSION_BYTES) { "La solicitud de enrolamiento supera 32 KiB." }
 
+        // Commit the encrypted checkpoint before the first network side effect.
+        val checkpointStore = InfinityConnectPendingEnrollmentStore(context.applicationContext)
+        var checkpoint = InfinityConnectPendingEnrollment(
+            requestId = challenge.requestId.toString(),
+            deviceId = deviceId,
+            csrSha256 = sha256Hex(csr),
+            companionDeviceId = companionDeviceId,
+            expiresAtEpochMillis = nowMillis() + MAX_PENDING_SECONDS * 1_000L,
+            enrollmentBaseUrl = base.toExternalForm().trimEnd('/'),
+            serverCertificateSha256 = normalizePin(serverCertificateSha256)
+                ?: throw IllegalArgumentException("El fingerprint SHA-256 del servidor no es válido."),
+            caSha256 = normalizedCaPin,
+            stage = InfinityConnectPendingEnrollment.Stage.SUBMITTING,
+            clientKeyAlias = keyAlias
+        )
+        require(checkpointStore.save(checkpoint, requestBody)) {
+            "No se pudo guardar de forma cifrada la solicitud pendiente; no se enviará por red."
+        }
+
         try {
             val submit = open(base, "/v1/enrollment/requests", tls)
             val accepted = try {
@@ -91,6 +112,14 @@ internal class InfinityConnectEnrollmentTransport(
                 "Windows devolvió una expiración de solicitud inválida."
             }
 
+            checkpoint = checkpoint.copy(
+                expiresAtEpochMillis = expiresAt.toEpochMilli(),
+                stage = InfinityConnectPendingEnrollment.Stage.PENDING
+            )
+            require(checkpointStore.updatePreservingEncryptedSubmission(checkpoint)) {
+                "No se pudo actualizar el checkpoint de enrolamiento aceptado."
+            }
+
             val pollingDeadline = minOf(expiresAt, java.time.Instant.now().plusSeconds(MAX_POLL_SECONDS))
             while (java.time.Instant.now().isBefore(pollingDeadline)) {
                 sleep(POLL_INTERVAL_MS)
@@ -111,8 +140,14 @@ internal class InfinityConnectEnrollmentTransport(
                 }
                 when (status.getString("status")) {
                     "pending" -> Unit
-                    "rejected" -> throw SecurityException("El administrador de Windows rechazó el enrolamiento.")
-                    "expired" -> throw SecurityException("La solicitud de enrolamiento expiró.")
+                    "rejected" -> {
+                        checkpointStore.clear()
+                        throw SecurityException("El administrador de Windows rechazó el enrolamiento.")
+                    }
+                    "expired" -> {
+                        checkpointStore.clear()
+                        throw SecurityException("La solicitud de enrolamiento expiró.")
+                    }
                     "approved" -> {
                         val certificateConnection = open(
                             base, "/v1/enrollment/requests/$requestId/certificate", tls
@@ -133,6 +168,7 @@ internal class InfinityConnectEnrollmentTransport(
                             val leaf = java.security.cert.CertificateFactory.getInstance("X.509")
                                 .generateCertificates(chain.inputStream()).first()
                             val fingerprint = sha256Hex(leaf.encoded)
+                            checkpointStore.clear()
                             return Result(requestId, deviceId, fingerprint)
                         } finally { chain.fill(0) }
                     }
