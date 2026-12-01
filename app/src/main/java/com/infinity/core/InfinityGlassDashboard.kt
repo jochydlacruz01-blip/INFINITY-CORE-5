@@ -78,6 +78,31 @@ internal fun InfinityGlassDashboard(
         val wide = maxWidth >= 760.dp
         val large = maxWidth >= 1200.dp
         val compact = maxWidth < 420.dp
+        // Capa de estrellas determinista y ligera: añade profundidad al fondo
+        // sin cargar bitmaps grandes ni penalizar dispositivos Android modestos.
+        Canvas(Modifier.fillMaxSize()) {
+            repeat(58) { index ->
+                val x = ((index * 73 + 19) % 997) / 997f * size.width
+                val y = ((index * 137 + 41) % 991) / 991f * size.height
+                val radius = if (index % 9 == 0) 1.8.dp.toPx() else 0.9.dp.toPx()
+                val alpha = if (index % 4 == 0) 0.72f else 0.34f
+                drawCircle(
+                    color = Color(0xFFD9EDFF).copy(alpha = alpha),
+                    radius = radius,
+                    center = Offset(x, y)
+                )
+            }
+            val glowCenter = Offset(size.width * 0.78f, size.height * 0.18f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x334A8DFF), Color.Transparent),
+                    center = glowCenter,
+                    radius = size.width * 0.42f
+                ),
+                radius = size.width * 0.42f,
+                center = glowCenter
+            )
+        }
         Row(Modifier.fillMaxSize()) {
             if (wide) {
                 GlassSidebar(
