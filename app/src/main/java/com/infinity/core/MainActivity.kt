@@ -377,6 +377,7 @@ private fun Infinity08App(resumeSignal: Int) {
     var dashboardOpen by remember { mutableStateOf(false) }
     var startOpen by remember { mutableStateOf(false) }
     var shortcutTransferMenuPackage by remember { mutableStateOf<String?>(null) }
+    var appLaunchModeRevision by remember { mutableIntStateOf(0) }
     var orbitOpen by remember { mutableStateOf(false) }
     var windowTransferMenuId by remember { mutableStateOf<String?>(null) }
     var controlOpen by remember { mutableStateOf(false) }
@@ -738,7 +739,8 @@ private fun Infinity08App(resumeSignal: Int) {
                 height = win.height,
                 minimized = win.minimized,
                 workspace = win.workspace,
-                maximized = win.maximized
+                maximized = win.maximized,
+                appPackageName = win.appPackageName
             )
         }
     )
@@ -752,12 +754,12 @@ private fun Infinity08App(resumeSignal: Int) {
         // cannot discard a recent workspace move, minimize, maximize or close action.
         val array = JSONArray()
         windows.forEach { win ->
-            array.put(
-                JSONObject().put("id", win.id).put("title", win.title).put("kind", win.kind)
-                    .put("x", win.x).put("y", win.y).put("width", win.width).put("height", win.height)
-                    .put("minimized", win.minimized).put("workspace", win.workspace)
-                    .put("maximized", win.maximized)
-            )
+            val item = JSONObject().put("id", win.id).put("title", win.title).put("kind", win.kind)
+                .put("x", win.x).put("y", win.y).put("width", win.width).put("height", win.height)
+                .put("minimized", win.minimized).put("workspace", win.workspace)
+                .put("maximized", win.maximized)
+            win.appPackageName?.let { item.put("appPackageName", it) }
+            array.put(item)
         }
         if (!infinityCommitWindowSnapshot(prefs, array.toString())) {
             // A failed durable write must not leave the live window list ahead of
@@ -1008,14 +1010,6 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
         return true
     }
 
-    fun launchApp(packageName: String) {
-        try {
-            context.packageManager.getLaunchIntentForPackage(packageName)?.let {
-                context.startActivity(it)
-            }
-        } catch (_: Exception) { }
-    }
-
     MaterialTheme(
         colorScheme = if (lightMode) lightColorScheme(primary = accent)
         else darkColorScheme(primary = accent)
@@ -1078,6 +1072,35 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     (maxH.value - reservedHeight).coerceAtLeast(dockSafeTop)
                 } else {
                     maxH.value
+                }
+            }
+            fun launchApp(packageName: String) {
+                val internalUrl = infinityResolveInternalAppWebUrl(context.packageManager, packageName)
+                val launchMode = infinityResolveAppLaunchMode(
+                    prefs.getString(infinityAppLaunchModePreferenceKey(packageName), null),
+                    internalUrl != null
+                )
+                if (launchMode == InfinityAppLaunchMode.INTERNAL && internalUrl != null) {
+                    val label = installedApps.firstOrNull { it.packageName == packageName }?.label ?: packageName
+                    focusedWindowId = openInfinityAppWindow(
+                        packageName = packageName,
+                        title = label,
+                        windows = windows,
+                        windowManager = auroraWindowManager,
+                        workspace = workspace,
+                        viewportWidth = maxW.value,
+                        viewportHeight = maxH.value,
+                        safeBottom = dockSafeBottom,
+                        safeTop = dockSafeTop
+                    )
+                    return
+                }
+                try {
+                    val intent = context.packageManager.getLaunchIntentForPackage(packageName)
+                    if (intent != null) context.startActivity(intent)
+                    else Toast.makeText(context, "Android no ofrece un inicio para esta aplicación.", Toast.LENGTH_SHORT).show()
+                } catch (_: Exception) {
+                    Toast.makeText(context, "No se pudo abrir esta aplicación con Android.", Toast.LENGTH_SHORT).show()
                 }
             }
             // COSMOS-only visual trial: COMMAND and STUDIO retain their existing UI.
@@ -2658,6 +2681,15 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                         )
                                     }
                                     val isDesktopShortcut = app.packageName in desktopShortcutPackages
+                                    val internalAppUrl = remember(app.packageName) {
+                                        infinityResolveInternalAppWebUrl(context.packageManager, app.packageName)
+                                    }
+                                    val selectedAppLaunchMode = remember(app.packageName, appLaunchModeRevision) {
+                                        infinityResolveAppLaunchMode(
+                                            prefs.getString(infinityAppLaunchModePreferenceKey(app.packageName), null),
+                                            internalAppUrl != null
+                                        )
+                                    }
                                     IconButton(
                                         onClick = {
                                             val updatedShortcuts = infinityToggleDesktopShortcut(
@@ -2691,11 +2723,36 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                             onClick = { shortcutTransferMenuPackage = app.packageName },
                                             contentPadding = PaddingValues(horizontal = 3.dp, vertical = 0.dp),
                                             modifier = Modifier.testTag("infinity-shortcut-transfer-${app.packageName}")
-                                        ) { Text("ESPACIOS", color = accent, fontSize = 8.sp) }
+                                        ) { Text("OPCIONES", color = accent, fontSize = 8.sp) }
                                         DropdownMenu(
                                             expanded = shortcutTransferMenuPackage == app.packageName,
                                             onDismissRequest = { shortcutTransferMenuPackage = null }
                                         ) {
+                                            if (internalAppUrl != null) {
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            if (selectedAppLaunchMode == InfinityAppLaunchMode.INTERNAL)
+                                                                "USAR APERTURA EXTERNA"
+                                                            else
+                                                                "ABRIR EN VENTANA INFINITY"
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        val next = if (selectedAppLaunchMode == InfinityAppLaunchMode.INTERNAL) "external" else "internal"
+                                                        prefs.edit().putString(infinityAppLaunchModePreferenceKey(app.packageName), next).apply()
+                                                        appLaunchModeRevision++
+                                                        shortcutTransferMenuPackage = null
+                                                    }
+                                                )
+                                            } else {
+                                                DropdownMenuItem(
+                                                    text = { Text("VENTANA INTERNA NO COMPATIBLE") },
+                                                    enabled = false,
+                                                    onClick = { }
+                                                )
+                                            }
+                                            HorizontalDivider()
                                             (1..INFINITY_VIRTUAL_DESKTOP_COUNT).filter { it != workspace }.forEach { targetWorkspace ->
                                                 val targetName = workspaceNames[targetWorkspace] ?: infinityDefaultVirtualDesktopName(targetWorkspace)
                                                 DropdownMenuItem(
@@ -3998,6 +4055,48 @@ private fun openInfinityWindow(
     return windowId
 }
 
+private fun openInfinityAppWindow(
+    packageName: String,
+    title: String,
+    windows: MutableList<DeskWindow>,
+    windowManager: InfinityAuroraWindowManager,
+    workspace: Int,
+    viewportWidth: Float,
+    viewportHeight: Float,
+    safeBottom: Float,
+    safeTop: Float
+): String {
+    val kind = infinityInternalAppWindowKind(packageName)
+    val existing = windows.firstOrNull { it.kind == kind && it.workspace == workspace }
+    if (existing != null) {
+        windowManager.restore(existing.id)
+        return existing.id
+    }
+    val availableHeight = (safeBottom - safeTop).coerceAtLeast(1f)
+    val (windowWidth, windowHeight) = infinityInitialWindowSize(viewportWidth, availableHeight)
+    val (windowX, windowY) = infinityInitialWindowPosition(
+        infinityWorkspaceWindowCount(
+            windows.map { it.id }, windows.associate { it.id to it.workspace }, workspace
+        ),
+        viewportWidth, availableHeight, windowWidth, windowHeight
+    )
+    val windowId = infinityWindowIdentity(kind, workspace)
+    windowManager.openOrRestore(
+        DeskWindow(
+            id = windowId,
+            title = title.trim().take(80).ifBlank { packageName },
+            kind = kind,
+            x = windowX,
+            y = safeTop + windowY,
+            width = windowWidth,
+            height = windowHeight,
+            workspace = workspace,
+            appPackageName = packageName
+        )
+    )
+    return windowId
+}
+
 @Composable
 private fun FileExplorer08(
     rootUri: Uri?,
@@ -4835,8 +4934,27 @@ private fun Infinity08Window(
                     ) { Text("Elegir fondo de pantalla") }
                 }
 
-                else -> Column(Modifier.padding(14.dp)) {
-                   Text("PROJECT INFINITY 0.10", color = accent, fontWeight = FontWeight.Bold)
+                else -> if (win.appPackageName != null) {
+                    val internalUrl = remember(win.appPackageName) {
+                        infinityResolveInternalAppWebUrl(context.packageManager, win.appPackageName)
+                    }
+                    if (internalUrl != null) {
+                        InfinityInternalWebAppWindow(
+                            packageName = win.appPackageName,
+                            url = internalUrl,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                "La aplicación ya no ofrece una superficie interna compatible. Usa su opción de apertura externa.",
+                                color = foreground,
+                                modifier = Modifier.padding(18.dp)
+                            )
+                        }
+                    }
+                } else Column(Modifier.padding(14.dp)) {
+                    Text("PROJECT INFINITY 0.10", color = accent, fontWeight = FontWeight.Bold)
                     Text(
                         "AURORA NEXT\nEscritorio Android nativo • Kotlin • Jetpack Compose\n" +
                             "Dock sin accesos duplicados • Orbit de acciones • Control Center\n" +

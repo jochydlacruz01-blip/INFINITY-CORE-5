@@ -11,7 +11,8 @@ internal data class DeskWindow(
     val height: Float = 330f,
     val minimized: Boolean = false,
     val workspace: Int = 1,
-    val maximized: Boolean = false
+    val maximized: Boolean = false,
+    val appPackageName: String? = null
 )
 
 /**

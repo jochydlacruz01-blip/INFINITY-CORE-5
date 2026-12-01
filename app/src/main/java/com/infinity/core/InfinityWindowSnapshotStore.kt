@@ -43,7 +43,16 @@ internal fun infinityIsValidWindowSnapshot(raw: String?): Boolean {
             val workspace = workspaceValue.toInt()
             if (savedId.isBlank() || savedId.length > 128 || savedId.any { it.isISOControl() }) return false
             if (workspaceValue.toDouble() != workspace.toDouble() || workspace !in 1..3) return false
-            if (kind !in INFINITY_ALLOWED_WINDOW_KINDS) return false
+            val appPackageName = item.optString("appPackageName")
+                .takeIf { it.isNotBlank() && it != "null" }
+            val isInternalAppWindow = infinityIsInternalAppWindowKind(kind)
+            if (kind !in INFINITY_ALLOWED_WINDOW_KINDS && !isInternalAppWindow) return false
+            if (isInternalAppWindow) {
+                if (appPackageName == null || !infinityIsValidAndroidPackageName(appPackageName) ||
+                    kind != infinityInternalAppWindowKind(appPackageName)) return false
+            } else if (appPackageName != null) {
+                return false
+            }
             // Legacy IDs are migrated to the canonical kind/workspace identity.
             // Reject collisions after normalization rather than dropping windows silently.
             val canonicalId = infinityNormalizeRestoredWindowId(savedId, kind, workspace)
@@ -178,7 +187,9 @@ internal fun infinityParseWindowSnapshot(raw: String): List<DeskWindow> {
                     height = infinityNormalizeWindowDimension(item.getDouble("height").toFloat(), 330f, 180f, 900f),
                     minimized = item.getBoolean("minimized"),
                     workspace = restoredWorkspace,
-                    maximized = item.getBoolean("maximized")
+                    maximized = item.getBoolean("maximized"),
+                    appPackageName = item.optString("appPackageName")
+                        .takeIf { it.isNotBlank() && it != "null" }
                 )
             )
         }

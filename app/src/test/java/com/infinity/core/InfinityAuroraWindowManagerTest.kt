@@ -54,6 +54,29 @@ class InfinityAuroraWindowManagerTest {
         assertEquals(first, backing.single())
     }
 
+    @Test fun internalAppWindowsAreUniquePerPackageAndKeepIdentityAcrossWorkspaces() {
+        val backing = mutableListOf<DeskWindow>()
+        val manager = InfinityAuroraWindowManager(backing)
+        val packageName = "com.example.productivity"
+        val kind = infinityInternalAppWindowKind(packageName)
+        val first = DeskWindow(
+            id = infinityWindowIdentity(kind, 1),
+            title = "Productivity",
+            kind = kind,
+            x = 12f,
+            y = 24f,
+            workspace = 1,
+            appPackageName = packageName
+        )
+        assertTrue(manager.openOrRestore(first))
+        assertTrue(manager.openOrRestore(first.copy(title = "Duplicate")))
+        assertEquals(1, backing.size)
+        assertEquals(packageName, backing.single().appPackageName)
+        assertTrue(manager.moveToWorkspace(first.id, 2))
+        assertEquals(infinityWindowIdentity(kind, 2), backing.single().id)
+        assertEquals(packageName, backing.single().appPackageName)
+    }
+
     @Test fun managerMutatesTheSingleBackingCollectionAndRaisesFocusedWindow() {
         val backing = windows()
         val manager = InfinityAuroraWindowManager(backing)

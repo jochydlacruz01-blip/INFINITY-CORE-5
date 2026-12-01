@@ -86,7 +86,8 @@ internal data class InfinityWindowSnapshotEntry(
     val height: Float,
     val minimized: Boolean,
     val workspace: Int,
-    val maximized: Boolean
+    val maximized: Boolean,
+    val appPackageName: String? = null
 )
 
 /** Stable key includes metadata, geometry, visibility, workspace, maximization and z-order. */
@@ -102,7 +103,9 @@ internal fun infinityWindowSnapshotKey(entries: List<InfinityWindowSnapshotEntry
             append(entry.height.toBits()).append('|')
             append(entry.minimized).append('|')
             append(entry.workspace).append('|')
-            append(entry.maximized)
+            append(entry.maximized).append('|')
+            val packageName = entry.appPackageName.orEmpty()
+            append(packageName.length).append(':').append(packageName)
         }
     }
 
