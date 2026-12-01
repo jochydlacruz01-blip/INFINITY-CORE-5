@@ -1,0 +1,58 @@
+package com.infinity.core
+
+/**
+ * Display metrics for the desktop shell. Compact phones use a denser icon grid
+ * and reserve less space for the header and dock; tablet geometry stays unchanged.
+ */
+internal data class InfinityDesktopAdaptiveMetrics(
+    val isCompactPhone: Boolean,
+    val itemWidthDp: Float,
+    val itemHeightDp: Float,
+    val leftInsetDp: Float,
+    val topInsetDp: Float,
+    val rightInsetDp: Float,
+    val bottomInsetDp: Float,
+    val horizontalGapDp: Float,
+    val verticalGapDp: Float,
+    val tileWidthDp: Float,
+    val tilePaddingDp: Float,
+    val badgeSizeDp: Float
+)
+
+internal fun infinityDesktopAdaptiveMetrics(
+    viewportWidthDp: Float,
+    viewportHeightDp: Float
+): InfinityDesktopAdaptiveMetrics {
+    val compactPhone = viewportWidthDp.isFinite() && viewportWidthDp >= 1f && viewportWidthDp < 600f
+    return if (compactPhone) {
+        InfinityDesktopAdaptiveMetrics(
+            isCompactPhone = true,
+            itemWidthDp = 88f,
+            itemHeightDp = 108f,
+            leftInsetDp = 12f,
+            topInsetDp = 100f,
+            rightInsetDp = 12f,
+            bottomInsetDp = 104f,
+            horizontalGapDp = 8f,
+            verticalGapDp = 8f,
+            tileWidthDp = 88f,
+            tilePaddingDp = 4f,
+            badgeSizeDp = 48f
+        )
+    } else {
+        InfinityDesktopAdaptiveMetrics(
+            isCompactPhone = false,
+            itemWidthDp = 116f,
+            itemHeightDp = 150f,
+            leftInsetDp = 16f,
+            topInsetDp = 118f,
+            rightInsetDp = 16f,
+            bottomInsetDp = 168f,
+            horizontalGapDp = 12f,
+            verticalGapDp = 14f,
+            tileWidthDp = 108f,
+            tilePaddingDp = 8f,
+            badgeSizeDp = 62f
+        )
+    }
+}
