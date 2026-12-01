@@ -139,7 +139,7 @@ jobs:
           retention-days: 7
 
   instrumentation:
-    name: Android CONNECT instrumentation (macOS hardware virtualization)
+    name: Android CONNECT instrumentation (macOS software acceleration)
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -177,5 +177,5 @@ jobs:
           arch: arm64-v8a
           profile: pixel_2
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -accel off
           script: gradle -PINFINITY_TEST_EMULATOR=true -PINFINITY_BUILD_FREERDP_NATIVE=true connectedDebugAndroidTest --no-parallel --max-workers=2 --stacktrace
