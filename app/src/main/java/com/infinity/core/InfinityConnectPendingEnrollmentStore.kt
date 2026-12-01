@@ -74,7 +74,9 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
             "Enrollment submission payload is outside its allowed size."
         }
         val encrypted = encryptSubmission(record, submissionPayload)
-        return try { persist(record, encrypted) } finally { encrypted.fill(0) }
+        // The encoded ciphertext is an immutable String; temporary byte buffers are
+        // zeroed inside encryptSubmission before this value is returned.
+        return persist(record, encrypted)
     }
 
     /** Decrypts only when the caller's immutable request identity matches the persisted checkpoint. */
