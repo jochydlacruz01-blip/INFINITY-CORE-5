@@ -267,7 +267,11 @@ fun InfinityConnectEnrollmentPanel() {
                         } else {
                             identityVerified = false
                             allowedCapabilities = setOf("identity.read")
-                            InfinityConnectEnrollmentResumeWorker.scheduleIfPending(context.applicationContext)
+                            // The foreground enroll() call has returned, so it is safe to replace its 31-minute fallback with immediate recovery.
+                            InfinityConnectEnrollmentResumeWorker.scheduleIfPending(
+                                context.applicationContext,
+                                replaceExisting = true
+                            )
                             status = "Enrolamiento no completado: ${enrollmentResult.exceptionOrNull()?.message ?: "error de validación"}. Si la interrupción fue de conectividad, INFINITY continuará la solicitud cifrada en segundo plano."
                         }
                         busy = false
