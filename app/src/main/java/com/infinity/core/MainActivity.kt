@@ -2552,6 +2552,7 @@ private fun FileExplorer08(
     var error by remember(rootUri, currentDocumentId) { mutableStateOf<String?>(null) }
     var fileSearch by remember(rootUri, currentDocumentId) { mutableStateOf("") }
     var sortMode by remember { mutableStateOf(InfinityFilesSortMode.NAME) }
+    var typeFilter by remember { mutableStateOf(InfinityFilesTypeFilter.ALL) }
     var showCreateFolder by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
     var createFolderRequest by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -2569,7 +2570,8 @@ private fun FileExplorer08(
         },
         sortMode
     )
-    val filteredEntries = sortedEntries.filter { it.name.contains(fileSearch.trim(), ignoreCase = true) }
+    val filteredEntries = infinityFilterFiles(sortedEntries, typeFilter)
+        .filter { it.name.contains(fileSearch.trim(), ignoreCase = true) }
 
     LaunchedEffect(rootUri, currentDocumentId, refreshVersion) {
         val tree = rootUri
@@ -2716,6 +2718,19 @@ private fun FileExplorer08(
                     selected = sortMode == mode,
                     onClick = { sortMode = mode },
                     label = { Text(mode.label, fontSize = 10.sp) }
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            InfinityFilesTypeFilter.entries.forEach { filter ->
+                FilterChip(
+                    selected = typeFilter == filter,
+                    onClick = { typeFilter = filter },
+                    label = { Text(filter.label, fontSize = 10.sp) }
                 )
             }
         }
