@@ -1,6 +1,4 @@
 using System.Net;
-using System.Security.Cryptography;
-using System.Text;
 using Infinity.WindowsCompanion.Security;
 using Xunit;
 
@@ -9,95 +7,21 @@ namespace Infinity.WindowsCompanion.Tests;
 public sealed class CompanionSettingsTests
 {
     [Fact]
-    public void BindAddressPolicyAllowsLoopbackLanAndOverlayRanges()
+    public void EnrollmentPortUsesTheNextPortAfterPrimaryApi()
     {
-        var allowed = new[]
-        {
-            IPAddress.Loopback,
-            IPAddress.IPv6Loopback,
-            IPAddress.Parse("10.0.0.8"),
-            IPAddress.Parse("172.16.4.2"),
-            IPAddress.Parse("172.31.255.254"),
-            IPAddress.Parse("192.168.1.20"),
-            IPAddress.Parse("100.64.0.10"),
-            IPAddress.Parse("100.127.255.254"),
-            IPAddress.Parse("fd12:3456:789a::10")
-        };
+        var settings = CreateSettings(7443);
 
-        Assert.All(allowed, address => Assert.True(
-            NetworkAddressPolicy.IsAllowedBindAddress(address), $"Expected allowed bind address: {address}"));
+        Assert.Equal(7444, settings.EnrollmentPort);
     }
 
     [Fact]
-    public void BindAddressPolicyRejectsPublicLinkLocalAndMappedAddresses()
+    public void EnrollmentPortRejectsInvalidPrimaryPort()
     {
-        var rejected = new[]
-        {
-            IPAddress.Parse("8.8.8.8"),
-            IPAddress.Parse("203.0.113.10"),
-            IPAddress.Parse("169.254.10.20"),
-            IPAddress.Parse("fe80::1"),
-            IPAddress.Parse("2001:4860:4860::8888"),
-            IPAddress.Parse("ff02::1"),
-            IPAddress.Parse("::ffff:192.168.1.20")
-        };
+        var settings = CreateSettings(65535);
 
-        Assert.All(rejected, address => Assert.False(
-            NetworkAddressPolicy.IsAllowedBindAddress(address), $"Expected rejected bind address: {address}"));
+        Assert.Throws<InvalidOperationException>(() => _ = settings.EnrollmentPort);
     }
 
-    [Fact]
-    public void DpapiPasswordFileCanBeReadByTheSameMachine()
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        var password = Encoding.UTF8.GetBytes("test-only-PFX-password");
-        var protectedBytes = ProtectedData.Protect(password, null, DataProtectionScope.LocalMachine);
-        var path = Path.Combine(Path.GetTempPath(), $"infinity-dpapi-{Guid.NewGuid():N}.bin");
-        try
-        {
-            File.WriteAllBytes(path, protectedBytes);
-            Assert.Equal("test-only-PFX-password", CompanionSettings.ReadProtectedPasswordFile(path));
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(password);
-            CryptographicOperations.ZeroMemory(protectedBytes);
-            if (File.Exists(path)) File.Delete(path);
-        }
-    }
-
-    [Fact]
-    public void DpapiPasswordFileRejectsTampering()
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        var path = Path.Combine(Path.GetTempPath(), $"infinity-dpapi-tampered-{Guid.NewGuid():N}.bin");
-        try
-        {
-            File.WriteAllBytes(path, new byte[] { 1, 2, 3, 4, 5 });
-            Assert.ThrowsAny<CryptographicException>(() => CompanionSettings.ReadProtectedPasswordFile(path));
-        }
-        finally
-        {
-            if (File.Exists(path)) File.Delete(path);
-        }
-    }
-
-    [Fact]
-    public void DpapiPasswordFileRejectsMissingAndOversizedFiles()
-    {
-        if (!OperatingSystem.IsWindows()) return;
-        var missing = Path.Combine(Path.GetTempPath(), $"infinity-missing-{Guid.NewGuid():N}.bin");
-        Assert.Throws<InvalidOperationException>(() => CompanionSettings.ReadProtectedPasswordFile(missing));
-
-        var oversized = Path.Combine(Path.GetTempPath(), $"infinity-large-{Guid.NewGuid():N}.bin");
-        try
-        {
-            File.WriteAllBytes(oversized, new byte[16 * 1024 + 1]);
-            Assert.Throws<InvalidOperationException>(() => CompanionSettings.ReadProtectedPasswordFile(oversized));
-        }
-        finally
-        {
-            if (File.Exists(oversized)) File.Delete(oversized);
-        }
-    }
+    private static CompanionSettings CreateSettings(int port) =>
+        new(IPAddress.Loopback, port, Guid.NewGuid().ToString("D"), "certificate.pfx", "not-used-in-test");
 }

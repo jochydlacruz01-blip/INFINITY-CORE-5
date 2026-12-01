@@ -28,8 +28,12 @@ ALLOWED_LINT_REPORTS = ("app/build/reports/lint-results", "freerdp-core/build/re
 ALLOWED_NON_APK_ARTIFACT_PATHS = (
     "artifacts/infinity-windows-companion/",
     "artifacts/infinity-windows-companion-desktop/",
+    "artifacts/infinity-windows-installer/",
     "artifacts/emulator-screenshots/",
     "artifacts/test-results/",
+)
+ALLOWED_NON_APK_ARTIFACT_FILES = (
+    "artifacts/infinity-connect-msi/INFINITY-CONNECT-0.11.0-x64.msi",
 )
 TEMPORARILY_DISABLED_APK_WORKFLOWS = {
     "publish-release.yml",
@@ -37,8 +41,7 @@ TEMPORARILY_DISABLED_APK_WORKFLOWS = {
     "android-validation-release.yml",
 }
 MANUAL_DEBUG_APK_WORKFLOW = "android.yml"
-MANUAL_RELEASE_VALIDATION_WORKFLOW = "android-validation-release.yml"
-AUTHORIZED_DEBUG_BRANCH = "INFINITY-PACK-14-REMOTE-FRAME-PIPELINE"
+AUTHORIZED_DEBUG_BRANCH = "INFINITY-0.11-VIRTUAL-DESKTOPS"
 
 
 def _artifact_steps(content: str) -> list[str]:
@@ -66,6 +69,8 @@ def _path_is_narrow_test_report(path_value: str) -> bool:
     if not value or DYNAMIC.search(value):
         return False
     if any(value.rstrip("/") == root.rstrip("/") or value == root + "**" for root in ALLOWED_NON_APK_ARTIFACT_PATHS):
+        return True
+    if any(value == allowed for allowed in ALLOWED_NON_APK_ARTIFACT_FILES):
         return True
     if any(value.startswith(root) and value.lower().endswith(".html") for root in ALLOWED_LINT_REPORTS):
         return True
@@ -178,56 +183,145 @@ def _is_safe_manual_debug_apk_workflow(path: Path, content: str) -> bool:
 
 
 
-def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> bool:
-    """Allow only a manually dispatched, branch-pinned ephemeral-key validation Release APK."""
-    if path.name != MANUAL_RELEASE_VALIDATION_WORKFLOW:
+def _release_validation_job_bounds(content: str) -> tuple[int, int, str] | None:
+    headers = list(re.finditer(r"(?m)^  [A-Za-z0-9_-]+\s*:\s*$", content))
+    matches = [header for header in headers if header.group(0).strip() == "build-release-validation:"]
+    if len(matches) != 1:
+        return None
+    header = matches[0]
+    next_header = next((item for item in headers if item.start() > header.start()), None)
+    end = next_header.start() if next_header else len(content)
+    return header.start(), end, content[header.start():end]
+
+
+def _is_safe_pr_release_validation_job(path: Path, content: str) -> bool:
+    """Allow only the authorized 0.11 feature-branch Release preview job with ephemeral signing."""
+    if path.name != "android-source-gate.yml":
         return False
-    required = (
-        (lambda match: bool(
-            match and re.fullmatch(r"  workflow_dispatch:\n\s*", match.group(1))
-        ))(re.search(r"(?ms)^on:\n(.*?)^permissions:", content)),
-        re.search(
-            r"(?m)^    if:\s*\$\{\{\s*github\.event_name\s*==\s*'workflow_dispatch'\s*&&\s*github\.ref\s*==\s*'refs/heads/"
-            + re.escape(AUTHORIZED_DEBUG_BRANCH)
-            + r"'\s*\}\}\s*$",
-            content,
-        ),
+    bounds = _release_validation_job_bounds(content)
+    if bounds is None:
+        return False
+    _, _, job = bounds
+    trigger_match = re.search(r"(?ms)^on:\s*\n(.*?)^permissions:", content)
+    trigger = trigger_match.group(1) if trigger_match else ""
+
+    # The workflow may run only for the 0.11 PR targeting the approved integration
+    # branch, or a push/manual run on the same authorized feature branch.
+    push_match = re.search(r"(?ms)^  push:\s*\n(.*?)(?=^  [A-Za-z0-9_-]+\s*:|\Z)", content)
+    if not push_match or push_match.group(1).strip() != "branches:\n      - INFINITY-0.11-VIRTUAL-DESKTOPS":
+        return False
+    trigger_requirements = (
+        re.search(r"(?m)^  pull_request:\s*$", trigger),
+        re.search(r"(?m)^    branches:\s*$", trigger),
+        re.search(r"(?m)^      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\s*$", trigger),
+        re.search(r"(?m)^  workflow_dispatch:\s*$", trigger),
         re.search(r"(?m)^permissions:\s*\n\s+contents:\s*read\s*$", content),
-        re.search(r"(?m)^\s+ref:\s*" + re.escape(AUTHORIZED_DEBUG_BRANCH) + r"\s*$", content),
-        re.search(r"keytool\s+-genkeypair", content),
-        re.search(r"openssl\s+rand", content),
-        re.search(r"CN=INFINITY VALIDATION ONLY", content),
-        re.search(r"INFINITY_KEYSTORE_FILE", content),
-        re.search(r"INFINITY_KEYSTORE_PASSWORD", content),
-        re.search(r"INFINITY_KEY_ALIAS", content),
-        re.search(r"INFINITY_KEY_PASSWORD", content),
-        re.search(r"assembleRelease", content),
-        re.search(r"testReleaseUnitTest", content),
-        re.search(r"lintRelease", content),
-        re.search(r"app/build/outputs/apk/release/app-release\.apk", content),
-        re.search(r"APKSIGNER.*verify\s+--verbose\s+--print-certs", content),
-        re.search(r"sha256sum", content),
-        re.search(r"actions/upload-artifact@", content),
-        re.search(r"PROJECT-INFINITY-0\.10-RELEASE-VALIDATION-APK", content),
-        re.search(r"retention-days:\s*7", content),
     )
-    if not all(required):
+    if not all(trigger_requirements):
         return False
+
+    # Keep the Release job behind the source gate and bind it to the exact commit.
+    authorization = (
+        "needs: verify",
+        "github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS'",
+        "runs-on: ubuntu-latest",
+        "contents: read",
+        "actions/checkout@v7",
+        "ref: ${{ github.sha }}",
+        "EXPECTED_SOURCE_SHA",
+        "EXPECTED_HEAD_BRANCH",
+        "EXPECTED_BASE_BRANCH",
+        "EXPECTED_HEAD_REPOSITORY",
+        'test "${EXPECTED_HEAD_BRANCH}" = "INFINITY-0.11-VIRTUAL-DESKTOPS"',
+        'test "${EXPECTED_BASE_BRANCH}" = "INFINITY-PACK-14-REMOTE-FRAME-PIPELINE"',
+        'test "${EXPECTED_HEAD_REPOSITORY}" = "${GITHUB_REPOSITORY}"',
+        'test "${GITHUB_REF}" = "refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS"',
+        "git rev-parse HEAD",
+        "GITHUB_EVENT_NAME",
+        "GITHUB_REF",
+    )
+    if not all(item in job for item in authorization):
+        return False
+
+    # A one-run PKCS12 identity is generated at runtime; no repository secrets
+    # or long-lived signing material may be referenced.
+    ephemeral_signing = (
+        "openssl rand",
+        "keytool -genkeypair",
+        "-storetype PKCS12",
+        "CN=INFINITY VALIDATION ONLY",
+        "INFINITY_KEYSTORE_FILE",
+        "INFINITY_KEYSTORE_PASSWORD",
+        "INFINITY_KEY_ALIAS",
+        "INFINITY_KEY_PASSWORD",
+    )
+    if not all(item in job for item in ephemeral_signing):
+        return False
+
+    # Compile/test/lint and native Release packaging are required before APK assembly.
+    build_requirements = (
+        "-PINFINITY_BUILD_FREERDP_NATIVE=true",
+        "-PINFINITY_REMOTE_ACCEPTANCE_BUILD=true",
+        "-PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH",
+        "172800",
+        "FILE_TRANSFER_ENABLED=false",
+        "CLIPBOARD_REDIRECTION_ENABLED=false",
+        ":freerdpCore:externalNativeBuildRelease",
+        "compileReleaseKotlin",
+        "testReleaseUnitTest",
+        "lintRelease",
+        "assembleRelease",
+        "app/build/outputs/apk/release/app-release.apk",
+    )
+    if not all(item in job for item in build_requirements):
+        return False
+
+    # Verify package identity, alignment, certificate equality, and all required
+    # ARM64 ELF libraries before the temporary artifact can be uploaded.
+    verification = (
+        "apksigner",
+        "verify --verbose --print-certs",
+        "keytool -exportcert",
+        "APK_CERT_SHA256",
+        "KEYSTORE_CERT_SHA256",
+        "certificate SHA-256 digest",
+        "aapt",
+        "dump badging",
+        "versionCode='8' versionName='0.11.0'",
+        "zipalign",
+        "readelf -h",
+        "ELF64",
+        "AArch64",
+        "lib/arm64-v8a",
+        "libfreerdp-android.so",
+        "libfreerdp3.so",
+        "libfreerdp-client3.so",
+        "libwinpr3.so",
+        "libssl.so",
+        "libcrypto.so",
+        "liburiparser.so",
+        "sha256sum",
+    )
+    if not all(item in job for item in verification):
+        return False
+
     forbidden = (
-        r"(?i)secrets\.|softprops/action-gh-release|gh\s+release|"
-        r"actions/upload-release-asset|contents:\s*write|packages:\s*write|"
-        r"INFINITY_KEYSTORE_BASE64"
+        r"(?i)secrets\.|softprops/action-gh-release|gh\s+release|actions/upload-release-asset|"
+        r"contents:\s*write|packages:\s*write|INFINITY_KEYSTORE_BASE64|schedule:"
     )
-    if re.search(forbidden, content):
+    if re.search(forbidden, job):
         return False
-    artifact_blocks = _artifact_steps(content)
+
+    artifact_blocks = _artifact_steps(job)
     if len(artifact_blocks) != 1:
         return False
-    artifact_block = artifact_blocks[0]
+    artifact = artifact_blocks[0]
     return bool(
-        "app/build/outputs/apk/release/app-release.apk" in artifact_block
-        and re.search(r"(?m)^\s+name:\s*PROJECT-INFINITY-0\.10-RELEASE-VALIDATION-APK\s*$", artifact_block)
-        and "if-no-files-found: error" in artifact_block
+        "app/build/outputs/apk/release/app-release.apk" in artifact
+        and "release-validation-acceptance.txt" in artifact
+        and re.search(r"(?m)^\s+name:\s*PROJECT-INFINITY-0\.11-TEMPORARY-RELEASE-APK\s*$", artifact)
+        and "if-no-files-found: error" in artifact
+        and re.search(r"(?m)^\s+retention-days:\s*7\s*$", artifact)
     )
 
 
@@ -264,16 +358,20 @@ def _audit_file(workflow: Path) -> list[str]:
     except OSError as exc:
         return [f"{workflow}: cannot read workflow: {exc}"]
 
-    # Release remains disabled; the sole APK exception is a manually dispatched,
-    # branch-pinned DEBUG-only workflow with no commercial signing or publication.
+    # APK generation remains deny-by-default. The only Release exception is a
+    # same-repository 0.11 PR job that needs the source gate and uses a 48-hour
+    # remote-acceptance window plus a one-run ephemeral signing identity.
     disabled_apk_workflow = _is_temporarily_disabled_apk_workflow(workflow, content)
     safe_debug_workflow = _is_safe_manual_debug_apk_workflow(workflow, content)
-    safe_release_validation = _is_safe_manual_release_validation_workflow(workflow, content)
+    safe_pr_release_job = _is_safe_pr_release_validation_job(workflow, content)
     safe_freerdp_native = _is_safe_freerdp_native_workflow(workflow, content)
+    if safe_pr_release_job:
+        bounds = _release_validation_job_bounds(content)
+        assert bounds is not None
+        start, end, _ = bounds
+        content = content[:start] + content[end:]
     if workflow.name == MANUAL_DEBUG_APK_WORKFLOW and not (safe_debug_workflow or disabled_apk_workflow):
         return [f"{workflow}: manual DEBUG APK workflow does not satisfy the strict PR #87 allowlist"]
-    if workflow.name == MANUAL_RELEASE_VALIDATION_WORKFLOW and not (safe_release_validation or disabled_apk_workflow):
-        return [f"{workflow}: manual Release validation workflow does not satisfy the strict PR #87 ephemeral-signing allowlist"]
 
     findings: list[str] = []
     normalized_shell = content.replace("\\\n", " ")
@@ -285,10 +383,10 @@ def _audit_file(workflow: Path) -> list[str]:
         pattern.search(content)
         for pattern in (APK_REFERENCE, GENERIC_OUTPUT, SIGNING, RELEASE_UPLOAD)
     )
-    if (gradle_build or has_apk_output) and not (disabled_apk_workflow or safe_debug_workflow or safe_release_validation or safe_freerdp_native):
+    if (gradle_build or has_apk_output) and not (disabled_apk_workflow or safe_debug_workflow or safe_freerdp_native):
         findings.append(f"{workflow}: APK build, signing, or publication route is not disabled")
 
-    if not (disabled_apk_workflow or safe_debug_workflow or safe_release_validation or safe_freerdp_native):
+    if not (disabled_apk_workflow or safe_debug_workflow or safe_freerdp_native):
         for block in _artifact_steps(content):
             path_match = re.search(
                 r"(?ims)^[ ]*path[ ]*:[ ]*(.*?)(?=^[ ]*[a-zA-Z_-]+[ ]*:|\Z)",
@@ -336,4 +434,4 @@ if __name__ == "__main__":
     if errors:
         print("\n".join("FAIL: " + error for error in errors))
         raise SystemExit(1)
-    print("Workflow policy passed: APK routes remain restricted; FreeRDP exception is limited to native ARM64 libraries and AAR inspection")
+    print("Workflow policy passed: Release APK is gated behind source verification and ephemeral signing; FreeRDP native exception remains ARM64-only")

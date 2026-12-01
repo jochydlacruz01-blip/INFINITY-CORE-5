@@ -15,6 +15,7 @@ if ($null -ne $service) {
     if ($LASTEXITCODE -ne 0) { throw "Could not remove the Windows service." }
 }
 Remove-NetFirewallRule -DisplayName "INFINITY Windows Companion HTTPS" -ErrorAction SilentlyContinue
+Remove-NetFirewallRule -DisplayName "INFINITY Windows Companion Enrollment HTTPS" -ErrorAction SilentlyContinue
 
 foreach ($name in @(
     "INFINITY_BIND_ADDRESS",

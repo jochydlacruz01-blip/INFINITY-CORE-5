@@ -39,7 +39,17 @@ class InfinityConnectCredentialVaultTest {
         val vault = InfinityConnectCredentialVault(context)
         assertTrue(vault.save("profile-A", "pc.example.net:3389", "secret-value"))
 
-        vault.delete("profile-A", "pc.example.net:3389")
+        assertTrue(vault.delete("profile-A", "pc.example.net:3389"))
+
+        assertNull(vault.retrieve("profile-A", "pc.example.net:3389"))
+    }
+
+    @Test
+    fun savingAnEmptySecretConfirmsDeletionInsteadOfReportingFalseSuccess() {
+        val vault = InfinityConnectCredentialVault(context)
+        assertTrue(vault.save("profile-A", "pc.example.net:3389", "secret-value"))
+
+        assertTrue(vault.save("profile-A", "pc.example.net:3389", ""))
 
         assertNull(vault.retrieve("profile-A", "pc.example.net:3389"))
     }

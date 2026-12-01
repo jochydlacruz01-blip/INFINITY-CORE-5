@@ -58,9 +58,14 @@ private const val INFINITY_CONNECT_PREFS = "infinity_connect_profiles"
 private const val INFINITY_CONNECT_KEY = "saved_profiles"
 private const val INFINITY_CONNECT_MAX_PROFILES = 100
 
+private data class InfinityProfilesLoadResult(
+    val profiles: List<InfinityConnectionProfile>,
+    val sourceReadable: Boolean
+)
+
 private fun loadInfinityProfiles(
     context: Context
-): List<InfinityConnectionProfile> {
+): InfinityProfilesLoadResult {
     return try {
         val prefs = context.getSharedPreferences(
             INFINITY_CONNECT_PREFS,
@@ -73,6 +78,7 @@ private fun loadInfinityProfiles(
 
         val validProfiles = mutableListOf<InfinityConnectionProfile>()
         val seenEndpoints = mutableListOf<Pair<String, String>>()
+        val seenProfileIds = mutableSetOf<String>()
 
         // Invalid and duplicate legacy rows do not consume the 100-profile allowance.
         for (index in 0 until json.length()) {
@@ -80,7 +86,20 @@ private fun loadInfinityProfiles(
 
             val profile = try {
                 val item = json.optJSONObject(index) ?: continue
-                val profileId = item.optString("profileId", "").trim().ifBlank { UUID.randomUUID().toString() }
+                val storedProfileId = item.optString("profileId", "").trim()
+                // Keep the first row for a duplicated stable ID. Re-keying a second
+                // row could silently detach it from the credential authenticated by that ID.
+                if (isValidInfinityProfileId(storedProfileId) && storedProfileId in seenProfileIds) {
+                    continue
+                }
+                var profileId = if (isValidInfinityProfileId(storedProfileId)) {
+                    storedProfileId
+                } else {
+                    UUID.randomUUID().toString()
+                }
+                while (profileId in seenProfileIds) {
+                    profileId = UUID.randomUUID().toString()
+                }
                 val name = item.optString("name", "").trim()
                 val host = item.optString("host", "").trim()
                 val port = parseInfinityPort(item.optString("port", "3389"))
@@ -107,19 +126,33 @@ private fun loadInfinityProfiles(
             } ?: continue
 
             validProfiles.add(profile)
+            seenProfileIds.add(profile.profileId)
             seenEndpoints.add(profile.host to profile.port)
         }
 
-        validProfiles
+        InfinityProfilesLoadResult(validProfiles, sourceReadable = true)
     } catch (_: Exception) {
-        emptyList()
+        // Preserve the stored value when its JSON cannot be parsed; never overwrite it with [].
+        InfinityProfilesLoadResult(emptyList(), sourceReadable = false)
     }
 }
 
 private fun saveInfinityProfiles(
     context: Context,
     profiles: List<InfinityConnectionProfile>
-) {
+): Boolean {
+    if (profiles.size > INFINITY_CONNECT_MAX_PROFILES) return false
+    val seenIds = mutableSetOf<String>()
+    val seenEndpoints = mutableListOf<Pair<String, String>>()
+    for (profile in profiles) {
+        if (!isValidInfinityProfileId(profile.profileId) ||
+            !isValidInfinityProfileRecord(profile.name, profile.host, profile.port, profile.username) ||
+            !seenIds.add(profile.profileId) ||
+            hasDuplicateInfinityEndpoint(profile.host, profile.port, seenEndpoints)
+        ) return false
+        seenEndpoints.add(profile.host to profile.port)
+    }
+
     val json = JSONArray()
 
     profiles.take(INFINITY_CONNECT_MAX_PROFILES).forEach { profile ->
@@ -134,12 +167,12 @@ private fun saveInfinityProfiles(
         )
     }
 
-    context.getSharedPreferences(
+    return context.getSharedPreferences(
         INFINITY_CONNECT_PREFS,
         Context.MODE_PRIVATE
     ).edit()
         .putString(INFINITY_CONNECT_KEY, json.toString())
-        .apply()
+        .commit()
 }
 
 @Composable
@@ -148,11 +181,16 @@ fun InfinityConnectPanel() {
     var remoteAuthorization by remember { mutableStateOf<InfinityConnectRemoteAuthorization?>(null) }
     var enrollmentRevision by remember { mutableIntStateOf(0) }
 
+    val initialProfilesLoad = remember(context) { loadInfinityProfiles(context) }
+    // Never allow profile mutations unless the existing store was readable and its
+    // sanitized representation was durably committed.
+    val profilesStoreReady = remember(context) {
+        initialProfilesLoad.sourceReadable &&
+            saveInfinityProfiles(context, initialProfilesLoad.profiles)
+    }
     val profiles = remember(context) {
         mutableStateListOf<InfinityConnectionProfile>().apply {
-            val loaded = loadInfinityProfiles(context)
-            addAll(loaded)
-            saveInfinityProfiles(context, loaded)
+            addAll(initialProfilesLoad.profiles)
         }
     }
 
@@ -268,6 +306,7 @@ fun InfinityConnectPanel() {
         }
 
         Button(
+            enabled = profilesStoreReady,
             onClick = {
                 if (profiles.size >= INFINITY_CONNECT_MAX_PROFILES) {
                     notifyUser("Límite alcanzado: máximo 100 computadoras")
@@ -291,7 +330,19 @@ fun InfinityConnectPanel() {
             style = MaterialTheme.typography.titleMedium
         )
 
-        if (profiles.isEmpty()) {
+        if (!profilesStoreReady) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        "No se pudieron verificar los datos guardados de CONNECT. " +
+                            "Por seguridad, la edición y el alta de perfiles están bloqueadas " +
+                            "para evitar sobrescribir información recuperable."
+                    )
+                }
+            }
+        }
+
+        if (profiles.isEmpty() && profilesStoreReady) {
             Card(
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -357,10 +408,24 @@ fun InfinityConnectPanel() {
                                 }
                                 OutlinedButton(
                                     onClick = {
-                                        profiles.remove(profile)
-                                        credentialVault.delete(profile.profileId, profile.address)
-                                        saveInfinityProfiles(context, profiles)
-                                        notifyUser("Perfil eliminado")
+                                        val updatedProfiles = profiles.filterNot { it.profileId == profile.profileId }
+                                        if (saveInfinityProfiles(context, updatedProfiles)) {
+                                            if (credentialVault.delete(profile.profileId, profile.address)) {
+                                                profiles.remove(profile)
+                                                notifyUser("Perfil eliminado")
+                                            } else {
+                                                val rollbackSucceeded = saveInfinityProfiles(context, profiles.toList())
+                                                notifyUser(
+                                                    if (rollbackSucceeded) {
+                                                        "No se pudo confirmar la eliminación de la credencial; el perfil se conservó."
+                                                    } else {
+                                                        "Falló la eliminación segura y la restauración del perfil. Revisa los datos antes de continuar."
+                                                    }
+                                                )
+                                            }
+                                        } else {
+                                            notifyUser("No se pudo guardar el cambio; el perfil se conservó.")
+                                        }
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) { Text("Eliminar computadora") }
@@ -388,10 +453,24 @@ fun InfinityConnectPanel() {
                                 ) { Text("Copiar") }
                                 OutlinedButton(
                                     onClick = {
-                                        profiles.remove(profile)
-                                        credentialVault.delete(profile.profileId, profile.address)
-                                        saveInfinityProfiles(context, profiles)
-                                        notifyUser("Perfil eliminado")
+                                        val updatedProfiles = profiles.filterNot { it.profileId == profile.profileId }
+                                        if (saveInfinityProfiles(context, updatedProfiles)) {
+                                            if (credentialVault.delete(profile.profileId, profile.address)) {
+                                                profiles.remove(profile)
+                                                notifyUser("Perfil eliminado")
+                                            } else {
+                                                val rollbackSucceeded = saveInfinityProfiles(context, profiles.toList())
+                                                notifyUser(
+                                                    if (rollbackSucceeded) {
+                                                        "No se pudo confirmar la eliminación de la credencial; el perfil se conservó."
+                                                    } else {
+                                                        "Falló la eliminación segura y la restauración del perfil. Revisa los datos antes de continuar."
+                                                    }
+                                                )
+                                            }
+                                        } else {
+                                            notifyUser("No se pudo guardar el cambio; el perfil se conservó.")
+                                        }
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) { Text("Eliminar") }
@@ -569,6 +648,13 @@ fun InfinityConnectPanel() {
                             notifyUser("Ya existe un perfil con ese equipo y puerto")
                         } else {
                             val previousProfile = profiles.getOrNull(editingIndex.intValue)
+                            if (previousProfile != null &&
+                                previousProfile.address != formatInfinityEndpointAddress(host, portNumber.toString()) &&
+                                !credentialVault.deleteLegacyEndpoint(previousProfile.address)
+                            ) {
+                                notifyUser("No se pudo limpiar de forma segura la credencial heredada del equipo anterior. No se aplicaron los cambios.")
+                                return@TextButton
+                            }
                             val profile = InfinityConnectionProfile(
                                 profileId = previousProfile?.profileId ?: UUID.randomUUID().toString(),
                                 name = editingName.value.trim(),
@@ -577,25 +663,44 @@ fun InfinityConnectPanel() {
                                 username = editingUsername.value.trim()
                             )
 
-                            // Remove the old encrypted credential when an edited profile changes endpoint.
-                            if (previousProfile != null && previousProfile.address != profile.address) {
-                                credentialVault.delete(previousProfile.profileId, previousProfile.address)
-                            }
-                            if (editingIndex.intValue in profiles.indices) {
-                                profiles[editingIndex.intValue] = profile
+                            val updatedProfiles = profiles.toMutableList()
+                            if (editingIndex.intValue in updatedProfiles.indices) {
+                                updatedProfiles[editingIndex.intValue] = profile
                             } else {
-                                profiles.add(profile)
+                                updatedProfiles.add(profile)
                             }
-                            saveInfinityProfiles(context, profiles)
-                            val credentialSaved = credentialVault.save(profile.profileId, profile.address, editingPassword.value)
+
+                            // Persist profile metadata first. If vault storage fails, restore the
+                            // previous profile list while the previous encrypted credential remains intact.
+                            if (!saveInfinityProfiles(context, updatedProfiles)) {
+                                notifyUser("No se pudo guardar el perfil; los datos anteriores se conservaron.")
+                                return@TextButton
+                            }
+
+                            val credentialSaved = credentialVault.save(
+                                profile.profileId,
+                                profile.address,
+                                editingPassword.value
+                            )
+                            if (!credentialSaved) {
+                                val rollbackSucceeded = saveInfinityProfiles(context, profiles.toList())
+                                notifyUser(
+                                    if (rollbackSucceeded) {
+                                        "No se pudo proteger la contraseña; se restauró el perfil anterior."
+                                    } else {
+                                        "Falló el guardado seguro y también la restauración. No continúes editando hasta revisar los datos."
+                                    }
+                                )
+                                return@TextButton
+                            }
+
+                            profiles.clear()
+                            profiles.addAll(updatedProfiles)
 
                             editingPassword.value = ""
                             showEditor.value = false
                             editingIndex.intValue = -1
-                            notifyUser(
-                                if (credentialSaved) "Computadora guardada"
-                                else "Perfil guardado; no se pudo proteger la contraseña. Inténtalo de nuevo."
-                            )
+                            notifyUser("Computadora guardada correctamente")
                         }
                     }
                 ) {

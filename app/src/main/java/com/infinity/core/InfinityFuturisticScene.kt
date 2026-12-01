@@ -181,21 +181,90 @@ internal fun InfinityFuturisticScene(
                 drawLine(Color(0xFF46CFFF).copy(alpha = .6f), Offset(cx - w * .03f, cy + h * .012f), Offset(cx - w * .08f, cy + h * .028f), s * .002f)
             }
 
-            // Soft horizon bloom remains behind live desktop controls.
-            drawRect(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    .55f to Color.Transparent,
-                    1f to Color(0x55020A18)
-                )
-            )
-            // The procedural scene sits above the root preset gradient. A restrained
-            // preset tint keeps Nebula, Punk and Aurora visibly distinct in BEYOND LIMITS.
+            // Workspace 2: a dedicated glass workstation overlooking a modern city.
+            // Workspace 3: a creative personal sanctuary with a luminous aurora and planets.
+            when (infinityWorkspaceSceneKind(backgroundPreset)) {
+                "workstation" -> {
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFF061A27), Color(0xFF16495A), Color(0xFF8BAEAE))))
+                    drawCircle(Brush.radialGradient(listOf(Color(0x66B8F4FF), Color.Transparent), Offset(w * .76f, h * .28f), s * .55f), s * .55f, Offset(w * .76f, h * .28f))
+                    // Panoramic glass windows and distant skyline.
+                    drawRect(Color(0xFFB8E8E8).copy(alpha = .10f), Offset(w * .08f, h * .12f), Size(w * .84f, h * .53f))
+                    for (i in 0..6) {
+                        val x = w * (.08f + i * .14f)
+                        drawLine(Color(0xFFBCEFFF).copy(alpha = .32f), Offset(x, h * .12f), Offset(x, h * .65f), s * .003f)
+                    }
+                    drawLine(Color(0xFFBCEFFF).copy(alpha = .38f), Offset(w * .08f, h * .65f), Offset(w * .92f, h * .65f), s * .004f)
+                    for (i in 0 until 22) {
+                        val x = w * (.10f + i * .036f)
+                        val bw = w * (.012f + (i % 3) * .004f)
+                        val bh = h * (.08f + ((i * 29) % 100) / 100f * .24f)
+                        drawRect(Color(0xFF102E42), Offset(x, h * .65f - bh), Size(bw, bh))
+                        for (row in 0..3) drawRect(Color(0xFFB9F4F0).copy(alpha = .55f), Offset(x + bw * .25f, h * .65f - bh + h * (.018f + row * .025f)), Size(bw * .18f, h * .006f))
+                    }
+                    // Perspective floor, desk and floating work surface.
+                    val floor = Path().apply { moveTo(0f, h * .66f); lineTo(w, h * .66f); lineTo(w, h); lineTo(0f, h); close() }
+                    drawPath(floor, Brush.verticalGradient(listOf(Color(0xFF183D4A), Color(0xFF061522))))
+                    for (i in 0..7) drawLine(Color(0xFF72DDE5).copy(alpha = .18f), Offset(w * i / 7f, h * .67f), Offset(w * (.5f + (i - 3.5f) * .22f), h), s * .002f)
+                    drawOval(Color(0xFF0A1B29), Offset(w * .17f, h * .79f), Size(w * .68f, h * .12f))
+                    drawRect(Brush.horizontalGradient(listOf(Color(0xFF102B3C), Color(0xFF4A8C99), Color(0xFF102B3C))), Offset(w * .20f, h * .75f), Size(w * .60f, h * .035f))
+                    drawRect(Color(0xFF071723), Offset(w * .46f, h * .785f), Size(w * .08f, h * .12f))
+                    drawLine(Color(0xFF8FE9E7).copy(alpha = .72f), Offset(w * .20f, h * .75f), Offset(w * .80f, h * .75f), s * .004f)
+                }
+                "personal" -> {
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFF100B27), Color(0xFF39204F), Color(0xFF142C49))))
+                    drawCircle(Brush.radialGradient(listOf(Color(0xAAE08BCB), Color(0x553C9DCC), Color.Transparent), Offset(w * .72f, h * .28f), s * .60f), s * .60f, Offset(w * .72f, h * .28f))
+                    // Layered aurora ribbons form a different, creative atmosphere.
+                    for (i in 0..3) {
+                        val ribbon = Path().apply {
+                            moveTo(-w * .05f, h * (.34f + i * .07f))
+                            cubicTo(w * .24f, h * (.04f + i * .06f), w * .56f, h * (.62f + i * .03f), w * 1.05f, h * (.20f + i * .08f))
+                        }
+                        drawPath(ribbon, Brush.horizontalGradient(listOf(Color.Transparent, Color(0x8859E6D2).copy(alpha = .55f - i * .09f), Color(0x889D72E8).copy(alpha = .48f - i * .08f), Color.Transparent)), style = Stroke(s * (.035f - i * .004f)))
+                    }
+                    for (i in 0 until 105) {
+                        val x = ((i * 97 + 31) % 991) / 991f * w
+                        val y = ((i * 173 + 19) % 983) / 983f * h * .78f
+                        drawCircle(Color(0xFFECEAFF).copy(alpha = if (i % 9 == 0) .95f else .48f), if (i % 13 == 0) s * .004f else s * .0015f, Offset(x, y))
+                    }
+                    val planet = Offset(w * .25f, h * .39f)
+                    val radius = s * .19f
+                    drawCircle(Brush.radialGradient(listOf(Color(0xFFFFD6B0), Color(0xFF9A5D9D), Color(0xFF291D4D)), Offset(planet.x - radius * .3f, planet.y - radius * .35f), radius * 1.5f), radius, planet)
+                    drawOval(Color(0xAAE8B6E8), Offset(planet.x - radius * 1.55f, planet.y - radius * .24f), Size(radius * 3.1f, radius * .62f), style = Stroke(s * .006f))
+                    val ridge = Path().apply {
+                        moveTo(0f, h * .82f); lineTo(w * .18f, h * .66f); lineTo(w * .34f, h * .80f)
+                        lineTo(w * .57f, h * .60f); lineTo(w * .78f, h * .79f); lineTo(w, h * .64f); lineTo(w, h); lineTo(0f, h); close()
+                    }
+                    drawPath(ridge, Brush.verticalGradient(listOf(Color(0xFF352653), Color(0xFF0B152B))))
+                    drawLine(Color(0xFF80E8D7).copy(alpha = .65f), Offset(0f, h * .82f), Offset(w, h * .64f), s * .003f)
+                }
+                else -> {
+                    // The Principal desktop retains its command-center planet and skyline.
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            .55f to Color.Transparent,
+                            1f to Color(0x55020A18)
+                        )
+                    )
+                }
+            }
             drawRect(infinityFuturisticSceneTint(backgroundPreset))
         }
     }
 }
 
+
+/** Principal-only orbital chrome; other workspaces retain their own scene identity. */
+internal fun infinityShowCommandOrbitalAccents(workspace: Int): Boolean = workspace == 1
+
+/** Maps each desktop's default preset to a genuinely different scene composition. */
+internal fun infinityWorkspaceSceneKind(preset: String): String = when (preset.lowercase()) {
+    "aurora" -> "workstation"
+    "punk" -> "personal"
+    "interstellar" -> "command"
+    "nebula" -> "nebula"
+    else -> "command"
+}
 
 /** Color wash applied above the procedural scene so the selected preset remains visible. */
 internal fun infinityFuturisticSceneTint(preset: String): Color = when (preset.lowercase()) {

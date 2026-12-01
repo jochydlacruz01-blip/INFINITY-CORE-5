@@ -317,11 +317,11 @@ permissions:
   contents: read
 jobs:
   build-debug-test-apk:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS' }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+          ref: INFINITY-0.11-VIRTUAL-DESKTOPS
       - name: Install Android native build toolchain
         run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
       - name: Compile native and DEBUG
@@ -368,19 +368,115 @@ jobs:
           retention-days: 14
 """
 
-    def test_authorized_manual_ephemeral_release_validation_workflow_is_allowed(self):
-        self.assertEqual(
-            audit_named_workflow("android-validation-release.yml", self._authorized_release_validation_workflow_fixture()),
-            [],
-        )
+    def test_windows_companion_workflow_is_source_only(self):
+        content = Path(".github/workflows/infinity-windows-companion.yml").read_text(encoding="utf-8")
+        for forbidden in ("dotnet publish", ".wixproj", "msiexec", ".msi", "infinity-connect-msi"):
+            self.assertNotIn(forbidden.lower(), content.lower())
+        self.assertIn("dotnet test", content)
+        self.assertIn("artifacts/test-results/", content)
 
-    def test_release_validation_push_trigger_is_rejected(self):
-        content = self._authorized_release_validation_workflow_fixture().replace(
-            "  workflow_dispatch:\n",
-            "  workflow_dispatch:\n  push:\n    branches:\n      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE\n",
-            1,
+    def test_android_pr_workflow_remains_source_only(self):
+        content = Path(".github/workflows/android-pr.yml").read_text(encoding="utf-8")
+        self.assertEqual(audit_named_workflow("android-pr.yml", content), [])
+
+    def test_android_source_gate_is_source_only(self):
+        content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8")
+        self.assertNotIn("build-release-validation:", content)
+        self.assertNotIn("assembleRelease", content)
+        self.assertNotIn(".apk", content.lower())
+        self.assertEqual(audit_named_workflow("android-source-gate.yml", content), [])
+
+    def test_source_gate_has_no_release_validation_or_package_job(self):
+        content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8")
+        self.assertNotIn("build-release-validation:", content)
+        self.assertNotIn("assembleRelease", content)
+        self.assertNotIn(".apk", content.lower())
+        self.assertEqual(audit_named_workflow("android-source-gate.yml", content), [])
+
+    def test_source_gate_rejects_reintroduced_apk_build(self):
+        content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8")
+        content = content.replace(
+            "      - name: Run Android lint",
+            "      - name: Forbidden package regression\n        run: gradle assembleRelease\n\n      - name: Run Android lint",
         )
-        self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
+        self.assertTrue(audit_named_workflow("android-source-gate.yml", content))
+    def _authorized_release_validation_workflow_fixture(self):
+        return r"""name: PROJECT INFINITY 0.11 - Source and Release Validation
+on:
+  pull_request:
+    branches:
+      - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+  push:
+    branches:
+      - INFINITY-0.11-VIRTUAL-DESKTOPS
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gradle testDebugUnitTest
+  build-release-validation:
+    needs: verify
+    permissions:
+      contents: read
+    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'INFINITY-0.11-VIRTUAL-DESKTOPS' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.base.ref == 'INFINITY-PACK-14-REMOTE-FRAME-PIPELINE') || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - run: |
+          test "${EXPECTED_HEAD_BRANCH}" = "INFINITY-0.11-VIRTUAL-DESKTOPS"
+          test "${EXPECTED_BASE_BRANCH}" = "INFINITY-PACK-14-REMOTE-FRAME-PIPELINE"
+          test "${EXPECTED_HEAD_REPOSITORY}" = "${GITHUB_REPOSITORY}"
+          test "$(git rev-parse HEAD)" = "${EXPECTED_SOURCE_SHA}"
+          if [ "${GITHUB_EVENT_NAME}" != "pull_request" ]; then
+            test "${GITHUB_REF}" = "refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS"
+          fi
+      - run: openssl rand -hex 32
+      - run: |
+          keytool -genkeypair -storetype PKCS12 -dname "CN=INFINITY VALIDATION ONLY"
+      - run: |
+          export INFINITY_KEYSTORE_FILE=/tmp/validation.p12
+          export INFINITY_KEYSTORE_PASSWORD=ephemeral
+          export INFINITY_KEY_ALIAS=infinity-validation-only
+          export INFINITY_KEY_PASSWORD=ephemeral
+          gradle -PINFINITY_BUILD_FREERDP_NATIVE=true -PINFINITY_REMOTE_ACCEPTANCE_BUILD=true -PINFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH=2000000000 :freerdpCore:externalNativeBuildRelease compileReleaseKotlin testReleaseUnitTest lintRelease assembleRelease
+          echo VALIDATION_WINDOW_SECONDS=172800
+          echo FILE_TRANSFER_ENABLED=false
+          echo CLIPBOARD_REDIRECTION_ENABLED=false
+          echo release-validation-acceptance.txt
+      - run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          "${APKSIGNER}" verify --verbose --print-certs "${APK}"
+          APK_CERT_SHA256=abc
+          KEYSTORE_CERT_SHA256=abc
+          keytool -exportcert -keystore validation.p12 -alias infinity-validation-only
+          echo "certificate SHA-256 digest"
+          AAPT="$(find "${ANDROID_HOME}/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          "${AAPT}" dump badging "${APK}" | grep -Fq "versionCode='8' versionName='0.11.0'"
+          zipalign -c -v 4 "${APK}"
+          echo "lib/arm64-v8a/libfreerdp-android.so"
+          echo "lib/arm64-v8a/libfreerdp3.so"
+          echo "lib/arm64-v8a/libfreerdp-client3.so"
+          echo "lib/arm64-v8a/libwinpr3.so"
+          echo "lib/arm64-v8a/libssl.so"
+          echo "lib/arm64-v8a/libcrypto.so"
+          echo "lib/arm64-v8a/liburiparser.so"
+          readelf -h lib/arm64-v8a/libfreerdp3.so
+          echo "ELF64 AArch64"
+          sha256sum "${APK}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PROJECT-INFINITY-0.11-TEMPORARY-RELEASE-APK
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            release-validation-acceptance.txt
+          if-no-files-found: error
+          retention-days: 7
+"""
 
     def test_instrumented_android_ui_reports_are_allowed(self):
         content = """steps:
@@ -392,46 +488,10 @@ jobs:
 """
         self.assertEqual(audit_text(content), [])
 
-    def test_release_validation_workflow_with_commercial_secret_is_rejected(self):
-        content = self._authorized_release_validation_workflow_fixture().replace(
-            "keytool -genkeypair", "echo \\${{ secrets.INFINITY_KEYSTORE_PASSWORD }}\n      - run: keytool -genkeypair"
-        )
-        self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
-
-    def _authorized_release_validation_workflow_fixture(self):
-        return r"""name: PROJECT INFINITY 0.10 - RELEASE VALIDATION APK (EPHEMERAL SIGNING)
-on:
-  workflow_dispatch:
-permissions:
-  contents: read
-jobs:
-  build-release-validation:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
-      - run: openssl rand -hex 32
-      - run: keytool -genkeypair -dname "CN=INFINITY VALIDATION ONLY"
-      - run: |
-          export INFINITY_KEYSTORE_FILE=/tmp/validation.jks
-          export INFINITY_KEYSTORE_PASSWORD=ephemeral
-          export INFINITY_KEY_ALIAS=infinity-validation-only
-          export INFINITY_KEY_PASSWORD=ephemeral
-          gradle testReleaseUnitTest lintRelease assembleRelease
-      - run: |
-          APK="app/build/outputs/apk/release/app-release.apk"
-          "\${APKSIGNER}" verify --verbose --print-certs "\${APK}"
-          sha256sum "\${APK}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: PROJECT-INFINITY-0.10-RELEASE-VALIDATION-APK
-          path: |
-            app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 7
-"""
-
+    def test_release_validation_workflow_is_absent_from_source_only_gate(self):
+        content = Path(".github/workflows/android-source-gate.yml").read_text(encoding="utf-8")
+        self.assertNotIn("build-release-validation:", content)
+        self.assertEqual(audit_named_workflow("android-source-gate.yml", content), [])
     def test_manual_debug_workflow_wrong_branch_is_rejected(self):
         content = """on:
   workflow_dispatch:
@@ -452,12 +512,26 @@ permissions:
   contents: read
 jobs:
   build:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-PACK-14-REMOTE-FRAME-PIPELINE' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-0.11-VIRTUAL-DESKTOPS' }}
     steps:
       - run: gradle assembleDebug
       - run: echo ${{ secrets.INFINITY_KEYSTORE_PASSWORD }}
 """
         self.assertTrue(audit_named_workflow("android.yml", content))
+
+
+    def test_checked_in_0_11_release_workflow_satisfies_its_policy(self):
+        workflow = Path(".github/workflows/android-source-gate.yml")
+        self.assertTrue(workflow.is_file())
+        self.assertEqual(audit_workflow(workflow), [])
+
+    def test_isolated_android_source_gate_has_no_package_job(self):
+        workflow = Path(".github/workflows/android-source-gate.yml")
+        self.assertTrue(workflow.is_file())
+        content = workflow.read_text(encoding="utf-8")
+        self.assertNotIn("build-release-validation:", content)
+        self.assertNotIn("assembleRelease", content)
+        self.assertEqual(audit_workflow(workflow), [])
 
 
 

@@ -32,6 +32,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import com.infinity.core.advanced.data.capabilities.createInfinityAdvancedCapabilityRegistry
+import com.infinity.core.advanced.data.capabilities.infinityAdvancedThemePreferenceKey
 import com.infinity.core.advanced.domain.usecases.ObserveInfinityAdvancedOverview
 import com.infinity.core.advanced.presentation.InfinityAdvancedOverviewPresenter
 import com.infinity.core.advanced.presentation.InfinityAdvancedOverviewUiState
@@ -51,14 +52,15 @@ import androidx.compose.ui.unit.sp
 fun InfinityAdvancedPanel(
     onClose: () -> Unit,
     desktopTheme: String = "infinity",
-    themeId: String = "midnight"
+    themeId: String = "midnight",
+    workspace: Int = 1
 ) {
     val context = LocalContext.current
     // ADVANCED consumes capabilities already owned by the desktop. The
     // composition scope closes notification/network flows when this panel exits.
     val advancedScope = rememberCoroutineScope()
-    val capabilityRegistry = remember(context) {
-        createInfinityAdvancedCapabilityRegistry(context)
+    val capabilityRegistry = remember(context, workspace) {
+        createInfinityAdvancedCapabilityRegistry(context, infinityAdvancedThemePreferenceKey(workspace))
     }
     val observeOverview = remember(capabilityRegistry) {
         ObserveInfinityAdvancedOverview(capabilityRegistry)
@@ -416,17 +418,23 @@ fun InfinityAdvancedPanel(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            "NOTIFICACIONES RECIBIDAS",
-                            color = AdvancedAccent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "NOTIFICACIONES RECIBIDAS",
+                                color = AdvancedAccent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "${InfinityNotificationStore.notifications.count { !it.isRead }} sin leer",
+                                color = AdvancedMuted,
+                                fontSize = 9.sp
+                            )
+                        }
 
                         TextButton(
                             onClick = {
-                                InfinityNotificationStore.clearAll()
+                                InfinityNotificationStore.dismissAll()
                             },
                             modifier = Modifier.testTag("infinity-notifications-clear"),
                             enabled = InfinityNotificationStore.notifications.isNotEmpty()
@@ -495,6 +503,16 @@ fun InfinityAdvancedPanel(
                                         }
 
                                         Row {
+                                            TextButton(
+                                                onClick = {
+                                                    InfinityNotificationStore.markRead(notification.key)
+                                                },
+                                                enabled = !notification.isRead,
+                                                modifier = Modifier.testTag("infinity-notification-read-${notification.key}")
+                                            ) {
+                                                Text(if (notification.isRead) "LEÍDA" else "MARCAR LEÍDA", color = AdvancedAccent)
+                                            }
+
                                             TextButton(
                                                 onClick = {
                                                     InfinityNotificationStore.open(notification)

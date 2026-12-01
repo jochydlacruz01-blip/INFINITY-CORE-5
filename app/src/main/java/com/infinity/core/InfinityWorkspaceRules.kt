@@ -3,6 +3,31 @@ package com.infinity.core
 /** Keeps workspace selection within the three supported desktop spaces. */
 internal fun infinityNormalizeWorkspace(target: Int): Int = target.coerceIn(1, 3)
 
+/**
+ * Places the workspace switcher above a bottom Dock without confusing the Dock's
+ * top-edge coordinate with bottom padding. When the Dock is hidden or at the top,
+ * the switcher uses a small safe edge gap.
+ */
+internal fun infinityWorkspaceSwitcherBottomPaddingDp(
+    availableHeightDp: Float,
+    dockTopDp: Float,
+    dockVisible: Boolean,
+    dockAtBottom: Boolean,
+    edgeGapDp: Float = 14f
+): Float {
+    val safeGap = edgeGapDp.takeIf { it.isFinite() && it >= 0f } ?: 14f
+    if (!dockVisible || !dockAtBottom ||
+        !availableHeightDp.isFinite() || availableHeightDp <= 0f ||
+        !dockTopDp.isFinite()
+    ) return safeGap
+    val dockReservedHeight = (availableHeightDp - dockTopDp).coerceIn(0f, availableHeightDp)
+    return dockReservedHeight + safeGap
+}
+
+/** Each virtual desktop remembers its own last focused AURORA window. */
+internal fun infinityWorkspaceFocusedWindowKey(workspace: Int): String =
+    "workspace_${infinityNormalizeWorkspace(workspace)}_focused_window_id"
+
 /** Stable identity prevents duplicate module windows within one workspace. */
 internal fun infinityWindowIdentity(kind: String, workspace: Int): String =
     "${kind}_${infinityNormalizeWorkspace(workspace)}"
@@ -61,7 +86,8 @@ internal data class InfinityWindowSnapshotEntry(
     val height: Float,
     val minimized: Boolean,
     val workspace: Int,
-    val maximized: Boolean
+    val maximized: Boolean,
+    val appPackageName: String? = null
 )
 
 /** Stable key includes metadata, geometry, visibility, workspace, maximization and z-order. */
@@ -77,11 +103,43 @@ internal fun infinityWindowSnapshotKey(entries: List<InfinityWindowSnapshotEntry
             append(entry.height.toBits()).append('|')
             append(entry.minimized).append('|')
             append(entry.workspace).append('|')
-            append(entry.maximized)
+            append(entry.maximized).append('|')
+            val packageName = entry.appPackageName.orEmpty()
+            append(packageName.length).append(':').append(packageName)
         }
     }
 
 /** Wait for short geometry gestures to settle before committing the window snapshot. */
+/** Exact preference values to restore when a workspace note transfer cannot be committed. */
+internal fun infinityWorkspaceNoteRollbackValues(
+    sourceKey: String,
+    destinationKey: String,
+    sourceValue: String,
+    destinationValue: String?
+): Map<String, String?> {
+    require(sourceKey.isNotBlank() && destinationKey.isNotBlank())
+    require(sourceKey != destinationKey)
+    return linkedMapOf(
+        sourceKey to sourceValue,
+        destinationKey to destinationValue
+    )
+}
+
+/** Finds an unused recovery slot without overwriting an earlier malformed window snapshot. */
+internal fun infinityNextWindowRecoveryBackupKey(
+    existingKeys: Set<String>,
+    maxBackups: Int = 5
+): String? {
+    val limit = maxBackups.coerceAtLeast(0)
+    if (limit == 0) return null
+    for (index in 1..limit) {
+        val key = if (index == 1) "saved_windows_recovery_backup"
+        else "saved_windows_recovery_backup_$index"
+        if (key !in existingKeys) return key
+    }
+    return null
+}
+
 internal const val INFINITY_WINDOW_PERSISTENCE_DEBOUNCE_MS = 250L
 
 /** Phone-adapted windows must retain the original desktop geometry for later restoration. */

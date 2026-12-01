@@ -11,6 +11,7 @@ import com.infinity.core.advanced.domain.capabilities.InfinityDeviceMonitoringCa
 import com.infinity.core.advanced.domain.capabilities.InfinityNotificationCapability
 import com.infinity.core.advanced.domain.capabilities.InfinityThemeCapability
 import com.infinity.core.advanced.domain.capabilities.InfinityUserPreferencesCapability
+import com.infinity.core.infinityVirtualDesktopThemeKey
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -44,11 +45,12 @@ internal fun infinityIsSafeAdvancedPreferenceKey(key: String): Boolean {
  */
 internal class InfinitySharedPreferencesCapabilityAdapter(
     private val desktopPreferences: SharedPreferences,
-    private val advancedPreferences: SharedPreferences
+    private val advancedPreferences: SharedPreferences,
+    private val themePreferenceKey: String
 ) : InfinityThemeCapability, InfinityUserPreferencesCapability {
 
     override val selectedThemeId: Flow<String> =
-        observePreference(desktopPreferences, THEME_KEY, "midnight")
+        observePreference(desktopPreferences, themePreferenceKey, "midnight")
             .map(::infinityNormalizeAdvancedThemeId)
 
     override suspend fun selectTheme(themeId: String) {
@@ -56,7 +58,7 @@ internal class InfinitySharedPreferencesCapabilityAdapter(
         require(themeId.trim().lowercase() in supportedThemeIds) {
             "Unsupported INFINITY theme: $themeId"
         }
-        check(desktopPreferences.edit().putString(THEME_KEY, normalized).commit()) {
+        check(desktopPreferences.edit().putString(themePreferenceKey, normalized).commit()) {
             "Unable to persist the selected INFINITY theme"
         }
     }
@@ -92,13 +94,18 @@ internal class InfinitySharedPreferencesCapabilityAdapter(
 }
 
 /** Application composition root for the concrete ADVANCED capability adapters. */
+internal fun infinityAdvancedThemePreferenceKey(workspace: Int): String =
+    infinityVirtualDesktopThemeKey(workspace)
+
 internal fun createInfinityAdvancedCapabilityRegistry(
-    context: Context
+    context: Context,
+    themePreferenceKey: String
 ): InfinityCapabilityRegistry {
     val appContext = context.applicationContext
     val preferencesAdapter = InfinitySharedPreferencesCapabilityAdapter(
         desktopPreferences = appContext.getSharedPreferences(DESKTOP_PREFERENCES, Context.MODE_PRIVATE),
-        advancedPreferences = appContext.getSharedPreferences(ADVANCED_PREFERENCES, Context.MODE_PRIVATE)
+        advancedPreferences = appContext.getSharedPreferences(ADVANCED_PREFERENCES, Context.MODE_PRIVATE),
+        themePreferenceKey = themePreferenceKey
     )
     val deviceMonitoringAdapter = InfinityAndroidDeviceMonitoringAdapter(appContext)
     val applicationLauncherAdapter = InfinityAndroidApplicationLauncherAdapter(appContext)

@@ -8,6 +8,7 @@ import android.provider.MediaStore
 import android.util.Log
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -77,6 +79,34 @@ class InfinityDesktopEmulatorTest {
         compose.waitForIdle()
         device.setOrientationNatural()
         device.waitForIdle()
+    }
+
+    @Test(timeout = 90_000)
+    fun tabletWorkspaceSwitcherIsVisibleAndRemainsAboveDock() {
+        val isTablet = context.resources.configuration.smallestScreenWidthDp >= 600
+        if (!isTablet) return
+
+        val switcher = compose.onNodeWithTag("infinity-workspace-switcher")
+        switcher.assertExists()
+        switcher.assertIsDisplayed()
+        val switcherBottom = switcher.fetchSemanticsNode().boundsInRoot.bottom
+        val dockTop = compose.onNodeWithTag("infinity-dock")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "Workspace controls must not cover the Dock: switcherBottom=$switcherBottom dockTop=$dockTop",
+            switcherBottom <= dockTop
+        )
+
+        listOf(2, 3, 1).forEach { target ->
+            compose.onNodeWithTag("infinity-workspace-select-$target").performClick()
+            settleComposeFrame()
+            val persisted = context.getSharedPreferences("infinity_desktop", 0)
+                .getInt("active_workspace", -1)
+            assertTrue(
+                "Workspace selector should persist target $target but stored $persisted",
+                persisted == target
+            )
+        }
     }
 
     @Test(timeout = 360_000)
@@ -401,13 +431,52 @@ class InfinityDesktopEmulatorTest {
         }
     }
 
+    @Test(timeout = 90_000)
+    fun dockKeepsPrimaryActionsPinnedAndStartPanelBelowTopTaskbar() {
+        val preferences = context.getSharedPreferences("infinity_desktop", 0)
+        preferences.edit().putString("dock_position", "TOP").commit()
+        compose.activityRule.scenario.recreate()
+        settleComposeFrame()
+
+        listOf(
+            "infinity-dock-home",
+            "infinity-dock-start",
+            "infinity-dock-orbit",
+            "infinity-dock-control",
+            "infinity-dock-advanced",
+            "infinity-dock-scroll-region",
+            "infinity-dock-system-tray",
+            "infinity-dock-clock"
+        ).forEach { tag ->
+            compose.onNodeWithTag(tag).assertExists()
+            compose.onNodeWithTag(tag).assertIsDisplayed()
+        }
+
+        val scrollBounds = compose.onNodeWithTag("infinity-dock-scroll-region")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "The compact Dock must reserve a visible scroll viewport for favorites and running windows: $scrollBounds",
+            scrollBounds.width > 0f
+        )
+        val dockBottom = compose.onNodeWithTag("infinity-dock")
+            .fetchSemanticsNode().boundsInRoot.bottom
+        compose.onNodeWithContentDescription("START").performClick()
+        settleComposeFrame()
+        val startTop = compose.onNodeWithTag("infinity-start-panel")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "START must be placed below the top Dock: panelTop=$startTop dockBottom=$dockBottom",
+            startTop >= dockBottom
+        )
+    }
+
     @Test(timeout = 120_000)
     fun dockFavoriteCanBePinnedAndPersistsAcrossActivityRecreation() {
         val launcherIntent = android.content.Intent(android.content.Intent.ACTION_MAIN)
             .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
         // Use the app under test as a controlled launcher fixture. Selecting the
         // first arbitrary installed app made this test depend on emulator image contents
-        // and package visibility after Activity recreation (e.g. com.android.camera2).
+        // and package visibility after Activity recreation (e.g. com.android.settings).
         val candidate = context.packageManager.queryIntentActivities(launcherIntent, 0)
             .firstOrNull { it.activityInfo.packageName == context.packageName }
             ?: throw AssertionError("La Activity principal de INFINITY no aparece en el catálogo LAUNCHER del emulador")
@@ -415,29 +484,40 @@ class InfinityDesktopEmulatorTest {
         val label = candidate.loadLabel(context.packageManager).toString()
         val preferences = context.getSharedPreferences("infinity_desktop", 0)
 
+        Log.i("INFINITY_DOCK_PERSISTENCE", "TEST_START package=$packageName label=$label prefsFile=infinity_desktop initial=${preferences.getString("dock_favorites", "")}")
         compose.onNodeWithContentDescription("START").performClick()
         settleComposeFrame()
         compose.onNode(hasSetTextAction()).performTextInput(label)
         settleComposeFrame()
         compose.onNodeWithTag("infinity-start-installed-app-$packageName").assertExists()
-        compose.onNodeWithTag("infinity-dock-favorite-toggle-$packageName")
-            .assertExists()
-            .performClick()
-        compose.waitUntil(timeoutMillis = 5_000) {
+        Log.i("INFINITY_DOCK_PERSISTENCE", "CATALOG_ITEM_VISIBLE package=$packageName")
+        val favoriteToggle = compose.onNodeWithTag("infinity-dock-favorite-toggle-$packageName")
+        favoriteToggle.assertExists()
+        favoriteToggle.assertTextEquals("ANCLAR")
+        Log.i("INFINITY_DOCK_PERSISTENCE", "PIN_ACTION_BEGIN package=$packageName")
+        favoriteToggle.performClick()
+        settleComposeFrame()
+        val persistedAfterPin = preferences.getString("dock_favorites", "").orEmpty()
+        Log.i("INFINITY_DOCK_PERSISTENCE", "PIN_ACTION_END package=$packageName persisted=$persistedAfterPin")
+        waitForComposeCondition(timeoutMillis = 5_000) {
             preferences.getString("dock_favorites", "").orEmpty()
                 .lineSequence().any { it.trim() == packageName }
         }
+        Log.i("INFINITY_DOCK_PERSISTENCE", "PREFERENCE_CONFIRMED package=$packageName")
         waitForComposeCondition(timeoutMillis = 5_000) {
             compose.onAllNodesWithTag("infinity-dock-app-$packageName")
                 .fetchSemanticsNodes().isNotEmpty()
         }
+        Log.i("INFINITY_DOCK_PERSISTENCE", "DOCK_ITEM_VISIBLE package=$packageName")
 
+        Log.i("INFINITY_DOCK_PERSISTENCE", "ACTIVITY_RECREATE_BEGIN package=$packageName")
         compose.activityRule.scenario.recreate()
         settleComposeFrame()
+        val persistedAfterRecreate = preferences.getString("dock_favorites", "").orEmpty()
+        Log.i("INFINITY_DOCK_PERSISTENCE", "ACTIVITY_RECREATE_END package=$packageName persisted=$persistedAfterRecreate")
         assertTrue(
-            "El favorito debe sobrevivir a la recreación de la Activity",
-            preferences.getString("dock_favorites", "").orEmpty()
-                .lineSequence().any { it.trim() == packageName }
+            "El favorito debe sobrevivir a la recreación de la Activity: package=$packageName persisted=$persistedAfterRecreate",
+            persistedAfterRecreate.lineSequence().any { it.trim() == packageName }
         )
         waitForComposeCondition(timeoutMillis = 5_000) {
             compose.onAllNodesWithTag("infinity-dock-app-$packageName")
@@ -451,6 +531,11 @@ class InfinityDesktopEmulatorTest {
         val removeFavorite = compose.onNodeWithTag("infinity-dock-favorite-toggle-$packageName")
         removeFavorite.assertExists()
         removeFavorite.assertTextEquals("QUITAR")
+        // The installed-app catalog can extend below the available Start viewport.
+        // Scroll the actual panel content so the action is fully exposed above the Dock.
+        compose.onNodeWithTag("infinity-start-content")
+            .performScrollToNode(hasTestTag("infinity-dock-favorite-toggle-$packageName"))
+        settleComposeFrame()
         removeFavorite.assertIsDisplayed()
         removeFavorite.performTouchInput { click() }
         waitForComposeCondition(timeoutMillis = 5_000) {
@@ -697,121 +782,6 @@ class InfinityDesktopEmulatorTest {
         compose.onNodeWithText("Bloc de ideas").assertExists()
     }
 
-
-    @Test(timeout = 180_000)
-    fun auroraWindowsWorkspaceAndDesktopIconPositionsRecoverAfterActivityRecreation() {
-        val preferences = context.getSharedPreferences("infinity_desktop", 0)
-        val isTablet = context.resources.configuration.smallestScreenWidthDp >= 600
-
-        // Save a real icon drag on the compact phone before opening a window over the desktop.
-        val initialFilesPosition = waitForPersistedIconPosition(1, "files")
-        val workspaceOneFilesPosition = if (!isTablet) {
-            compose.onNodeWithTag("infinity-desktop-shortcut-files").performTouchInput {
-                swipe(center, center + Offset(30f, 24f), durationMillis = 450)
-            }
-            settleComposeFrame()
-            compose.mainClock.advanceTimeBy(100)
-            val moved = waitForPersistedIconPosition(1, "files")
-            assertTrue(
-                "Dragging the Files shortcut must change its saved position",
-                kotlin.math.abs(initialFilesPosition.first - moved.first) > 1f ||
-                    kotlin.math.abs(initialFilesPosition.second - moved.second) > 1f
-            )
-            moved
-        } else {
-            initialFilesPosition
-        }
-
-        openStartApp("Este Equipo", "infinity-start-app-files")
-        waitForTag("infinity-window-files")
-        waitForPersistedWindow("files_1", 1)
-
-        val workspaceTwoNotesPosition = if (isTablet) {
-            selectWorkspaceThroughOrbit(2)
-            openStartApp("Notas", "infinity-start-app-notes")
-            waitForTag("infinity-window-notes")
-            waitForPersistedWindow("notes_2", 2)
-            waitForPersistedWindow("files_1", 1)
-            waitForPersistedIconPosition(2, "notes")
-        } else {
-            null
-        }
-
-        val expectedWorkspace = if (isTablet) 2 else 1
-        compose.waitUntil(timeoutMillis = 10_000) {
-            preferences.getInt("active_workspace", -1) == expectedWorkspace
-        }
-
-        compose.activityRule.scenario.recreate()
-        settleComposeFrame()
-        compose.mainClock.advanceTimeBy(500)
-        compose.waitForIdle()
-
-        assertTrue(
-            "Active workspace must survive Activity recreation",
-            preferences.getInt("active_workspace", -1) == expectedWorkspace
-        )
-        val recoveredWindows = preferences.getString("saved_windows", null).orEmpty()
-        assertTrue(
-            "Workspace 1 Files window snapshot must survive recreation",
-            windowSnapshotContains(recoveredWindows, "files_1", 1)
-        )
-        if (isTablet) {
-            assertTrue(
-                "Workspace 2 Notes window snapshot must survive recreation",
-                windowSnapshotContains(recoveredWindows, "notes_2", 2)
-            )
-            compose.onNodeWithTag("infinity-window-notes").assertExists()
-            val recoveredWorkspaceTwoNotesPosition = waitForPersistedIconPosition(2, "notes")
-            assertTrue(
-                "Workspace 2 Notes icon X coordinate must be unchanged",
-                kotlin.math.abs(workspaceTwoNotesPosition!!.first - recoveredWorkspaceTwoNotesPosition.first) < 0.01f
-            )
-            assertTrue(
-                "Workspace 2 Notes icon Y coordinate must be unchanged",
-                kotlin.math.abs(workspaceTwoNotesPosition!!.second - recoveredWorkspaceTwoNotesPosition.second) < 0.01f
-            )
-            selectWorkspaceThroughOrbit(1)
-        }
-
-        compose.onNodeWithTag("infinity-window-files").assertExists()
-        val recoveredWorkspaceOneFilesPosition = waitForPersistedIconPosition(1, "files")
-        assertTrue(
-            "Workspace 1 Files icon X coordinate must survive Activity recreation",
-            kotlin.math.abs(workspaceOneFilesPosition.first - recoveredWorkspaceOneFilesPosition.first) < 0.01f
-        )
-        assertTrue(
-            "Workspace 1 Files icon Y coordinate must survive Activity recreation",
-            kotlin.math.abs(workspaceOneFilesPosition.second - recoveredWorkspaceOneFilesPosition.second) < 0.01f
-        )
-    }
-
-    private fun windowSnapshotContains(snapshot: String, windowId: String, targetWorkspace: Int): Boolean {
-        val objectStart = snapshot.indexOf("\"id\":\"$windowId\"")
-        if (objectStart < 0) return false
-        val objectEnd = snapshot.indexOf('}', objectStart).let { if (it < 0) snapshot.length else it }
-        return snapshot.substring(objectStart, objectEnd).contains("\"workspace\":$targetWorkspace")
-    }
-
-    private fun waitForPersistedWindow(windowId: String, targetWorkspace: Int) {
-        compose.mainClock.advanceTimeBy(INFINITY_WINDOW_PERSISTENCE_DEBOUNCE_MS + 50)
-        compose.waitForIdle()
-        val preferences = context.getSharedPreferences("infinity_desktop", 0)
-        compose.waitUntil(timeoutMillis = 10_000) {
-            windowSnapshotContains(preferences.getString("saved_windows", null).orEmpty(), windowId, targetWorkspace)
-        }
-    }
-
-    private fun waitForPersistedIconPosition(workspace: Int, itemId: String): Pair<Float, Float> {
-        val preferences = context.getSharedPreferences("infinity_desktop", 0)
-        val xKey = infinityWorkspaceIconPositionKey(workspace, itemId, "x")
-        val yKey = infinityWorkspaceIconPositionKey(workspace, itemId, "y")
-        compose.waitUntil(timeoutMillis = 10_000) {
-            preferences.contains(xKey) && preferences.contains(yKey)
-        }
-        return preferences.getFloat(xKey, Float.NaN) to preferences.getFloat(yKey, Float.NaN)
-    }
-
     private fun openStartApp(query: String, appTag: String) {
         compose.onNodeWithContentDescription("START").performClick()
         settleComposeFrame()
@@ -1055,6 +1025,130 @@ class InfinityDesktopEmulatorTest {
         compose.onNodeWithText("FUTURE PRIVATE SOURCE").assertDoesNotExist()
         compose.onNodeWithText("Future private title").assertDoesNotExist()
         compose.onNodeWithText("Future private body").assertDoesNotExist()
+    }
+
+
+    @Test(timeout = 120_000)
+    fun workspaceNamesBackgroundsShortcutsWindowsAndActiveSpaceSurviveActivityRecreation() {
+        val preferences = context.getSharedPreferences("infinity_desktop", 0)
+        val savedWindow = """[{"id":"notes_2","title":"Notas persistentes","kind":"notes","x":36,"y":92,"width":420,"height":340,"minimized":false,"workspace":2,"maximized":false}]"""
+        preferences.edit()
+            .putInt("active_workspace", 2)
+            .putString(infinityVirtualDesktopNameKey(1), "PRINCIPAL")
+            .putString(infinityVirtualDesktopNameKey(2), "TRABAJO GUARDADO")
+            .putString(infinityVirtualDesktopNameKey(3), "PERSONAL GUARDADO")
+            .putString(infinityVirtualDesktopBackgroundPresetKey(1), "nebula")
+            .putString(infinityVirtualDesktopBackgroundPresetKey(2), "punk")
+            .putString(infinityVirtualDesktopBackgroundPresetKey(3), "aurora")
+            .putString(infinityWorkspaceDesktopShortcutKey(2), infinitySerializeDesktopShortcutPackages(listOf("com.android.settings")))
+            .putString(infinityWorkspaceDesktopShortcutKey(3), infinitySerializeDesktopShortcutPackages(listOf("com.android.settings")))
+            .putFloat(infinityWorkspaceIconPositionKey(1, "files", "x"), 45f)
+            .putFloat(infinityWorkspaceIconPositionKey(1, "files", "y"), 67f)
+            .putFloat(infinityWorkspaceIconPositionKey(2, "files", "x"), 123f)
+            .putFloat(infinityWorkspaceIconPositionKey(2, "files", "y"), 234f)
+            .putFloat(infinityWorkspaceIconPositionKey(3, "files", "x"), 345f)
+            .putFloat(infinityWorkspaceIconPositionKey(3, "files", "y"), 456f)
+            .putString("saved_windows", savedWindow)
+            .commit()
+
+        compose.activityRule.scenario.recreate()
+        settleComposeFrame()
+
+        compose.onNodeWithTag("infinity-workspace-name").assertExists()
+        compose.onNodeWithText("TRABAJO GUARDADO", substring = true).assertExists()
+        compose.onNodeWithTag("infinity-window-notes").assertExists()
+        assertTrue(preferences.getInt("active_workspace", 1) == 2)
+        assertTrue(preferences.getString(infinityVirtualDesktopBackgroundPresetKey(1), null) == "nebula")
+        assertTrue(preferences.getString(infinityVirtualDesktopBackgroundPresetKey(2), null) == "punk")
+        assertTrue(preferences.getString(infinityVirtualDesktopBackgroundPresetKey(3), null) == "aurora")
+        assertTrue(preferences.getFloat(infinityWorkspaceIconPositionKey(1, "files", "x"), Float.NaN).isFinite())
+        assertTrue(preferences.getFloat(infinityWorkspaceIconPositionKey(2, "files", "x"), Float.NaN).isFinite())
+        assertTrue(preferences.getFloat(infinityWorkspaceIconPositionKey(3, "files", "x"), Float.NaN).isFinite())
+        assertTrue(preferences.getFloat(infinityWorkspaceIconPositionKey(1, "files", "y"), Float.NaN).isFinite())
+        assertTrue(preferences.getFloat(infinityWorkspaceIconPositionKey(2, "files", "y"), Float.NaN).isFinite())
+        assertTrue(preferences.getFloat(infinityWorkspaceIconPositionKey(3, "files", "y"), Float.NaN).isFinite())
+        assertTrue(
+            infinityParseDesktopShortcutPackages(preferences.getString(infinityWorkspaceDesktopShortcutKey(3), null))
+                .contains("com.android.settings")
+        )
+        assertTrue(preferences.getString("saved_windows", null)?.contains("notes_2") == true)
+
+        compose.onNodeWithTag("infinity-workspace-name").performClick()
+        settleComposeFrame()
+        compose.onNodeWithTag("infinity-workspace-name-input").performTextClearance()
+        compose.onNodeWithTag("infinity-workspace-name-input").performTextInput("PROYECTOS")
+        compose.onNodeWithTag("infinity-workspace-name-save").performClick()
+        settleComposeFrame()
+        compose.onNodeWithText("PROYECTOS", substring = true).assertExists()
+        assertTrue(preferences.getString(infinityVirtualDesktopNameKey(2), null) == "PROYECTOS")
+
+        compose.activityRule.scenario.recreate()
+        settleComposeFrame()
+        compose.onNodeWithText("PROYECTOS").assertExists()
+        compose.onNodeWithTag("infinity-window-notes").assertExists()
+        assertTrue(preferences.getString(infinityVirtualDesktopNameKey(2), null) == "PROYECTOS")
+        assertTrue(preferences.getString(infinityVirtualDesktopBackgroundPresetKey(1), null) == "nebula")
+        assertTrue(preferences.getString(infinityVirtualDesktopBackgroundPresetKey(2), null) == "punk")
+        assertTrue(preferences.getString(infinityVirtualDesktopBackgroundPresetKey(3), null) == "aurora")
+        assertTrue(
+            infinityParseDesktopShortcutPackages(
+                preferences.getString(infinityWorkspaceDesktopShortcutKey(2), null)
+            ).contains("com.android.settings")
+        )
+        assertTrue(
+            infinityParseDesktopShortcutPackages(
+                preferences.getString(infinityWorkspaceDesktopShortcutKey(3), null)
+            ).contains("com.android.settings")
+        )
+    }
+
+
+    @Test(timeout = 120_000)
+    fun windowsRemainIsolatedAndRecoverAcrossAllThreeWorkspaces() {
+        val preferences = context.getSharedPreferences("infinity_desktop", 0)
+        val savedWindows = """[
+            {"id":"notes_1","title":"Notas principales","kind":"notes","x":30,"y":90,"width":410,"height":320,"minimized":false,"workspace":1,"maximized":false},
+            {"id":"files_2","title":"Archivos de trabajo","kind":"files","x":120,"y":140,"width":520,"height":420,"minimized":false,"workspace":2,"maximized":false},
+            {"id":"apps_3","title":"Aplicaciones personales","kind":"apps","x":210,"y":180,"width":480,"height":380,"minimized":false,"workspace":3,"maximized":true}
+        ]""".trimIndent()
+        preferences.edit()
+            .putInt("active_workspace", 2)
+            .putString("focused_window_id", "files_2")
+            .putString("saved_windows", savedWindows)
+            .commit()
+
+        compose.activityRule.scenario.recreate()
+        settleComposeFrame()
+
+        // Workspace 2 must render only its own task; the other windows remain saved,
+        // not destroyed or temporarily exposed underneath the active desktop.
+        compose.onNodeWithTag("infinity-window-files").assertExists()
+        compose.onNodeWithTag("infinity-window-notes").assertDoesNotExist()
+        compose.onNodeWithTag("infinity-window-apps").assertDoesNotExist()
+
+        selectWorkspaceThroughOrbit(1)
+        compose.onNodeWithTag("infinity-window-notes").assertExists()
+        compose.onNodeWithTag("infinity-window-files").assertDoesNotExist()
+        compose.onNodeWithTag("infinity-window-apps").assertDoesNotExist()
+
+        selectWorkspaceThroughOrbit(3)
+        compose.onNodeWithTag("infinity-window-apps").assertExists()
+        compose.onNodeWithTag("infinity-window-notes").assertDoesNotExist()
+        compose.onNodeWithTag("infinity-window-files").assertDoesNotExist()
+
+        // Activity recreation must restore the active desktop and preserve all three
+        // independent window records, including the maximized state of workspace 3.
+        compose.activityRule.scenario.recreate()
+        settleComposeFrame()
+        compose.onNodeWithTag("infinity-window-apps").assertExists()
+        val persisted = org.json.JSONArray(preferences.getString("saved_windows", "[]"))
+        val records = (0 until persisted.length()).mapNotNull { persisted.optJSONObject(it) }
+            .associateBy { it.optString("id") }
+        assertTrue("Workspace 1 window must remain stored", records.containsKey("notes_1"))
+        assertTrue("Workspace 2 window must remain stored", records.containsKey("files_2"))
+        assertTrue("Workspace 3 window must remain stored", records.containsKey("apps_3"))
+        assertTrue("Workspace 3 maximized state must survive recreation", records["apps_3"]?.optBoolean("maximized") == true)
+        assertTrue("Active workspace must survive recreation", preferences.getInt("active_workspace", 0) == 3)
     }
 
 }

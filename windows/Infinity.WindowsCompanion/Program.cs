@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
+using Infinity.WindowsCompanion;
 using Infinity.WindowsCompanion.Security;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 using System.Runtime.Versioning;
@@ -46,31 +47,13 @@ if (args.Length == 2 && args[0] == "--export-enrollment-ca")
 }
 if (args.Length == 4 && args[0] == "--issue-client-csr")
 {
-    var csrPath = Path.GetFullPath(args[1]);
-    var chainPath = Path.GetFullPath(args[2]);
-    var deviceId = args[3];
-    var csrInfo = new FileInfo(csrPath);
-    if (!csrInfo.Exists || csrInfo.Length is <= 0 or > 16384)
-        throw new InvalidOperationException("CSR file must exist and be no larger than 16 KiB.");
-    var issued = LocalEnrollmentCertificateAuthority.IssueClientCertificate(
-        File.ReadAllBytes(csrPath), deviceId);
-    File.WriteAllBytes(chainPath, issued.CertificateChainDer);
-    var clientCertificatePath = chainPath + ".client.cer";
-    File.WriteAllBytes(clientCertificatePath, issued.ClientCertificateDer);
-    Console.WriteLine($"Client certificate issued for device: {deviceId}");
-    Console.WriteLine($"Client SHA-256: {issued.ClientCertificateSha256}");
-    Console.WriteLine($"CA SHA-256 pin for Android: {issued.AuthoritySha256}");
-    Console.WriteLine($"Certificate chain: {chainPath}");
-    Console.WriteLine($"Client certificate for local approval: {clientCertificatePath}");
-    Console.WriteLine("Issuance does not itself authorize the device; approve it separately after reviewing the identity.");
-    return;
+    throw new InvalidOperationException(
+        "Direct CSR issuance is disabled. Use the signed QR pairing assistant in INFINITY Windows Companion Desktop; it verifies the challenge and Android proof before local approval.");
 }
 if (args.Length == 2 && args[0] == "--approve-client-cert")
 {
-    if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Windows is required.");
-    var approvedPin = AuthorizedDeviceStore.ApproveFromLocalConsole(args[1]);
-    Console.WriteLine($"Approved Android client certificate SHA-256: {approvedPin}");
-    return;
+    throw new InvalidOperationException(
+        "Direct certificate approval is disabled. Import and approve a verified .infpair request in INFINITY Windows Companion Desktop.");
 }
 if (args.Length == 2 && args[0] == "--revoke-client-cert")
 {
@@ -651,7 +634,19 @@ app.MapGet("/v1/tunnel/rdp", async (HttpContext context) =>
 
 });
 
-await app.RunAsync();
+var enrollmentApp = EnrollmentListenerHost.Build(settings, serverCertificate);
+try
+{
+    await app.StartAsync();
+    await enrollmentApp.StartAsync();
+    await app.WaitForShutdownAsync();
+}
+finally
+{
+    await enrollmentApp.StopAsync();
+    await app.StopAsync();
+    await enrollmentApp.DisposeAsync();
+}
 await revocationMonitor;
 
 static string? ReadBearerToken(HttpContext context)

@@ -1,0 +1,7 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <Platform>x64</Platform>
+    <DefineConstants>CompanionPublishDir=$(MSBuildThisFileDirectory)..\..\artifacts\infinity-windows-companion;DesktopPublishDir=$(MSBuildThisFileDirectory)..\..\artifacts\infinity-windows-companion-desktop;WizardPublishDir=$(MSBuildThisFileDirectory)..\..\artifacts\infinity-windows-installer</DefineConstants>
+  </PropertyGroup>
+</Project>

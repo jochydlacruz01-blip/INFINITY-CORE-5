@@ -17,7 +17,7 @@ Use `-WhatIf` first. To turn RDP back off, run `tools/windows/Disable-InfinityRd
 
 ## 2. Configure the Windows Companion
 
-The Companion listens on a deliberately selected private LAN/VPN interface and defaults to TCP 7443. It requires:
+The Companion listens on a deliberately selected private LAN/VPN interface. The main API defaults to TCP 7443 and requires mTLS; the isolated server-auth-only enrollment listener uses the next port (TCP 7444 by default) and is restricted to signed enrollment submissions. It requires:
 - `INFINITY_BIND_ADDRESS`: the PC's private/VPN interface IP; public addresses are rejected;
 - `INFINITY_PORT`: optional, defaults to 7443;
 - `INFINITY_DEVICE_ID`: a stable non-empty GUID for this PC;
@@ -35,12 +35,12 @@ Build/test/publish the Windows Companion from GitHub Actions artifact `INFINITY-
 Run the Companion's local certificate-authority commands from an elevated Windows console:
 1. `Infinity.WindowsCompanion.exe --initialize-enrollment-ca` — initialize the local enrollment CA and record the printed CA SHA-256 pin.
 2. `Infinity.WindowsCompanion.exe --server-cert-sha256` — record the server certificate pin and Companion device ID.
-3. On Android, open INFINITY CONNECT, generate a Keystore-backed CSR and export the CSR file.
-4. Transfer only the CSR to Windows. It contains the public key and proof-of-possession signature, never the private key.
-5. Run `Infinity.WindowsCompanion.exe --issue-client-csr <csr-file> <chain-output.der> <android-device-id>`.
-6. Review the device identity and approve the generated leaf certificate locally with `--approve-client-cert <chain-output.der.client.cer>`.
-7. Transfer the certificate chain to Android and install it using the CA pin.
-8. Enter the PC's private/VPN address, Companion port, TLS server pin and expected Companion GUID; run the Android mTLS identity check.
+3. In Android, scan the signed QR V2 shown by Windows; it contains the signed MagicDNS locator, main port, server-certificate pin and CA pin.
+4. Android creates its P-256 key in Android Keystore, signs the CSR proof-of-possession and sends the bounded request to the isolated HTTPS enrollment listener on port `INFINITY_PORT + 1`.
+5. The request appears in the Windows Companion local pending queue. Review and approve or reject it only from the local Windows console; no remote approval endpoint exists.
+6. After local approval, Android checks the request state and downloads the public certificate chain. The private key never leaves Android Keystore.
+7. Android validates the chain against the QR-pinned CA, checks EKU/key usage and confirms the leaf public key matches its non-exportable key, then installs it.
+8. Android connects to the main API on the signed primary port and verifies the Windows identity over TLS 1.3 mTLS. The offline `.infpair` export/import flow remains available as a fallback.
 
 To revoke a device, run `--revoke-client-cert <SHA256>` from the elevated local console. The Companion rechecks authorization and revokes the device's active sessions.
 
@@ -63,8 +63,11 @@ File transfer is limited to 50 MiB per file and a bounded per-device storage quo
 
 - Same LAN: use the PC's private interface address.
 - Different networks: use a separately configured private VPN/overlay and use the VPN address.
+- Recommended low-operations option: Tailscale on both Windows and Android, signed into the same private tailnet. It attempts direct WireGuard connectivity and falls back to encrypted DERP relay when NAT prevents direct connectivity; relays forward encrypted packets and cannot read remote desktop traffic.
+- The Android endpoint policy accepts private LAN/VPN IP addresses and signed Tailscale MagicDNS `.ts.net` names only when DNS resolves exclusively to Tailscale IPv4 `100.64.0.0/10` or Tailscale IPv6 `fd7a:115c:a1e0::/48`. TLS still requires normal Android PKIX/hostname validation and the QR-signed leaf-certificate SHA-256 pin.
+- Bind `INFINITY Windows Companion` to the PC's Tailscale interface address. The install script creates two separate inbound rules for the main mTLS API (`INFINITY_PORT`) and the isolated enrollment listener (`INFINITY_PORT + 1`), both scoped to the same local interface and remote tailnet range. Restrict the remote scope to the tablet's tailnet address where possible.
+- Keep RDP reachable only through the Companion's loopback connection to `127.0.0.1:3389`. Do not add a public RDP rule.
 - Never configure router port forwarding or UPnP for TCP 3389 or the Companion endpoint.
-- Scope Windows Firewall rules to the trusted Private profile and local/VPN subnet.
 - Do not bind the Companion to a public interface.
 
 ## 6. Required physical validation

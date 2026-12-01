@@ -6,14 +6,16 @@ param(
     [Parameter(Mandatory)][string]$ServerCertificatePfx,
     [Parameter(Mandatory)][string]$BindAddress,
     [Parameter(Mandatory)][guid]$DeviceId,
-    [ValidateRange(1024, 65535)][int]$Port = 7443,
+    [ValidateRange(1024, 65534)][int]$Port = 7443,
     [string]$CertificateHostName,
-    [string]$RemoteAddress = "LocalSubnet"
+    [string]$RemoteAddress = "100.64.0.0/10"
 )
 
 $ErrorActionPreference = "Stop"
 $serviceName = "INFINITY Windows Companion"
 $firewallRule = "INFINITY Windows Companion HTTPS"
+$enrollmentFirewallRule = "INFINITY Windows Companion Enrollment HTTPS"
+$enrollmentPort = $Port + 1
 $installRoot = Join-Path $env:ProgramFiles "INFINITY\Windows Companion"
 $dataRoot = Join-Path $env:ProgramData "INFINITY\WindowsCompanion"
 $exeName = "Infinity.WindowsCompanion.exe"
@@ -143,8 +145,12 @@ Invoke-Sc @("failure", $serviceName, "reset=", "86400", "actions=", "restart/500
 Invoke-Sc @("failureflag", $serviceName, "1")
 
 Remove-NetFirewallRule -DisplayName $firewallRule -ErrorAction SilentlyContinue
+Remove-NetFirewallRule -DisplayName $enrollmentFirewallRule -ErrorAction SilentlyContinue
 New-NetFirewallRule -DisplayName $firewallRule -Direction Inbound -Action Allow `
     -Program $exe -Protocol TCP -LocalAddress $BindAddress -LocalPort $Port `
+    -RemoteAddress $RemoteAddress -Profile Private | Out-Null
+New-NetFirewallRule -DisplayName $enrollmentFirewallRule -Direction Inbound -Action Allow `
+    -Program $exe -Protocol TCP -LocalAddress $BindAddress -LocalPort $enrollmentPort `
     -RemoteAddress $RemoteAddress -Profile Private | Out-Null
 
 Invoke-Sc @("start", $serviceName)
@@ -159,7 +165,8 @@ if ($service.Status -ne "Running") {
 }
 
 Write-Host "INFINITY Windows Companion installed and running." -ForegroundColor Green
-Write-Host "Endpoint: https://$($address.ToString()):$Port (mTLS required)"
+Write-Host "Main endpoint: https://$($address.ToString()):$Port (mTLS required)"
+Write-Host "Enrollment endpoint: https://$($address.ToString()):$enrollmentPort (server-auth TLS 1.3; local Windows approval required)"
 Write-Host "Certificate host: $CertificateHostName"
 Write-Host "Firewall remote scope: $RemoteAddress"
 Write-Host "SCM recovery: restart after 5s, 15s, then 60s."

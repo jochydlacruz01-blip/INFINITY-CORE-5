@@ -5,6 +5,7 @@ import org.json.JSONArray
 import android.util.Base64
 import android.os.CancellationSignal
 import android.annotation.SuppressLint
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.ByteArrayOutputStream
@@ -18,6 +19,10 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
+
+/** HTTP response status used to distinguish transient server errors from permanent denials. */
+internal class InfinityConnectHttpStatusException(val statusCode: Int) :
+    IOException("INFINITY Companion returned HTTP $statusCode.")
 
 /**
  * TLS 1.3 mutual-authenticated identity transport.
@@ -80,9 +85,8 @@ internal class InfinityConnectMtlsTransport(
             connection.sslSocketFactory = sslContext.socketFactory
             connection.connect()
 
-            require(connection.responseCode == 200) {
-                "Windows Companion rejected the identity request (HTTP ${connection.responseCode})."
-            }
+            val identityStatus = connection.responseCode
+            if (identityStatus != 200) throw InfinityConnectHttpStatusException(identityStatus)
             val body = connection.inputStream.use { input ->
                 val output = ByteArrayOutputStream()
                 val buffer = ByteArray(1024)
@@ -264,9 +268,8 @@ internal class InfinityConnectMtlsTransport(
             val payload = JSONObject().put("sequence", sequence).put("userActivity", true)
                 .toString().toByteArray(Charsets.UTF_8)
             connection.outputStream.use { it.write(payload) }
-            require(connection.responseCode == 200) {
-                "Windows rechazó la renovación de sesión (HTTP ${connection.responseCode})."
-            }
+            val heartbeatStatus = connection.responseCode
+            if (heartbeatStatus != 200) throw InfinityConnectHttpStatusException(heartbeatStatus)
             val json = JSONObject(readBoundedResponse(connection).toString(Charsets.UTF_8))
             val receipt = SessionHeartbeatReceipt(json.getString("sessionId"), json.getString("expiresAtUtc"))
             require(receipt.sessionId == sessionId)
@@ -312,7 +315,11 @@ internal class InfinityConnectMtlsTransport(
         try {
             connection.requestMethod = "DELETE"
             connection.setRequestProperty("Authorization", "Bearer $sessionToken")
-            return connection.responseCode == 204
+            val status = connection.responseCode
+            if (status == 401 || status == 403) throw InfinityConnectHttpStatusException(status)
+            if (status == 404) return true // The server has already expired or removed this session.
+            if (status != 204) throw InfinityConnectHttpStatusException(status)
+            return true
         } finally {
             connection.disconnect()
         }
@@ -688,6 +695,15 @@ internal class InfinityConnectMtlsTransport(
             !(stem.length == 4 && (stem.startsWith("COM", true) || stem.startsWith("LPT", true)) &&
                 stem[3] in '1'..'9')) {
             "File name is reserved by Windows."
+        }
+    }
+
+    /** TLS server authentication for the isolated enrollment listener; deliberately sends no client certificate. */
+    internal fun createEnrollmentBootstrapTlsContext(trustedServerSha256: String): SSLContext {
+        val serverPin = normalizePin(trustedServerSha256)
+            ?: throw IllegalArgumentException("A valid Windows server SHA-256 fingerprint is required.")
+        return SSLContext.getInstance("TLSv1.3").apply {
+            init(null, arrayOf<TrustManager>(PinnedServerTrustManager(serverPin)), null)
         }
     }
 
