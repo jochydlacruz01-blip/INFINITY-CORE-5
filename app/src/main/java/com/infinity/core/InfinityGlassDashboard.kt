@@ -300,8 +300,31 @@ private fun GlassActivityGraph(modifier: Modifier) {
                     cubicTo(size.width * .45f, size.height * .05f, size.width * .49f, size.height * .92f, size.width * .63f, size.height * .42f)
                     cubicTo(size.width * .77f, size.height * .02f, size.width * .84f, size.height * .94f, size.width, size.height * .25f)
                 }
-                drawPath(path, Brush.horizontalGradient(listOf(GlassPink, GlassViolet, GlassCyan)),
-                    style = Stroke(width = 4.dp.toPx()))
+                // Layered translucent strokes create a soft neon bloom without
+                // allocating bitmaps or introducing blur effects on lower-end devices.
+                drawPath(
+                    path,
+                    Brush.horizontalGradient(listOf(
+                        GlassPink.copy(alpha = .16f),
+                        GlassViolet.copy(alpha = .16f),
+                        GlassCyan.copy(alpha = .16f)
+                    )),
+                    style = Stroke(width = 14.dp.toPx())
+                )
+                drawPath(
+                    path,
+                    Brush.horizontalGradient(listOf(
+                        GlassPink.copy(alpha = .34f),
+                        GlassViolet.copy(alpha = .34f),
+                        GlassCyan.copy(alpha = .34f)
+                    )),
+                    style = Stroke(width = 8.dp.toPx())
+                )
+                drawPath(
+                    path,
+                    Brush.horizontalGradient(listOf(GlassPink, GlassViolet, GlassCyan)),
+                    style = Stroke(width = 3.5.dp.toPx())
+                )
                 drawLine(Color.White.copy(.10f), Offset(0f, size.height * .5f),
                     Offset(size.width, size.height * .5f), strokeWidth = 1.dp.toPx())
             }
