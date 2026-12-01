@@ -40,3 +40,4 @@ class InfinityFilesSortPolicyTest {
         assertEquals(listOf("informe.pdf", "reciente.pdf", "notas.txt"), result.map { it.name })
     }
 }
+
