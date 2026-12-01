@@ -185,7 +185,11 @@ internal class InfinityConnectEnrollmentResumeWorker(
         private const val MAX_JSON_BYTES = 8 * 1024
         private const val MAX_CERTIFICATE_BYTES = 64 * 1024
 
-        fun scheduleIfPending(context: Context) {
+        fun scheduleIfPending(
+            context: Context,
+            initialDelayMillis: Long = 0L,
+            replaceExisting: Boolean = false
+        ) {
             val store = InfinityConnectPendingEnrollmentStore(context.applicationContext)
             val record = store.load() ?: return
             if (!store.hasEncryptedSubmission()) return
@@ -197,10 +201,15 @@ internal class InfinityConnectEnrollmentResumeWorker(
                 .setConstraints(
                     Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
                 )
+                .setInitialDelay(initialDelayMillis.coerceAtLeast(0L), java.util.concurrent.TimeUnit.MILLISECONDS)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(context.applicationContext)
-                .enqueueUniqueWork(UNIQUE_WORK, ExistingWorkPolicy.KEEP, request)
+                .enqueueUniqueWork(
+                    UNIQUE_WORK,
+                    if (replaceExisting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+                    request
+                )
         }
     }
 }
