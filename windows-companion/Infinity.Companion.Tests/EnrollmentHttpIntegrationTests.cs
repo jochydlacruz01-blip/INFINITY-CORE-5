@@ -58,7 +58,7 @@ public sealed class EnrollmentHttpIntegrationTests
     {
         await using var host = await TestHost.StartAsync();
         using var enrollmentClient = host.CreateEnrollmentClient();
-        using var mtlsClient = host.CreateMtlsRouteClient();
+        using var mtlsClient = host.CreateMtlsRouteClient(host.ApprovedClientCertificate);
 
         var identityOnEnrollment = await enrollmentClient.GetAsync("/v1/identity");
         Assert.Equal(HttpStatusCode.NotFound, identityOnEnrollment.StatusCode);
