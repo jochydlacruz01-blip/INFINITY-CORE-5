@@ -1282,7 +1282,10 @@ LaunchedEffect(workspace) {
                 }
                 if (maxW >= 600.dp && futuristicDesktop) {
                     Row(
-                        Modifier.widthIn(min = 150.dp, max = 260.dp).height(42.dp)
+                        Modifier.widthIn(
+                            min = if (desktopMetrics.isLargeDesktop) 220.dp else 150.dp,
+                            max = if (desktopMetrics.isLargeDesktop) 340.dp else 260.dp
+                        ).height(if (desktopMetrics.isLargeDesktop) 48.dp else 42.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(Color(0xFF122640))
                             .border(1.dp, Color(0xFF38C8FF).copy(.55f), RoundedCornerShape(14.dp))
@@ -1422,8 +1425,20 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                         }
                     )
                         .zIndex(15f)
-                        .fillMaxWidth(if (desktopMetrics.isCompactPhone) 0.98f else 0.96f)
-                        .widthIn(max = if (desktopMetrics.isCompactPhone) 440.dp else 520.dp)
+                        .fillMaxWidth(
+                            when {
+                                desktopMetrics.isCompactPhone -> 0.98f
+                                desktopMetrics.isLargeDesktop -> 0.76f
+                                else -> 0.96f
+                            }
+                        )
+                        .widthIn(
+                            max = when {
+                                desktopMetrics.isCompactPhone -> 440.dp
+                                desktopMetrics.isLargeDesktop -> 760.dp
+                                else -> 520.dp
+                            }
+                        )
                         .fillMaxHeight(
                             if (desktopMetrics.isCompactPhone) .76f
                             else if (maxW >= 600.dp) .82f else .84f
@@ -2469,7 +2484,7 @@ private fun openInfinityWindow(
     if (existing >= 0) {
         windows[existing] = windows[existing].copy(minimized = false)
     } else {
-        val (windowWidth, windowHeight) = infinityInitialWindowSize(
+        val (windowWidth, windowHeight) = infinityAdaptiveInitialWindowSize(
             viewportWidth,
             viewportHeight
         )
