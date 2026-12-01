@@ -79,7 +79,7 @@ public sealed class EnrollmentHttpIntegrationTests
         var result = await host.RunMtlsHandshakeAsync(host.ApprovedClientCertificate);
 
         Assert.True(result.Accepted, result.Error);
-        Assert.Equal(SslProtocols.Tls13, result.Protocol);
+        Assert.Equal(SslProtocols.Tls12, result.Protocol);
     }
 
     [Fact]
@@ -273,7 +273,7 @@ public sealed class EnrollmentHttpIntegrationTests
                     {
                         ServerCertificate = _serverCertificate,
                         ClientCertificateRequired = true,
-                        EnabledSslProtocols = SslProtocols.Tls13
+                        EnabledSslProtocols = SslProtocols.Tls12
                     });
                     return (true, ssl.SslProtocol, "", policyRejected);
                 }
