@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
+using Infinity.WindowsCompanion;
 using Infinity.WindowsCompanion.Security;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 using System.Runtime.Versioning;

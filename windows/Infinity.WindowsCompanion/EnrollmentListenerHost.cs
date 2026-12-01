@@ -4,6 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Threading.RateLimiting;
 using Infinity.WindowsCompanion.Security;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Server.Kestrel.Https;
 
 namespace Infinity.WindowsCompanion;
 
@@ -61,9 +62,14 @@ public static class EnrollmentListenerHost
             if (!string.Equals(context.Request.ContentType?.Split(';')[0].Trim(),
                     "application/json", StringComparison.OrdinalIgnoreCase))
                 return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
-            if (context.Request.ContentLength is not long length || length is <= 0 or > PairingRequestV1.MaximumRequestBytes)
-                return Results.StatusCode(length > PairingRequestV1.MaximumRequestBytes
-                    ? StatusCodes.Status413PayloadTooLarge : StatusCodes.Status411LengthRequired);
+            var contentLength = context.Request.ContentLength;
+            if (contentLength is null)
+                return Results.StatusCode(StatusCodes.Status411LengthRequired);
+            if (contentLength <= 0)
+                return Results.BadRequest("The enrollment request body is empty.");
+            if (contentLength > PairingRequestV1.MaximumRequestBytes)
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            var length = checked((int)contentLength.Value);
 
             byte[]? payload = null;
             byte[]? caDer = null;
