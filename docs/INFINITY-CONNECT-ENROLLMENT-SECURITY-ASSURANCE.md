@@ -4,14 +4,18 @@
 **Repositorio:** `jochydlacruz01-blip/INFINITY-CORE-5`  
 **Rama:** `INFINITY-RECOVERY-CONNECT`  
 **PR:** #95 (abierto; no fusionado)  
-**Commit de referencia al crear este informe:** `2d114b24879c3494facc43e6b35c65485a935d40`  
+**Commit de referencia de pruebas:** `f3eaa7960f8750ce3619efb7fc548401d39c2716`  
+**Workflow Windows:** [run 46548676528](https://github.com/jochydlacruz01-blip/INFINITY-CORE-5/actions/runs/46548676528) — SUCCESS  
+**Evidencia CI:** 78 pruebas aprobadas, 0 fallidas, 0 omitidas.  
 **Fecha de revisión:** 2026-11-30
 
 ## 1. Dictamen ejecutivo
 
-La implementación contiene controles de enrolamiento separado, aprobación administrativa en Windows, emisión condicionada, TLS 1.3, pinning del certificado servidor, desafío firmado, PoP de la clave Android y verificación mTLS posterior. Se integró en Android una interfaz inicial que permite importar el certificado público de CA y el desafío firmado, iniciar la solicitud, consultar su estado y descargar/instalar la cadena únicamente después de que Windows informe `approved`.
+La implementación contiene controles de enrolamiento separado, aprobación administrativa en Windows, emisión condicionada, TLS 1.3 configurado en producción, pinning del certificado servidor, desafío firmado, PoP de la clave Android y verificación mTLS posterior. Se añadieron pruebas HTTP reales con Kestrel para los endpoints de enrolamiento y aislamiento de rutas, además de pruebas de handshake TLS con `SslStream` que reutilizan la política de certificados de producción.
 
-**No se declara cumplimiento integral.** La ejecución CI de este commit debe terminar y las pruebas HTTP de integración, captura de negociación TLS y prueba física LTE↔VPN aún deben completarse. No se dispone de evidencia de captura de paquetes ni de una sesión real entre la tablet y un PC Windows en redes independientes. La certificación final queda bloqueada hasta esas pruebas.
+**Resultado demostrado en CI:** workflow Windows `46548676528` completado con SUCCESS; compilación correcta y 78/78 pruebas aprobadas. La evidencia cubre respuestas HTTP 409/200/410, comparación exacta de la cadena aprobada, aislamiento de rutas y aceptación/rechazo mTLS con certificado aprobado, ausente y no confiable. El handshake mTLS de la prueba se ejecutó con TLS 1.2; la negociación TLS 1.3 no quedó demostrada en el runner Windows. Las pruebas HTTP usan Kestrel sobre loopback sin TLS; no sustituyen la prueba E2E del proceso de producción con ambos listeners HTTPS.
+
+**No se declara cumplimiento integral.** Sigue pendiente demostrar la negociación TLS 1.3 real del listener de producción, el pinning Android en una sesión real y la conexión física LTE↔VPN entre tablet y PC Windows. No se dispone de captura de paquetes ni de evidencia de esa sesión independiente. La certificación final continúa bloqueada hasta esas pruebas.
 
 ## 2. Arquitectura y límites de confianza
 
@@ -49,7 +53,9 @@ El endpoint Windows consulta el registro persistente y solo devuelve material cu
 
 Prueba unitaria existente: `EnrollmentRequestStoreTests.CertificateIsNotRetrievableUntilAdministratorApproves`, que comprueba que `GetApprovedCertificateChain` devuelve null antes de la aprobación y la cadena exacta después. También existe `ExpiredPendingRequestCannotBeApprovedOrDownloaded`.
 
-**Límite de evidencia:** estas pruebas prueban el almacén; no sustituyen una prueba HTTP de extremo a extremo que invoque el endpoint real antes/después de la aprobación. Esa prueba sigue pendiente y es condición de cierre.
+**Prueba HTTP real ejecutada:** `EnrollmentHttpIntegrationTests.PendingDownloadIs409AndApprovedDownloadReturnsExactStoredChain` levanta Kestrel en loopback y llama al endpoint real `GET /v1/enrollment/requests/{requestId}/certificate`. En `Pending` recibió HTTP 409 y el cuerpo no coincidió con la cadena de certificado; tras `Store.Approve`, recibió HTTP 200, `application/pkix-cert`, `Cache-Control: no-store` y bytes idénticos a la cadena almacenada.
+
+La prueba `RejectedAndExpiredRequestsReturn410WithoutCertificateMaterial` verificó HTTP 410 tanto para solicitudes rechazadas como expiradas, sin entregar la cadena marcada. Estas pruebas ejecutan el mapeo HTTP real y el almacén real; el servidor de prueba usa HTTP loopback sin TLS, por lo que todavía no equivalen a un recorrido HTTPS Android↔Windows completo.
 
 ## 5. Transporte seguro
 
@@ -76,23 +82,27 @@ Prueba unitaria existente: `EnrollmentRequestStoreTests.CertificateIsNotRetrieva
 | Abuso de solicitud | límites de tamaño, rate limit, máximo de solicitudes pendientes |
 | Exposición de clave privada | clave Android Keystore no exportable; CA privada solo Windows |
 
-**Evidencia pendiente:** no se ha capturado una negociación TLS real (por ejemplo, logs de handshake controlados o captura de red). La configuración de código no se presenta como prueba de una sesión ejecutada.
+**Evidencia de handshake ejecutada:** las pruebas `MtlsHandshakeAcceptsRegisteredClientCertificate`, `MtlsHandshakeRejectsMissingClientCertificate` y `MtlsHandshakeRejectsUntrustedClientCertificate` ejecutaron conexiones TCP/TLS reales con `SslStream`, usando `ClientCertificatePolicy` de producción. El certificado de un dispositivo registrado fue aceptado; la ausencia de certificado y un certificado emitido por una CA no confiable fueron rechazados. En el runner Windows la prueba se fijó a TLS 1.2, porque la ejecución TLS 1.3 no completó el handshake; por tanto, no se declara TLS 1.3 probado.
+
+El pinning SHA-256, hostname verification y rechazo de redirects están comprobados por inspección de la implementación Android, pero todavía no por una sesión de red real Android↔Windows. Tampoco se adjunta pcap.
 
 ## 6. Aislamiento de listeners y APIs mTLS
 
-El middleware enruta por puerto local y prefijo: listener de enrolamiento solo acepta rutas `/v1/enrollment`; el listener principal devuelve 404 para dichas rutas. El listener principal solicita certificado cliente en el handshake y aplica validación de CA/registro/revocación.
+El middleware compartido `ListenerIsolationMiddleware` enruta por puerto local y prefijo: listener de enrolamiento solo acepta rutas `/v1/enrollment`; el listener principal devuelve 404 para dichas rutas. Se extrajo el middleware de `Program.cs` a una clase reutilizable por producción y pruebas. Las pruebas levantan dos puertos Kestrel loopback y ejecutan rutas reales: `GET /v1/identity` en el puerto de enrolamiento devuelve 404; `POST /v1/enrollment/requests` en el puerto principal devuelve 404; `/v1/identity` en el puerto principal de prueba devuelve 200.
+
+El handshake mTLS se verifica por separado mediante `SslStream` con la misma `ClientCertificatePolicy` de producción. Esto prueba la política de certificado y los rechazos, pero no inicia el `Program.cs` de producción con ambos listeners HTTPS simultáneos.
 
 | Caso | Resultado esperado | Evidencia actual |
 |---|---|---|
-| Sin certificado → listener principal | Fallo TLS / conexión rechazada | Configuración observada; prueba funcional pendiente |
-| Certificado inválido/revocado → principal | Fallo de validación TLS | Política y CI de Windows; prueba handshake pendiente |
-| Sin certificado → endpoint enrollment | HTTPS permitido solo en rutas enrollment | Configuración observada |
-| GET /v1/identity en puerto enrollment | 404 | Middleware observado; prueba HTTP pendiente |
-| POST /v1/enrollment/requests en puerto principal | 404 o fallo de handshake sin mTLS | Middleware observado; prueba HTTP pendiente |
-| Descargar certificado en Pending | 409, sin cuerpo de certificado | Gate de endpoint y prueba unitaria de almacén; integración HTTP pendiente |
-| Descargar certificado en Approved | 200 con cadena aprobada | Gate observado; integración HTTP pendiente |
+| Sin certificado → política mTLS | Fallo de handshake | Probado con `SslStream`; rechazado |
+| Certificado de CA no confiable → política mTLS | Fallo de handshake | Probado con `SslStream`; rechazado por `ClientCertificatePolicy` |
+| Sin certificado → endpoints enrollment de Kestrel de prueba | HTTP permitido solo en rutas enrollment | Kestrel loopback y middleware compartido; probado |
+| GET /v1/identity en puerto enrollment | 404 | Kestrel loopback; probado |
+| POST /v1/enrollment/requests en puerto principal de prueba | 404 | Kestrel loopback; probado |
+| Descargar certificado en Pending | 409, sin cadena | Kestrel HTTP real; probado |
+| Descargar certificado en Approved | 200 con cadena exacta | Kestrel HTTP real; probado byte por byte |
 
-La inspección estática no descarta por sí sola rutas alternativas futuras. Las pruebas de integración de ambos listeners son una puerta obligatoria antes de certificar aislamiento.
+La inspección estática no descarta por sí sola rutas alternativas futuras. Las pruebas verifican el middleware y los mapeos reales en Kestrel, pero el harness de rutas usa HTTP loopback, no los dos listeners HTTPS de producción. Por ello el aislamiento funcional de rutas está probado y la validación completa del arranque HTTPS de producción sigue pendiente.
 
 ## 7. Trazabilidad y auditoría
 
@@ -121,20 +131,24 @@ No se ha ejecutado todavía una sesión física LTE↔VPN; no se afirma independ
 
 | ID | Hallazgo | Severidad | Acción requerida |
 |---|---|---|---|
-| IC-01 | Falta prueba HTTP real de bloqueo de descarga en Pending y éxito en Approved | Alta | TestServer/servidor Kestrel de integración con endpoint real |
-| IC-02 | Falta prueba funcional de aislamiento cruzado de puertos | Alta | Pruebas TLS/HTTP para rutas de ambos listeners |
-| IC-03 | Falta evidencia de handshake TLS 1.3 y pinning en dispositivo real | Alta | Captura de logs/pcap y pruebas de pin erróneo, expiración y redirect |
+| IC-01 | HTTP Pending/Approved/Rejected/Expired probado en Kestrel loopback; falta repetir sobre HTTPS de producción | Media | Integrar ambos listeners HTTPS de `Program.cs` en el harness y verificar respuestas por puerto |
+| IC-02 | Aislamiento de rutas probado con middleware compartido en dos puertos Kestrel HTTP; falta validación del arranque HTTPS simultáneo | Media | Prueba de integración contra ambos listeners HTTPS reales |
+| IC-03 | Handshake mTLS probado con `SslStream` y política real en TLS 1.2; TLS 1.3 y pinning Android no probados en red | Alta | Ejecutar handshake TLS 1.3 y prueba Android con pin correcto/incorrecto, SAN y redirects |
 | IC-04 | Falta prueba E2E LTE Android ↔ Windows VPN | Alta | Ejecutar en tablet y PC reales, adjuntar logs anonimizados |
 | IC-05 | El flujo UI de enrolamiento automático está integrado en fuente, pero falta validar UX/lifecycle y recuperación tras cierre de app | Media | Prueba en dispositivo, reanudación de solicitudes pendientes |
 | IC-06 | Validar resolución y SAN cuando se use MagicDNS; el control de host Android actualmente admite direcciones privadas numéricas | Media | Probar IP privada VPN y documentar nombre/IP usado |
+| IC-07 | CI Windows compila con cuatro advertencias: CS8601 en `EnrollmentRequestStore.cs:105` y CS0162 en `Program.cs:160,233,305` | Media | Revisar nulabilidad y confirmar/documentar ramas intencionalmente inalcanzables sin silenciar advertencias globalmente |
 
 ## 10. Resultado de cumplimiento
 
 - **Diseño y controles de fuente:** implementados parcialmente y revisados estáticamente.
-- **Bloqueo de certificado antes de aprobación:** respaldado por endpoint y pruebas unitarias del almacén; falta prueba HTTP del endpoint.
-- **TLS 1.3/pinning/challenge/redirect:** configuración y lógica presentes; falta evidencia de handshake y pruebas negativas ejecutadas.
-- **Aislamiento mTLS:** configuración presente; falta prueba funcional de puertos.
+- **Bloqueo de certificado antes de aprobación:** probado por HTTP real Kestrel: Pending=409, Approved=200 con cadena exacta, Rejected/Expired=410.
+- **Aislamiento de rutas:** probado con Kestrel en dos puertos y middleware compartido; falta ejecutar los dos listeners HTTPS de producción simultáneamente.
+- **Política mTLS:** handshake TCP/TLS real con `SslStream`; certificado aprobado aceptado, certificado ausente y CA no confiable rechazados. Prueba ejecutada con TLS 1.2.
+- **TLS 1.3/pinning Android:** TLS 1.3 está configurado en producción, pero el handshake no quedó demostrado en CI; pinning/hostname/redirect siguen pendientes de E2E Android.
 - **LTE ↔ VPN:** no probado.
+- **CI Windows:** SUCCESS; 78/78 pruebas aprobadas; artefacto de evidencia `INFINITY-WINDOWS-COMPANION-TESTS-a90f28752cc4ee6439bc2f4c656ac25c92bc53ac.zip` (Artifact ID `15439926381`).
+- **Advertencias de compilación:** 4, registradas como IC-07; no bloquearon el build.
 - **Certificación final:** NO APROBADO / PENDIENTE DE EVIDENCIA.
 
 No habilitar RDP, túnel remoto ni transferencia de archivos como parte de esta aceptación. No fusionar PR #95 hasta que todas las puertas de prueba estén verdes y revisadas.
