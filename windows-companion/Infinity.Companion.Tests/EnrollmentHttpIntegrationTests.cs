@@ -185,6 +185,8 @@ public sealed class EnrollmentHttpIntegrationTests
             registry.Approve(approvedDeviceId, approvedClientCertificate);
             var caSha256 = CompanionCrypto.Sha256(ca.RawData);
             var certificatePolicy = new ClientCertificatePolicy(ca, caSha256, registry);
+            if (!certificatePolicy.Validate(approvedClientCertificate))
+                throw new InvalidOperationException("The generated approved test client certificate did not pass the production certificate policy.");
             var store = new EnrollmentRequestStore(Path.Combine(temporaryDirectory, "requests.json"), time);
             var enrollmentPort = GetFreePort();
             var mtlsPort = GetFreePort();
@@ -217,6 +219,7 @@ public sealed class EnrollmentHttpIntegrationTests
             });
 
             var app = builder.Build();
+            Console.WriteLine($"INFINITY TEST Kestrel ports: enrollment={enrollmentPort}; mTLS={mtlsPort}");
             app.UseMiddleware<ListenerIsolationMiddleware>(enrollmentPort, true);
             EnrollmentEndpointMapping.Map(app, store, new EnrollmentRateLimiter(time),
                 ca, caSha256, Guid.NewGuid());
@@ -255,7 +258,11 @@ public sealed class EnrollmentHttpIntegrationTests
         {
             var handler = new HttpClientHandler
             {
-                ServerCertificateCustomValidationCallback = (_, _, _, _) => true,
+                ServerCertificateCustomValidationCallback = (_, certificate, _, errors) =>
+                {
+                    Console.WriteLine($"INFINITY TEST TLS server certificate: {certificate?.Subject ?? "missing"}; errors={errors}");
+                    return true;
+                },
                 ClientCertificateOptions = ClientCertificateOption.Manual,
                 UseProxy = false
             };
