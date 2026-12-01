@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -77,6 +79,7 @@ internal sealed class EnrollmentRequestStore
             return false;
 
         var nonceHash = Convert.ToHexString(SHA256.HashData(challengeNonce));
+        var submissionSha256 = ComputeSubmissionSha256(deviceId, challengePayload, csrDer, proofSignature, challengeNonce);
         var csr = Convert.ToBase64String(csrDer);
         var proof = Convert.ToBase64String(proofSignature);
         var csrHash = Convert.ToHexString(SHA256.HashData(csrDer));
@@ -93,9 +96,18 @@ internal sealed class EnrollmentRequestStore
                 challengeExpiresAtUtc > lockedNow.AddSeconds(MaxChallengeLifetimeSeconds) ||
                 requestExpiresAtUtc > lockedNow.AddHours(MaxPendingRequestLifetimeHours))
                 return false;
+            var requestIdText = requestId.ToString("D");
+            var existingRequest = _ledger.Requests.FirstOrDefault(x => x.RequestId == requestIdText);
+            if (existingRequest is not null)
+            {
+                Persist();
+                return existingRequest.DeviceId == deviceId &&
+                    IsSha256(existingRequest.SubmissionSha256) &&
+                    FixedTimeHexEquals(existingRequest.SubmissionSha256, submissionSha256);
+            }
+
             if (_ledger.Requests.Count >= MaxRequests ||
                 _ledger.Requests.Count(x => x.DeviceId == deviceId && x.Status == EnrollmentRequestStatus.Pending) >= MaxPendingRequestsPerDevice ||
-                _ledger.Requests.Any(x => x.RequestId == requestId.ToString("D")) ||
                 _ledger.ConsumedNonces.Any(x => x.NonceSha256 == nonceHash))
             {
                 Persist();
@@ -110,6 +122,7 @@ internal sealed class EnrollmentRequestStore
                 CsrDerBase64 = csr,
                 ProofSignatureBase64 = proof,
                 CsrSha256 = csrHash,
+                SubmissionSha256 = submissionSha256,
                 CreatedAtUtc = now,
                 ExpiresAtUtc = requestExpiresAtUtc,
                 Status = EnrollmentRequestStatus.Pending
@@ -120,6 +133,43 @@ internal sealed class EnrollmentRequestStore
                 ExpiresAtUtc = challengeExpiresAtUtc
             });
             Persist();
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Recognizes an exact retry of a request already accepted by this ledger. It intentionally
+    /// remains valid after the five-minute pairing challenge expires, because the original
+    /// submission was authenticated before being committed.
+    /// </summary>
+    public bool TryMatchExistingSubmission(
+        Guid requestId, string deviceId,
+        ReadOnlySpan<byte> challengePayload, ReadOnlySpan<byte> csrDer,
+        ReadOnlySpan<byte> proofSignature, ReadOnlySpan<byte> challengeNonce,
+        out EnrollmentRequestSnapshot? snapshot)
+    {
+        snapshot = null;
+        if (requestId == Guid.Empty || string.IsNullOrWhiteSpace(deviceId) ||
+            challengePayload.IsEmpty || csrDer.IsEmpty || proofSignature.IsEmpty ||
+            challengeNonce.Length != 32) return false;
+
+        var fingerprint = ComputeSubmissionSha256(
+            deviceId, challengePayload, csrDer, proofSignature, challengeNonce);
+        lock (_gate)
+        {
+            using var fileLock = CrossProcessFileLock.Acquire(_path);
+            _ledger = Load();
+            ExpireDueRequests();
+            var item = _ledger.Requests.FirstOrDefault(x => x.RequestId == requestId.ToString("D"));
+            if (item is null || item.DeviceId != deviceId ||
+                !IsSha256(item.SubmissionSha256) ||
+                !FixedTimeHexEquals(item.SubmissionSha256, fingerprint))
+            {
+                Persist();
+                return false;
+            }
+            Persist();
+            snapshot = Snapshot(item);
             return true;
         }
     }
@@ -271,7 +321,9 @@ internal sealed class EnrollmentRequestStore
             {
                 if (item is null || !Guid.TryParseExact(item.RequestId, "D", out var id) || id == Guid.Empty ||
                     !requestIds.Add(item.RequestId) || !DeviceIdPattern.IsMatch(item.DeviceId ?? "") ||
-                    !IsSha256(item.CsrSha256) || item.CreatedAtUtc == default ||
+                    !IsSha256(item.CsrSha256) ||
+                    (!string.IsNullOrEmpty(item.SubmissionSha256) && !IsSha256(item.SubmissionSha256)) ||
+                    item.CreatedAtUtc == default ||
                     item.ExpiresAtUtc <= item.CreatedAtUtc ||
                     !Enum.IsDefined(item.Status) ||
                     (item.Status == EnrollmentRequestStatus.Approved &&
@@ -362,6 +414,48 @@ internal sealed class EnrollmentRequestStore
         }
     }
 
+    private static string ComputeSubmissionSha256(
+        string deviceId, ReadOnlySpan<byte> challengePayload, ReadOnlySpan<byte> csrDer,
+        ReadOnlySpan<byte> proofSignature, ReadOnlySpan<byte> challengeNonce)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var deviceBytes = Encoding.UTF8.GetBytes(deviceId);
+        try
+        {
+            AppendHashPart(hash, deviceBytes);
+            AppendHashPart(hash, challengePayload);
+            AppendHashPart(hash, csrDer);
+            AppendHashPart(hash, proofSignature);
+            AppendHashPart(hash, challengeNonce);
+            return Convert.ToHexString(hash.GetHashAndReset());
+        }
+        finally { CryptographicOperations.ZeroMemory(deviceBytes); }
+    }
+
+    private static void AppendHashPart(IncrementalHash hash, ReadOnlySpan<byte> value)
+    {
+        Span<byte> length = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(length, value.Length);
+        hash.AppendData(length);
+        hash.AppendData(value);
+    }
+
+    private static bool FixedTimeHexEquals(string expected, string actual)
+    {
+        try
+        {
+            var left = Convert.FromHexString(expected);
+            var right = Convert.FromHexString(actual);
+            try { return left.Length == right.Length && CryptographicOperations.FixedTimeEquals(left, right); }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(left);
+                CryptographicOperations.ZeroMemory(right);
+            }
+        }
+        catch (FormatException) { return false; }
+    }
+
     private static EnrollmentRequestSnapshot Snapshot(StoredRequest item) =>
         new(Guid.Parse(item.RequestId), item.DeviceId, item.CsrSha256,
             item.CreatedAtUtc, item.ExpiresAtUtc, item.Status,
@@ -399,6 +493,7 @@ internal sealed class EnrollmentRequestStore
         public string CsrDerBase64 { get; set; } = "";
         public string ProofSignatureBase64 { get; set; } = "";
         public string CsrSha256 { get; set; } = "";
+        public string SubmissionSha256 { get; set; } = "";
         public DateTimeOffset CreatedAtUtc { get; set; }
         public DateTimeOffset ExpiresAtUtc { get; set; }
         public EnrollmentRequestStatus Status { get; set; }
