@@ -58,7 +58,7 @@ fun InfinityConnectEnrollmentPanel() {
         context.getSharedPreferences(CONNECT_ENROLLMENT_PREFS, Context.MODE_PRIVATE)
     }
     LaunchedEffect(context) {
-        InfinityConnectEnrollmentResumeWorker.scheduleIfPending(context.applicationContext)
+        InfinityConnectEnrollmentResumeWorker.scheduleIfPending(context.applicationContext, replaceExisting = true)
     }
     val savedClientId = remember {
         prefs.getString("client_device_id", null) ?: UUID.randomUUID().toString().also {
