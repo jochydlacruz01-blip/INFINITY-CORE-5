@@ -6,6 +6,7 @@ package com.infinity.core
  */
 internal data class InfinityDesktopAdaptiveMetrics(
     val isCompactPhone: Boolean,
+    val isLargeDesktop: Boolean,
     val itemWidthDp: Float,
     val itemHeightDp: Float,
     val leftInsetDp: Float,
@@ -24,9 +25,11 @@ internal fun infinityDesktopAdaptiveMetrics(
     viewportHeightDp: Float
 ): InfinityDesktopAdaptiveMetrics {
     val compactPhone = viewportWidthDp.isFinite() && viewportWidthDp >= 1f && viewportWidthDp < 600f
+    val largeDesktop = viewportWidthDp.isFinite() && viewportWidthDp >= 1200f
     return if (compactPhone) {
         InfinityDesktopAdaptiveMetrics(
             isCompactPhone = true,
+            isLargeDesktop = false,
             itemWidthDp = 88f,
             itemHeightDp = 108f,
             leftInsetDp = 12f,
@@ -39,9 +42,26 @@ internal fun infinityDesktopAdaptiveMetrics(
             tilePaddingDp = 4f,
             badgeSizeDp = 48f
         )
+    } else if (largeDesktop) {
+        InfinityDesktopAdaptiveMetrics(
+            isCompactPhone = false,
+            isLargeDesktop = true,
+            itemWidthDp = 132f,
+            itemHeightDp = 166f,
+            leftInsetDp = 24f,
+            topInsetDp = 132f,
+            rightInsetDp = 24f,
+            bottomInsetDp = 184f,
+            horizontalGapDp = 18f,
+            verticalGapDp = 18f,
+            tileWidthDp = 124f,
+            tilePaddingDp = 10f,
+            badgeSizeDp = 72f
+        )
     } else {
         InfinityDesktopAdaptiveMetrics(
             isCompactPhone = false,
+            isLargeDesktop = false,
             itemWidthDp = 116f,
             itemHeightDp = 150f,
             leftInsetDp = 16f,
