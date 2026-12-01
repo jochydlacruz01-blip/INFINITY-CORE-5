@@ -69,6 +69,22 @@ internal static class EnrollmentEndpointMapping
                 csrDer = decodedCsr;
                 proof = decodedProof;
 
+                // Exact retries are recognized before challenge-expiry validation. The stored
+                // submission fingerprint proves this exact challenge/CSR/proof/nonce was verified
+                // on its first accepted POST; altered replays still fail closed.
+                if (store.TryMatchExistingSubmission(
+                        challenge.RequestId, deviceId, challengePayload, csrDer, proof,
+                        challenge.Nonce, out var existing))
+                {
+                    return Results.Json(new
+                    {
+                        requestId = challenge.RequestId.ToString("D"),
+                        status = "pending",
+                        expiresAtUtc = existing!.ExpiresAtUtc.ToString("O"),
+                        pollAfterSeconds = 3
+                    }, statusCode: StatusCodes.Status202Accepted);
+                }
+
                 var now = DateTimeOffset.UtcNow;
                 if (!challenge.Verify(trustedCa, trustedCaSha256, companionDeviceId, now))
                     return Results.BadRequest(new { error = "pairing_challenge_rejected" });
