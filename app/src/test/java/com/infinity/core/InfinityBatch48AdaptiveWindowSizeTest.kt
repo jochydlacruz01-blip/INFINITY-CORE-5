@@ -40,4 +40,17 @@ class InfinityBatch48AdaptiveWindowSizeTest {
         assertEquals(true, x + width <= 360f)
         assertEquals(true, y + height <= 700f)
     }
+
+    @Test fun resizeBoundsKeepLargeDesktopWindowAboveDock() {
+        assertEquals(688f to 664f, infinityAvailableWindowResizeBounds(12f, 12f, 1200f, 800f, 124f))
+    }
+
+    @Test fun resizeBoundsSanitizeInvalidGeometry() {
+        assertEquals(1f to 1f, infinityAvailableWindowResizeBounds(Float.NaN, Float.POSITIVE_INFINITY, Float.NaN, Float.NaN, Float.NaN))
+    }
+
+    @Test fun resizeBoundsDoNotBecomeNegativeNearViewportEdges() {
+        assertEquals(1f to 1f, infinityAvailableWindowResizeBounds(900f, 900f, 800f, 700f, 140f))
+    }
+
 }
