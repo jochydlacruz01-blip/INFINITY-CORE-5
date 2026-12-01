@@ -79,6 +79,16 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
         return persist(record, encrypted)
     }
 
+    /** Updates mutable checkpoint metadata without discarding the encrypted original POST body. */
+    @Synchronized
+    fun updatePreservingEncryptedSubmission(record: InfinityConnectPendingEnrollment): Boolean {
+        record.validate()
+        val current = load() ?: return false
+        if (!sameCheckpointIdentity(current, record)) return false
+        val encrypted = prefs.getString(KEY_ENCRYPTED_SUBMISSION, null) ?: return false
+        return persist(record, encrypted)
+    }
+
     /** Decrypts only when the caller's immutable request identity matches the persisted checkpoint. */
     @Synchronized
     fun loadSubmission(record: InfinityConnectPendingEnrollment): ByteArray? {
