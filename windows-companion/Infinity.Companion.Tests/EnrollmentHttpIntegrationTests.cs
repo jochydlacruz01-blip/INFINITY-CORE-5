@@ -128,6 +128,7 @@ public sealed class EnrollmentHttpIntegrationTests
         public ManualTimeProvider Time { get; }
         public int EnrollmentPort { get; }
         public int MtlsPort { get; }
+        public X509Certificate2 UntrustedClientCertificate => _untrustedClientCertificate;
         public byte[] ApprovedChainMarker { get; } =
             new byte[] { 0x30, 0x82, 0x01, 0x0A, 0x49, 0x4E, 0x46, 0x49, 0x4E, 0x49, 0x54, 0x59 };
 
