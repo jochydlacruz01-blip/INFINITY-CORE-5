@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,9 @@ fun InfinityConnectEnrollmentPanel() {
     val context = LocalContext.current
     val prefs = remember(context) {
         context.getSharedPreferences(CONNECT_ENROLLMENT_PREFS, Context.MODE_PRIVATE)
+    }
+    LaunchedEffect(context) {
+        InfinityConnectEnrollmentResumeWorker.scheduleIfPending(context.applicationContext)
     }
     val savedClientId = remember {
         prefs.getString("client_device_id", null) ?: UUID.randomUUID().toString().also {
@@ -262,7 +266,8 @@ fun InfinityConnectEnrollmentPanel() {
                         } else {
                             identityVerified = false
                             allowedCapabilities = setOf("identity.read")
-                            status = "Enrolamiento no completado: ${enrollmentResult.exceptionOrNull()?.message ?: "error de validación"}"
+                            InfinityConnectEnrollmentResumeWorker.scheduleIfPending(context.applicationContext)
+                            status = "Enrolamiento no completado: ${enrollmentResult.exceptionOrNull()?.message ?: "error de validación"}. Si la interrupción fue de conectividad, INFINITY continuará la solicitud cifrada en segundo plano."
                         }
                         busy = false
                     }
