@@ -223,7 +223,7 @@ public static class EnrollmentListenerHost
                         if (!chain.Build(leaf))
                             return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
-                        return Results.Bytes(issued.CertificateChainDer, "application/octet-stream");
+                        return Results.Bytes(issued.CertificateChainDer.ToArray(), "application/octet-stream");
                     }
                     finally { CryptographicOperations.ZeroMemory(caDer); }
                 }

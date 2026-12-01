@@ -68,8 +68,7 @@ internal class InfinityConnectOnlineEnrollmentTransport(
     private fun execute(endpoint: String, serverPin: String, method: String,
         body: ByteArray?, contentType: String?, maxResponseBytes: Int): ByteArray {
         val url = URL(endpoint)
-        require(url.protocol.equals("https", true) && url.userInfo == null &&
-            url.query == null && url.ref == null && InfinityConnectPrivateEndpointPolicy.isAllowedHost(url.host)) {
+        require(url.protocol.equals("https", true) && url.userInfo == null && url.ref == null && InfinityConnectPrivateEndpointPolicy.isAllowedHost(url.host)) {
             "Enrollment accepts only HTTPS on a private LAN/VPN endpoint."
         }
         val connection = url.openConnection() as? HttpsURLConnection

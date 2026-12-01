@@ -60,9 +60,10 @@ internal fun InfinityConnectEnrollmentPanel(
     var scannedPairingQr by remember { mutableStateOf<InfinityConnectPairingQrV1.Envelope?>(null) }
     var pendingPairingRequest by remember { mutableStateOf<ByteArray?>(null) }
     var onlineEnrollmentRequest by remember { mutableStateOf<ByteArray?>(null) }
-    var onlineEnrollmentRequestId by remember { mutableStateOf("") }
-    var onlineEnrollmentCsrSha256 by remember { mutableStateOf("") }
-    var onlineEnrollmentState by remember { mutableStateOf("") }
+    var onlineEnrollmentRequestId by remember { mutableStateOf(prefs.getString("online_request_id", "") ?: "") }
+    var onlineEnrollmentCsrSha256 by remember { mutableStateOf(prefs.getString("online_csr_sha256", "") ?: "") }
+    var onlineEnrollmentDeviceId by remember { mutableStateOf(prefs.getString("online_device_id", "") ?: "") }
+    var onlineEnrollmentState by remember { mutableStateOf(prefs.getString("online_state", "") ?: "") }
     var status by remember { mutableStateOf("Enrolamiento pendiente. Todavía no hay una identidad Windows verificada.") }
     var busy by remember { mutableStateOf(false) }
     var confirmForget by remember { mutableStateOf(false) }
@@ -300,6 +301,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                 onlineEnrollmentRequest = generated.first.copyOf()
                                 onlineEnrollmentRequestId = envelope.challenge.requestId.toString()
                                 onlineEnrollmentCsrSha256 = generated.second
+                                onlineEnrollmentDeviceId = clientDeviceId
                                 onlineEnrollmentState = "Solicitud creada; todavía no enviada."
                                 caPin = envelope.challenge.caSha256.joinToString("") { "%02X".format(it) }
                                 prefs.edit().putString("ca_pin", caPin).apply()
@@ -330,7 +332,19 @@ internal fun InfinityConnectEnrollmentPanel(
                         scope.launch {
                             busy = true
                             status = "Enviando solicitud por HTTPS aislado; Windows deberá aprobarla localmente..."
+                            val metadataSaved = prefs.edit()
+                                .putString("online_request_id", onlineEnrollmentRequestId)
+                                .putString("online_csr_sha256", onlineEnrollmentCsrSha256)
+                                .putString("online_device_id", onlineEnrollmentDeviceId)
+                                .putString("online_state", "pending")
+                                .putString("host", companionHost.trim())
+                                .putString("port", companionPort)
+                                .putString("server_pin", serverPin)
+                                .putString("server_id", expectedServerId)
+                                .putString("ca_pin", caPin)
+                                .commit()
                             val result = runCatching {
+                                require(metadataSaved) { "No se pudo guardar la identidad de la solicitud para recuperar el enrolamiento." }
                                 withContext(Dispatchers.IO) {
                                     InfinityConnectOnlineEnrollmentTransport().submit(
                                         companionHost.trim(), companionPort.toInt() + 1, serverPin,
@@ -354,7 +368,7 @@ internal fun InfinityConnectEnrollmentPanel(
                 Text("Solicitud online: $onlineEnrollmentRequestId · $onlineEnrollmentState",
                     style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(
-                    enabled = !busy && onlineEnrollmentRequest == null,
+                    enabled = !busy && onlineEnrollmentRequestId.isNotBlank() && onlineEnrollmentDeviceId.isNotBlank() && onlineEnrollmentCsrSha256.matches(Regex("[A-Fa-f0-9]{64}")),
                     onClick = {
                         scope.launch {
                             busy = true
@@ -364,7 +378,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                     val transport = InfinityConnectOnlineEnrollmentTransport()
                                     val current = transport.status(
                                         companionHost.trim(), companionPort.toInt() + 1, serverPin,
-                                        onlineEnrollmentRequestId, clientDeviceId
+                                        onlineEnrollmentRequestId, onlineEnrollmentDeviceId
                                     )
                                     require(current.csrSha256.equals(onlineEnrollmentCsrSha256, ignoreCase = true)) {
                                         "El certificado consultado no corresponde al CSR generado por esta tablet."
@@ -372,7 +386,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                     if (current.state == "approved") {
                                         val chain = transport.downloadCertificateChain(
                                             companionHost.trim(), companionPort.toInt() + 1, serverPin,
-                                            onlineEnrollmentRequestId, clientDeviceId, current.csrSha256
+                                            onlineEnrollmentRequestId, onlineEnrollmentDeviceId, current.csrSha256
                                         )
                                         try {
                                             InfinityConnectClientCertificateInstaller().install(
@@ -386,7 +400,10 @@ internal fun InfinityConnectEnrollmentPanel(
                             busy = false
                             if (result.isSuccess) {
                                 val current = result.getOrThrow()
+                                onlineEnrollmentRequest?.fill(0)
+                                onlineEnrollmentRequest = null
                                 onlineEnrollmentState = current.state
+                                prefs.edit().putString("online_state", current.state).apply()
                                 status = when (current.state) {
                                     "approved" -> "Windows aprobó localmente la tablet. Certificado validado e instalado en Android Keystore."
                                     "rejected" -> "Windows rechazó la solicitud desde su consola local."
