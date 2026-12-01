@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 public sealed class EnrollmentHttpIntegrationTests
@@ -69,6 +70,16 @@ public sealed class EnrollmentHttpIntegrationTests
 
         var identityOnMtls = await mtlsClient.GetAsync("/v1/identity");
         Assert.Equal(HttpStatusCode.OK, identityOnMtls.StatusCode);
+    }
+
+    [Fact]
+    public async Task MtlsListenerAcceptsRegisteredClientCertificateOverTls13()
+    {
+        await using var host = await TestHost.StartAsync();
+        using var client = host.CreateMtlsClient();
+
+        var response = await client.GetAsync("/v1/identity");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -184,6 +195,8 @@ public sealed class EnrollmentHttpIntegrationTests
                 EnvironmentName = "Development",
                 ContentRootPath = AppContext.BaseDirectory
             });
+            builder.Logging.AddConsole();
+            builder.Logging.SetMinimumLevel(LogLevel.Debug);
             builder.WebHost.ConfigureKestrel(options =>
             {
                 options.AddServerHeader = false;
@@ -243,7 +256,8 @@ public sealed class EnrollmentHttpIntegrationTests
             var handler = new HttpClientHandler
             {
                 ServerCertificateCustomValidationCallback = (_, _, _, _) => true,
-                ClientCertificateOptions = ClientCertificateOption.Manual
+                ClientCertificateOptions = ClientCertificateOption.Manual,
+                UseProxy = false
             };
             handler.SslProtocols = SslProtocols.Tls13;
             if (clientCertificate is not null)
