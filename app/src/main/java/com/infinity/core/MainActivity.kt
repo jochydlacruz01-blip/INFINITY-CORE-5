@@ -1204,13 +1204,16 @@ LaunchedEffect(workspace) {
                                 val deltaWidthDp = infinityGestureDeltaToDp(dx, density.density)
                                 val deltaHeightDp = infinityGestureDeltaToDp(dy, density.density)
 
-                                val availableWidth =
-                                    (maxW.value - current.x).coerceAtLeast(1f)
-
-                                val availableHeight =
-                                    (maxH.value - current.y).coerceAtLeast(1f)
-
                                 val largeDesktop = maxW.value >= 1200f
+                                val dockReservation = when {
+                                    maxW.value < 600f -> 132f
+                                    largeDesktop -> 124f
+                                    else -> 108f
+                                }
+                                val (availableWidth, availableHeight) =
+                                    infinityAvailableWindowResizeBounds(
+                                        current.x, current.y, maxW.value, maxH.value, dockReservation
+                                    )
                                 windows[index] = current.copy(
                                     width = infinityResizeDimension(
                                         current.width, deltaWidthDp, availableWidth,
