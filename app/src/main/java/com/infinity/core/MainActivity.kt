@@ -1211,8 +1211,8 @@ LaunchedEffect(workspace) {
                     .widthIn(max = maxW)
                     .then(if (iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) Modifier.fillMaxWidth() else Modifier)
                     .padding(
-                        horizontal = if (iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) 0.dp else 12.dp,
-                        vertical = if (iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) 0.dp else 12.dp
+                        horizontal = if (iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) 0.dp else if (desktopMetrics.isCompactPhone) 4.dp else 12.dp,
+                        vertical = if (iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) 0.dp else if (desktopMetrics.isCompactPhone) 6.dp else 12.dp
                     )
                     .shadow(
                         if (iconPack == "windows11") 0.dp else 26.dp,
@@ -1236,7 +1236,13 @@ LaunchedEffect(workspace) {
                         horizontal = if (iconPack == "windows11") 12.dp else if (maxW < 600.dp) 6.dp else 18.dp,
                         vertical = if (maxW >= 600.dp && futuristicDesktop) 8.dp else if (iconPack == "windows11") 7.dp else 10.dp
                     )
-                    .then(if (dockScrollEnabled) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+                    // Phones must always be able to reach every dock action, even when the
+                    // optional scrolling preference is disabled for larger displays.
+                    .then(
+                        if (infinityDockRequiresHorizontalScroll(maxW.value, dockScrollEnabled)) {
+                            Modifier.horizontalScroll(rememberScrollState())
+                        } else Modifier
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (iconPack == "windows11") Arrangement.Center else Arrangement.spacedBy(
                     when {
