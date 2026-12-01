@@ -114,3 +114,20 @@ internal fun infinityGestureDeltaToDp(deltaPx: Float, density: Float): Float {
     val safeDensity = density.takeIf { it.isFinite() && it > 0f } ?: 1f
     return safeDelta / safeDensity
 }
+
+/** Returns the resize limits before the desktop Dock, keeping a window above persistent chrome. */
+internal fun infinityAvailableWindowResizeBounds(
+    x: Float,
+    y: Float,
+    viewportWidth: Float,
+    viewportHeight: Float,
+    bottomReserved: Float
+): Pair<Float, Float> {
+    val width = viewportWidth.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val height = viewportHeight.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val left = x.takeIf { it.isFinite() } ?: 0f
+    val top = y.takeIf { it.isFinite() } ?: 0f
+    val reserved = bottomReserved.takeIf { it.isFinite() && it >= 0f } ?: 0f
+    return (width - left).coerceAtLeast(1f) to
+        (height - reserved - top).coerceAtLeast(1f)
+}
