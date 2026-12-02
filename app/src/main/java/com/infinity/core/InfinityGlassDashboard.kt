@@ -172,19 +172,19 @@ internal fun InfinityGlassDashboard(
                     if (wide) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             GlassActivityGraph(Modifier.weight(1.45f), themeAccent, expanded = large)
-                            GlassSystemCard(Modifier.weight(1f), onOpenOrbit)
+                            GlassSystemCard(Modifier.weight(1f), onOpenOrbit, themeAccent)
                         }
                     } else {
                         GlassActivityGraph(Modifier.fillMaxWidth(), themeAccent, expanded = large)
-                        GlassSystemCard(Modifier.fillMaxWidth(), onOpenOrbit)
+                        GlassSystemCard(Modifier.fillMaxWidth(), onOpenOrbit, themeAccent)
                     }
-                    Text("MÓDULOS PRINCIPALES", color = GlassCyan, fontSize = 10.sp,
+                    Text("MÓDULOS PRINCIPALES", color = themeAccent, fontSize = 10.sp,
                         fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
                     val modules = listOf(
-                        Triple("ESCRITORIO INFINITY", "Tu entorno de trabajo", "▣") to GlassBlue,
-                        Triple("INFINITY ORBIT", "Rendimiento y diagnósticos", "◉") to GlassViolet,
-                        Triple("INFINITY CONNECT", "Conexión segura de dispositivos", "⌁") to GlassGold,
-                        Triple("INFINITY ADVANCED", "Privacidad y controles", "⬡") to GlassPink
+                        Triple("ESCRITORIO INFINITY", "Tu entorno de trabajo", "▣") to themeAccent,
+                        Triple("INFINITY ORBIT", "Rendimiento y diagnósticos", "◉") to themeAccent,
+                        Triple("INFINITY CONNECT", "Conexión segura de dispositivos", "⌁") to themeAccent,
+                        Triple("INFINITY ADVANCED", "Privacidad y controles", "⬡") to themeAccent
                     )
                     if (compact) {
                         modules.forEachIndexed { index, entry ->
@@ -500,15 +500,15 @@ private fun GlassActivityGraph(modifier: Modifier, accent: Color, expanded: Bool
 }
 
 @Composable
-private fun GlassSystemCard(modifier: Modifier, onOpenOrbit: () -> Unit) {
+private fun GlassSystemCard(modifier: Modifier, onOpenOrbit: () -> Unit, accent: Color) {
     Card(modifier.clickable(role = Role.Button, onClick = onOpenOrbit)
         .semantics { contentDescription = "Estado del sistema. Abrir ORBIT para consultar métricas reales" }, shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("ESTADO DEL SISTEMA", color = GlassCyan, fontSize = 10.sp, fontWeight = FontWeight.Black)
+            Text("ESTADO DEL SISTEMA", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
             Text("Consulta el estado real", color = GlassText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text("CPU • RAM • almacenamiento • batería", color = GlassMuted, fontSize = 9.sp)
-            Text("ABRIR ORBIT  →", color = GlassGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("ABRIR ORBIT  →", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
