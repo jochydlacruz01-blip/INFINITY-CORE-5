@@ -73,6 +73,34 @@ class InfinityWindowSnapshotRecoveryInstrumentedTest {
         assertEquals(corrupt, prefs.getString("saved_windows_recovery_backup", null))
     }
 
+    @Test fun fullCorruptionEvidenceSlotsDoNotDestroyUnreadablePrimary() {
+        val corrupt = """[{"id":"evidence-must-survive"}"""
+        val backup = snapshot(id = "files_2", kind = "files", workspace = 2)
+        val editor = prefs.edit()
+            .putString(INFINITY_SAVED_WINDOWS_KEY, corrupt)
+            .putString(INFINITY_VALID_WINDOWS_BACKUP_KEY, backup)
+        (1..5).forEach { index ->
+            val key = if (index == 1) "saved_windows_recovery_backup"
+                else "saved_windows_recovery_backup_$index"
+            editor.putString(key, "existing-evidence-$index")
+        }
+        assertTrue(editor.commit())
+
+        val result = infinityRecoverWindowSnapshot(prefs)
+
+        assertEquals(backup, result.json)
+        assertTrue(result.restoredFromBackup)
+        assertFalse(result.preservedCorruptSnapshot)
+        assertEquals("The unreadable primary must remain intact when evidence is full",
+            corrupt, prefs.getString(INFINITY_SAVED_WINDOWS_KEY, null))
+        assertEquals(backup, prefs.getString(INFINITY_VALID_WINDOWS_BACKUP_KEY, null))
+        (1..5).forEach { index ->
+            val key = if (index == 1) "saved_windows_recovery_backup"
+                else "saved_windows_recovery_backup_$index"
+            assertEquals("existing-evidence-$index", prefs.getString(key, null))
+        }
+    }
+
     @Test fun corruptPrimaryAndCorruptBackupFallBackWithoutPromotingEither() {
         val corruptPrimary = """[{"id":"broken-primary"}"""
         val corruptBackup = """not-json-backup"""
