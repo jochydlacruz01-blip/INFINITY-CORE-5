@@ -38,4 +38,17 @@ class InfinityDockResponsivePolicyTest {
         assertTrue(infinityDockRequiresHorizontalScroll(Float.NaN))
         assertTrue(infinityDockRequiresHorizontalScroll(Float.POSITIVE_INFINITY))
     }
+
+    @Test fun compactLandscapePhoneForcesDockScrollingEvenWhenPreferenceIsDisabled() {
+        assertTrue(infinityDockMustScroll(915f, 412f))
+        assertTrue(infinityDockMustScroll(1099f, 419f))
+        assertFalse(infinityDockMustScroll(1100f, 419f))
+        assertFalse(infinityDockMustScroll(915f, 420f))
+        assertFalse(infinityDockMustScroll(1200f, 380f))
+    }
+
+    @Test fun invalidDockViewportForcesScrollingToAvoidClippedActions() {
+        assertTrue(infinityDockMustScroll(Float.NaN, 500f))
+        assertTrue(infinityDockMustScroll(900f, Float.POSITIVE_INFINITY))
+    }
 }
