@@ -4034,6 +4034,9 @@ private fun Infinity08Window(
                 )
                 Text(
                     if (isFocused) "VENTANA ACTIVA" else "VENTANA EN SEGUNDO PLANO",
+                    modifier = Modifier.semantics {
+                        stateDescription = if (isFocused) "Activa" else "En segundo plano"
+                    },
                     color = if (isFocused) accent else foreground.copy(alpha = 0.62f),
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Bold,
