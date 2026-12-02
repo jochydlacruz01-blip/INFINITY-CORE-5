@@ -1431,7 +1431,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                             .hoverable(shortcutInteraction)
                             .focusable(interactionSource = shortcutInteraction)
                             .testTag("infinity-desktop-shortcut-${item.id}")
-                            .pointerInput(item.id, referenceRail, workspace, desktopItems, maxW.value, maxH.value, density.density, dockSafeBottom, dockVisible, dockPosition, desktopIconMetrics) {
+                            .pointerInput(item.id, referenceRail, workspace, desktopItems, maxW.value, maxH.value, density.density, dockSafeTop, dockSafeBottom, dockVisible, dockPosition, desktopIconMetrics, desktopIconTopInsetPx) {
                                 if (!referenceRail) {
                                     var transaction: InfinityDesktopIconDragTransaction? = null
                                     fun persistSnapshot(targetWorkspace: Int, positions: Map<String, Offset>) {
@@ -1469,7 +1469,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                                                     itemHeight = desktopIconMetrics.itemHeightPx,
                                                     horizontalGap = desktopIconMetrics.horizontalGapPx,
                                                     verticalGap = desktopIconMetrics.verticalGapPx,
-                                                    topInset = desktopIconMetrics.topInsetPx
+                                                    topInset = desktopIconTopInsetPx
                                                 )
                                                 if (latestWorkspace == active.workspace) {
                                                     committed.forEach { (id, position) -> iconOffsets[id] = position }
@@ -1512,7 +1512,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                                                 },
                                                 itemWidth = desktopIconMetrics.itemWidthPx,
                                                 itemHeight = desktopIconMetrics.itemHeightPx,
-                                                topInset = desktopIconMetrics.topInsetPx
+                                                topInset = desktopIconTopInsetPx
                                             )
                                             transaction = next
                                             next.currentPositions[item.id]?.let { iconOffsets[item.id] = it }
