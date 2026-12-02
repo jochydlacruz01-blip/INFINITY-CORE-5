@@ -3094,7 +3094,7 @@ Spacer(Modifier.height(14.dp))
                                 selected = lightMode,
                                 onClick = {
                                     appearance = "light"
-                                    prefs.edit().putString("appearance", appearance).apply()
+                                    prefs.edit().putString("appearance_workspace_$workspace", appearance).apply()
                                 },
                                 label = { Text("Clara") }
                             )
