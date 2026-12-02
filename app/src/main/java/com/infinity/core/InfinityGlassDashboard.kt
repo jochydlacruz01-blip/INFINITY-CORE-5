@@ -167,14 +167,14 @@ internal fun InfinityGlassDashboard(
                 ) {
                     GlassTopHeader(workspace, onWorkspaceChange, compact, is24HourClock, themeAccent)
                     GlassThemePicker(themeChoice, themeAccent, onThemeChange, compact)
-                    GlassHero(compact, onShowDesktop, expanded = large)
+                    GlassHero(compact, onShowDesktop, themeAccent, expanded = large)
                     if (wide) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            GlassActivityGraph(Modifier.weight(1.45f), expanded = large)
+                            GlassActivityGraph(Modifier.weight(1.45f), themeAccent, expanded = large)
                             GlassSystemCard(Modifier.weight(1f), onOpenOrbit)
                         }
                     } else {
-                        GlassActivityGraph(Modifier.fillMaxWidth(), expanded = large)
+                        GlassActivityGraph(Modifier.fillMaxWidth(), themeAccent, expanded = large)
                         GlassSystemCard(Modifier.fillMaxWidth(), onOpenOrbit)
                     }
                     Text("MÓDULOS PRINCIPALES", color = GlassCyan, fontSize = 10.sp,
@@ -430,11 +430,11 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
 }
 
 @Composable
-private fun GlassHero(compact: Boolean, onOpenDesktop: () -> Unit, expanded: Boolean = false) {
+private fun GlassHero(compact: Boolean, onOpenDesktop: () -> Unit, accent: Color, expanded: Boolean = false) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Box(Modifier.fillMaxWidth().background(
-            Brush.linearGradient(listOf(Color(0xEE173F6C), Color(0xCC24204E), Color(0xDD111B35)))
+            Brush.linearGradient(listOf(accent.copy(alpha = .34f), accent.copy(alpha = .13f), Color(0xDD111B35)))
         ).padding(when { compact -> 15.dp; expanded -> 27.dp; else -> 21.dp })) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("∞  INFINITY GLASS", color = GlassCyan, fontSize = 10.sp,
@@ -450,7 +450,7 @@ private fun GlassHero(compact: Boolean, onOpenDesktop: () -> Unit, expanded: Boo
 }
 
 @Composable
-private fun GlassActivityGraph(modifier: Modifier, expanded: Boolean = false) {
+private fun GlassActivityGraph(modifier: Modifier, accent: Color, expanded: Boolean = false) {
     Card(modifier, shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Column(Modifier.padding(13.dp)) {
@@ -470,24 +470,24 @@ private fun GlassActivityGraph(modifier: Modifier, expanded: Boolean = false) {
                 drawPath(
                     path,
                     Brush.horizontalGradient(listOf(
-                        GlassPink.copy(alpha = .16f),
-                        GlassViolet.copy(alpha = .16f),
-                        GlassCyan.copy(alpha = .16f)
+                        accent.copy(alpha = .16f),
+                        accent.copy(alpha = .10f),
+                        Color.White.copy(alpha = .12f)
                     )),
                     style = Stroke(width = 14.dp.toPx())
                 )
                 drawPath(
                     path,
                     Brush.horizontalGradient(listOf(
-                        GlassPink.copy(alpha = .34f),
-                        GlassViolet.copy(alpha = .34f),
-                        GlassCyan.copy(alpha = .34f)
+                        accent.copy(alpha = .34f),
+                        accent.copy(alpha = .22f),
+                        Color.White.copy(alpha = .24f)
                     )),
                     style = Stroke(width = 8.dp.toPx())
                 )
                 drawPath(
                     path,
-                    Brush.horizontalGradient(listOf(GlassPink, GlassViolet, GlassCyan)),
+                    Brush.horizontalGradient(listOf(accent, accent.copy(alpha = .78f), Color.White.copy(alpha = .85f))),
                     style = Stroke(width = 3.5.dp.toPx())
                 )
                 drawLine(Color.White.copy(.10f), Offset(0f, size.height * .5f),
