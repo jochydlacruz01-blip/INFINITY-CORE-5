@@ -843,7 +843,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
             Modifier.fillMaxSize().pointerInput(workspace) {
                 var horizontalTravel = 0f
                 var switched = false
-                val switchThreshold = with(density) { 72.dp.toPx() }
+                val switchThreshold = 72.dp.toPx()
                 detectHorizontalDragGestures(
                     onDragEnd = { horizontalTravel = 0f; switched = false },
                     onDragCancel = { horizontalTravel = 0f; switched = false },
