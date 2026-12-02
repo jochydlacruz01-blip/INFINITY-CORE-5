@@ -364,15 +364,15 @@ private fun Infinity08App(resumeSignal: Int) {
     var controlSnapshot by remember { mutableStateOf(InfinityControlCenterSnapshot.unavailable()) }
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
     var contextMenuExpanded by remember { mutableStateOf(false) }
-    var desktopIconsVisible by remember { mutableStateOf(prefs.getBoolean("desktop_icons_visible", true)) }
-    var desktopContextState by remember {
+    var desktopIconsVisible by remember(workspace) { mutableStateOf(prefs.getBoolean("desktop_icons_visible_workspace_$workspace", prefs.getBoolean("desktop_icons_visible", true))) }
+    var desktopContextState by remember(workspace) {
         mutableStateOf(
             InfinityDesktopContextState(
                 arrangement = runCatching {
-                    InfinityIconArrangement.valueOf(prefs.getString("desktop_icon_arrangement", "MANUAL") ?: "MANUAL")
+                    InfinityIconArrangement.valueOf(prefs.getString("desktop_icon_arrangement_workspace_$workspace", prefs.getString("desktop_icon_arrangement", "MANUAL")) ?: "MANUAL")
                 }.getOrDefault(InfinityIconArrangement.MANUAL),
-                iconsVisible = prefs.getBoolean("desktop_icons_visible", true),
-                iconSizePx = prefs.getFloat("icon_size", 48f)
+                iconsVisible = prefs.getBoolean("desktop_icons_visible_workspace_$workspace", prefs.getBoolean("desktop_icons_visible", true)),
+                iconSizePx = prefs.getFloat("icon_size_workspace_$workspace", prefs.getFloat("icon_size", 48f))
             )
         )
     }
@@ -389,8 +389,8 @@ private fun Infinity08App(resumeSignal: Int) {
                 ?.let(Uri::parse)
         )
     }
-    var iconSize by remember {
-        mutableFloatStateOf(infinityNormalizeIconSize(prefs.getFloat("icon_size", 48f)))
+    var iconSize by remember(workspace) {
+        mutableFloatStateOf(infinityNormalizeIconSize(prefs.getFloat("icon_size_workspace_$workspace", prefs.getFloat("icon_size", 48f))))
     }
     var themeChoice by remember {
         mutableStateOf(infinityNormalizeThemeChoice(prefs.getString("theme_choice", "midnight")))
@@ -419,12 +419,12 @@ private fun Infinity08App(resumeSignal: Int) {
     var dockSpacing by remember { mutableFloatStateOf(infinityNormalizeDockPreferences(
         InfinityDockPreferences(itemSpacingDp = prefs.getFloat("dock_spacing", 8f))
     ).itemSpacingDp) }
-    var dockScrollEnabled by remember { mutableStateOf(prefs.getBoolean("dock_scroll_enabled", true)) }
-    var dockIndicatorsEnabled by remember { mutableStateOf(prefs.getBoolean("dock_indicators_enabled", true)) }
-    var dockVisible by remember { mutableStateOf(prefs.getBoolean("dock_visible", true)) }
-    var dockPosition by remember {
+    var dockScrollEnabled by remember(workspace) { mutableStateOf(prefs.getBoolean("dock_scroll_enabled_workspace_$workspace", prefs.getBoolean("dock_scroll_enabled", true))) }
+    var dockIndicatorsEnabled by remember(workspace) { mutableStateOf(prefs.getBoolean("dock_indicators_enabled_workspace_$workspace", prefs.getBoolean("dock_indicators_enabled", true))) }
+    var dockVisible by remember(workspace) { mutableStateOf(prefs.getBoolean("dock_visible_workspace_$workspace", prefs.getBoolean("dock_visible", true))) }
+    var dockPosition by remember(workspace) {
         mutableStateOf(
-            runCatching { InfinityDockPosition.valueOf(prefs.getString("dock_position", "BOTTOM") ?: "BOTTOM") }
+            runCatching { InfinityDockPosition.valueOf(prefs.getString("dock_position_workspace_$workspace", prefs.getString("dock_position", "BOTTOM")) ?: "BOTTOM") }
                 .getOrDefault(InfinityDockPosition.BOTTOM)
         )
     }
@@ -1232,9 +1232,9 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         )
                         desktopContextState = plan.nextState
                         prefs.edit()
-                            .putString("desktop_icon_arrangement", plan.nextState.arrangement.name)
-                            .putBoolean("desktop_icons_visible", plan.nextState.iconsVisible)
-                            .putFloat("icon_size", plan.nextState.iconSizePx)
+                            .putString("desktop_icon_arrangement_workspace_$workspace", plan.nextState.arrangement.name)
+                            .putBoolean("desktop_icons_visible_workspace_$workspace", plan.nextState.iconsVisible)
+                            .putFloat("icon_size_workspace_$workspace", plan.nextState.iconSizePx)
                             .apply()
                         desktopIconsVisible = plan.nextState.iconsVisible
                         iconSize = infinityNormalizeIconSize(plan.nextState.iconSizePx)
@@ -1570,7 +1570,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         onIconSizeChange = {
                             val normalized = infinityNormalizeIconSize(it)
                             iconSize = normalized
-                            prefs.edit().putFloat("icon_size", normalized).apply()
+                            prefs.edit().putFloat("icon_size_workspace_$workspace", normalized).apply()
                         },
                         onChooseWallpaper = launchWallpaperPicker,
                         selectedFolder = selectedFolder,
@@ -3002,7 +3002,7 @@ Spacer(Modifier.height(14.dp))
                                 checked = dockScrollEnabled,
                                 onCheckedChange = {
                                     dockScrollEnabled = it
-                                    prefs.edit().putBoolean("dock_scroll_enabled", it).apply()
+                                    prefs.edit().putBoolean("dock_scroll_enabled_workspace_$workspace", it).apply()
                                 }
                             )
                         }
@@ -3012,7 +3012,7 @@ Spacer(Modifier.height(14.dp))
                                 checked = dockIndicatorsEnabled,
                                 onCheckedChange = {
                                     dockIndicatorsEnabled = it
-                                    prefs.edit().putBoolean("dock_indicators_enabled", it).apply()
+                                    prefs.edit().putBoolean("dock_indicators_enabled_workspace_$workspace", it).apply()
                                 }
                             )
                         }
@@ -3022,7 +3022,7 @@ Spacer(Modifier.height(14.dp))
                                 checked = dockVisible,
                                 onCheckedChange = { visible ->
                                     dockVisible = visible
-                                    prefs.edit().putBoolean("dock_visible", visible).apply()
+                                    prefs.edit().putBoolean("dock_visible_workspace_$workspace", visible).apply()
                                 }
                             )
                         }
@@ -3033,7 +3033,7 @@ Spacer(Modifier.height(14.dp))
                                     selected = dockPosition == option.first,
                                     onClick = {
                                         dockPosition = option.first
-                                        prefs.edit().putString("dock_position", option.first.name).apply()
+                                        prefs.edit().putString("dock_position_workspace_$workspace", option.first.name).apply()
                                     },
                                     label = { Text(option.second) }
                                 )
@@ -3103,7 +3103,7 @@ Spacer(Modifier.height(14.dp))
                             value = iconSize,
                             onValueChange = {
                                 iconSize = it
-                                prefs.edit().putFloat("icon_size", it).apply()
+                                prefs.edit().putFloat("icon_size_workspace_$workspace", it).apply()
                             },
                             valueRange = 40f..72f
                         )
