@@ -940,7 +940,8 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     with(density) { maxH.toPx() },
                     desktopItems.size,
                     density.density,
-                    dockAtBottom = dockPosition == InfinityDockPosition.BOTTOM
+                    dockAtBottom = dockPosition == InfinityDockPosition.BOTTOM,
+                    dockVisible = dockVisible
                 )
             }
             val desktopIconTopInsetPx = desktopIconMetrics.topInsetPx + with(density) { dockSafeTop.dp.toPx() }
