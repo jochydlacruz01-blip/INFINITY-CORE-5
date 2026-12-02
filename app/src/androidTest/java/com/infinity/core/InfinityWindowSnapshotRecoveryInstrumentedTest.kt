@@ -143,6 +143,18 @@ class InfinityWindowSnapshotRecoveryInstrumentedTest {
         assertTrue(infinityIsValidWindowSnapshot(valid))
     }
 
+    @Test fun snapshotValidationBoundsPersistedWindowCountAndPayloadSize() {
+        val tooManyWindows = (0..INFINITY_MAX_PERSISTED_WINDOWS).joinToString(
+            prefix = "[", postfix = "]", separator = ","
+        ) { index ->
+            snapshot(id = "notes_$index", kind = "notes", workspace = (index % 3) + 1)
+                .removePrefix("[").removeSuffix("]")
+        }
+        assertFalse(infinityIsValidWindowSnapshot(tooManyWindows))
+        assertTrue(infinityIsValidWindowSnapshot("[]"))
+        assertFalse(infinityIsValidWindowSnapshot(" ".repeat(INFINITY_MAX_WINDOW_SNAPSHOT_CHARS + 1)))
+    }
+
     @Test fun invalidNewSnapshotCannotReplacePrimaryOrValidBackup() {
         val primary = snapshot()
         val backup = snapshot(id = "apps_3", kind = "apps", workspace = 3, maximized = true)
