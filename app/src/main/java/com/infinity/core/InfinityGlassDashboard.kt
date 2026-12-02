@@ -165,7 +165,7 @@ internal fun InfinityGlassDashboard(
                         .padding(top = when { large -> 22.dp; wide -> 16.dp; else -> 10.dp }, bottom = if (large) 112.dp else 104.dp),
                     verticalArrangement = Arrangement.spacedBy(if (large) 16.dp else 13.dp)
                 ) {
-                    GlassTopHeader(workspace, onWorkspaceChange, compact, is24HourClock)
+                    GlassTopHeader(workspace, onWorkspaceChange, compact, is24HourClock, themeAccent)
                     GlassThemePicker(themeChoice, themeAccent, onThemeChange, compact)
                     GlassHero(compact, onShowDesktop, expanded = large)
                     if (wide) {
@@ -370,10 +370,10 @@ private fun GlassNavChip(icon: String, label: String, selected: Boolean, onClick
 }
 
 @Composable
-private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, compact: Boolean, is24HourClock: Boolean) {
+private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, compact: Boolean, is24HourClock: Boolean, accent: Color) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("PROJECT INFINITY  /  BEYOND LIMITS", color = GlassCyan, fontSize = if (compact) 9.sp else 11.sp,
+            Text("PROJECT INFINITY  /  BEYOND LIMITS", color = accent, fontSize = if (compact) 9.sp else 11.sp,
                 fontWeight = FontWeight.Black, letterSpacing = 1.sp)
             Text("Tu centro de operaciones", color = GlassText, fontSize = if (compact) 17.sp else 22.sp,
                 fontWeight = FontWeight.Bold)
