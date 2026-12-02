@@ -934,7 +934,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     maxH.value
                 }
             }
-            val desktopIconMetrics = remember(maxW, maxH, density, desktopItems.size, dockPosition) {
+            val desktopIconMetrics = remember(maxW, maxH, density, desktopItems.size, dockPosition, dockVisible) {
                 infinityDesktopIconLayoutMetrics(
                     with(density) { maxW.toPx() },
                     with(density) { maxH.toPx() },
