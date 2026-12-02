@@ -915,7 +915,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             // The measured Dock top is authoritative; use a conservative estimate for frame one.
             var dockSafeBottom by remember(maxW, maxH, futuristicDesktop, iconPack, taskbarStyle, dockVisible, dockPosition) {
                 val reservedHeight = if (fluentTaskbar) 88f
-                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack)
+                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack, maxH.value)
                 mutableFloatStateOf(
                     if (dockVisible && dockPosition == InfinityDockPosition.BOTTOM) (maxH.value - reservedHeight).coerceAtLeast(0f)
                     else maxH.value
@@ -923,12 +923,12 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             }
             var dockSafeTop by remember(maxW, maxH, dockVisible, dockPosition, futuristicDesktop, iconPack, taskbarStyle) {
                 val reservedHeight = if (fluentTaskbar) 88f
-                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack)
+                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack, maxH.value)
                 mutableFloatStateOf(if (dockVisible && dockPosition == InfinityDockPosition.TOP) reservedHeight else 0f)
             }
             LaunchedEffect(dockVisible, dockPosition, maxH, maxW, futuristicDesktop, iconPack, taskbarStyle) {
                 val reservedHeight = if (fluentTaskbar) 88f
-                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack)
+                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack, maxH.value)
                 dockSafeTop = if (dockVisible && dockPosition == InfinityDockPosition.TOP) reservedHeight else 0f
                 dockSafeBottom = if (dockVisible && dockPosition == InfinityDockPosition.BOTTOM) {
                     (maxH.value - reservedHeight).coerceAtLeast(dockSafeTop)
