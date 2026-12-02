@@ -1,12 +1,15 @@
 package com.infinity.core
 
+import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Rect
 import android.graphics.Canvas
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.provider.DocumentsContract
 import android.widget.Toast
 import org.json.JSONArray
@@ -592,6 +595,40 @@ LaunchedEffect(workspace) {
                 context.startActivity(it)
             }
         } catch (_: Exception) { }
+    }
+
+    // Solicita una ventana flotante al gestor Android; el sistema conserva la decisión final.
+    fun launchAppInSystemWindow(packageName: String) {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+        if (launchIntent == null) {
+            Toast.makeText(context, "No se encontró una actividad de inicio para esta app.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val metrics = context.resources.displayMetrics
+        val isTabletLayout = metrics.widthPixels / metrics.density >= 600f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isTabletLayout) {
+            try {
+                val windowWidth = (metrics.widthPixels * 0.72f).toInt()
+                val windowHeight = (metrics.heightPixels * 0.72f).toInt()
+                val left = (metrics.widthPixels - windowWidth) / 2
+                val top = (metrics.heightPixels - windowHeight) / 2
+                val options = ActivityOptions.makeBasic().setLaunchBounds(
+                    Rect(left, top, left + windowWidth, top + windowHeight)
+                )
+                context.startActivity(launchIntent, options.toBundle())
+                return
+            } catch (_: Exception) {
+                // El fabricante puede ignorar o rechazar los límites: conservar el acceso normal.
+            }
+        }
+        launchApp(packageName)
+        if (!isTabletLayout) {
+            Toast.makeText(
+                context,
+                "Esta pantalla abrirá la app normalmente. Las ventanas flotantes dependen del soporte de Android.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     MaterialTheme(
@@ -1630,6 +1667,18 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                         contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)
                                     ) {
                                         Text("Abrir", color = accent, fontSize = 10.sp)
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            launchAppInSystemWindow(app.packageName)
+                                            startOpen = false
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp),
+                                        modifier = Modifier.semantics {
+                                            contentDescription = "Intentar abrir ${app.label} en una ventana flotante de Android"
+                                        }
+                                    ) {
+                                        Text("Ventana", color = accent, fontSize = 10.sp)
                                     }
                                     TextButton(onClick = {
                                         val shortcutId = infinityPinnedAndroidAppId(app.packageName)
