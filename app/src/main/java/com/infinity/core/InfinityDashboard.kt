@@ -215,18 +215,21 @@ private fun DashboardQuickAction(label: String, glyph: String, onClick: () -> Un
 
 @Composable
 private fun DashboardStatusRow(label: String, value: String, tint: Color) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(7.dp).background(tint, CircleShape))
-        Text(label, color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
-        Text(
-            value,
-            color = DashboardMuted,
-            fontSize = 9.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(0.9f).widthIn(max = 190.dp)
-        )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Box(Modifier.padding(top = 3.dp).size(7.dp).background(tint, CircleShape))
+        Column(
+            Modifier.weight(1f).padding(start = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                value,
+                color = DashboardMuted,
+                fontSize = 9.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
