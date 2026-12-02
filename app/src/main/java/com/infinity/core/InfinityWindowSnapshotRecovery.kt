@@ -26,12 +26,15 @@ internal fun infinityIsValidWindowSnapshot(raw: String?): Boolean {
     if (raw.isNullOrBlank()) return false
     return try {
         val windows = JSONArray(raw)
+        val seenWindowIds = HashSet<String>(windows.length())
         for (index in 0 until windows.length()) {
             val item = windows.optJSONObject(index) ?: return false
             val id = item.optString("id")
             val title = item.optString("title")
             val kind = item.optString("kind")
-            if (id.isBlank() || title.isBlank()) return false
+            // Window IDs are global identities; duplicates make restore order-dependent
+            // and can cause one workspace to overwrite another workspace's window.
+            if (id.isBlank() || !seenWindowIds.add(id) || title.isBlank()) return false
             if (kind !in setOf("notes", "files", "apps", "browser", "settings", "about", "terminal", "media", "connect")) return false
             if (!item.has("x") || !item.has("y") || !item.has("width") || !item.has("height") ||
                 !item.has("workspace") || !item.has("minimized") || !item.has("maximized")) return false
