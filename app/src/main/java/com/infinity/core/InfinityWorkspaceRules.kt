@@ -193,7 +193,9 @@ internal fun infinityNormalizeWindowDimension(
 ): Float {
     val lower = minimum.takeIf { it.isFinite() && it > 0f } ?: 1f
     val upper = maximum.takeIf { it.isFinite() && it >= lower } ?: lower
-    val safeFallback = fallback.takeIf { it.isFinite() } ?: lower
+    // Clamp the fallback too: corrupt persisted geometry must never escape the
+    // supported range merely because both the saved value and fallback are invalid.
+    val safeFallback = (fallback.takeIf { it.isFinite() } ?: lower).coerceIn(lower, upper)
     return (value.takeIf { it.isFinite() } ?: safeFallback).coerceIn(lower, upper)
 }
 
