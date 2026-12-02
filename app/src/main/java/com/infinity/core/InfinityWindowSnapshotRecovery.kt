@@ -32,7 +32,7 @@ internal fun infinityIsValidWindowSnapshot(raw: String?): Boolean {
             val title = item.optString("title")
             val kind = item.optString("kind")
             if (id.isBlank() || title.isBlank()) return false
-            if (kind !in setOf("notes", "files", "apps", "browser", "settings", "terminal", "media", "connect")) return false
+            if (kind !in setOf("notes", "files", "apps", "browser", "settings", "about", "terminal", "media", "connect")) return false
             if (!item.has("x") || !item.has("y") || !item.has("width") || !item.has("height") ||
                 !item.has("workspace") || !item.has("minimized") || !item.has("maximized")) return false
             val x = item.getInt("x")
