@@ -52,7 +52,8 @@ class InfinityBatch14IconBoundsTest {
         val top = infinityDesktopIconLayoutMetrics(1200f, 900f, 7, density = 1f, dockAtBottom = false)
         assertEquals(732f, bottom.safeDesktopHeightPx, 0.001f)
         assertEquals(844f, top.safeDesktopHeightPx, 0.001f)
-        assertEquals(118f, top.topInsetPx, 0.001f)
+        // 1200dp crosses the large-desktop breakpoint, whose top inset is 132dp.
+        assertEquals(132f, top.topInsetPx, 0.001f)
     }
 
     @Test fun iconSafeHeightUsesMeasuredBottomDockEdge() {
