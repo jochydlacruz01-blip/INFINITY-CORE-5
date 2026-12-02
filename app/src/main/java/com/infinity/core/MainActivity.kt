@@ -383,7 +383,10 @@ private fun Infinity08App(resumeSignal: Int) {
         mutableFloatStateOf(infinityNormalizeIconSize(prefs.getFloat("icon_size_workspace_$workspace", prefs.getFloat("icon_size", 48f))))
     }
     var themeChoice by remember(workspace) {
-        mutableStateOf(infinityNormalizeThemeChoice(prefs.getString("theme_choice_workspace_$workspace", prefs.getString("theme_choice", "midnight"))))
+        mutableStateOf(infinityNormalizeThemeChoice(
+            prefs.getString("theme_choice_workspace_$workspace", null)
+                ?: if (workspace == 1) prefs.getString("theme_choice", "midnight") else "midnight"
+        ))
     }
     // The taskbar presentation is independent from the desktop color theme and icon pack.
     var taskbarStyle by remember {
@@ -446,10 +449,18 @@ private fun Infinity08App(resumeSignal: Int) {
                 else defaultPreset
         )
     }
-    var desktopPreset by remember(workspace) { mutableStateOf(infinityNormalizeWallpaperPreset(prefs.getString("desktop_wallpaper_preset_workspace_$workspace", prefs.getString("desktop_wallpaper_preset", "futuristic")))) }
+    var desktopPreset by remember(workspace) {
+        val workspaceDefault = InfinityDesktopWallpaperPreset.FUTURISTIC.id
+        val saved = prefs.getString("desktop_wallpaper_preset_workspace_$workspace", null)
+            ?: if (workspace == 1) prefs.getString("desktop_wallpaper_preset", workspaceDefault) else workspaceDefault
+        mutableStateOf(infinityNormalizeWallpaperPreset(saved))
+    }
     val futuristicDesktop = desktopPreset == InfinityDesktopWallpaperPreset.FUTURISTIC
     var appearance by remember(workspace) {
-        mutableStateOf(infinityNormalizeAppearance(prefs.getString("appearance_workspace_$workspace", prefs.getString("appearance", "dark"))))
+        mutableStateOf(infinityNormalizeAppearance(
+            prefs.getString("appearance_workspace_$workspace", null)
+                ?: if (workspace == 1) prefs.getString("appearance", "dark") else "dark"
+        ))
     }
     val lightMode = appearance == "light"
     val accent = infinityThemeAccentColor(themeChoice, lightMode)
