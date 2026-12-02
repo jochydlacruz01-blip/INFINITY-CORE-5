@@ -188,55 +188,49 @@ def _is_safe_debug_preview_workflow(path: Path, content: str) -> bool:
     if path.name != DEBUG_PREVIEW_WORKFLOW:
         return False
     required = (
-        re.search(r"(?m)^on:\\s*\\n\\s+push:\\s*\\n\\s+branches:\\s*\\n\\s+- " + re.escape(DEBUG_PREVIEW_BRANCH) + r"\\s*$", content),
-        re.search(r"(?m)^\\s+workflow_dispatch:\\s*$", content),
-        re.search(r"(?m)^permissions:\\s*\\n\\s+contents:\\s*read\\s*$", content),
-        re.search(r"(?m)^\\s+ref:\\s*\\$\\{\\{ github\\.sha \\}\\}\\s*$", content),
-        re.search(r"(?m)^\\s+test \\"\\$\\{GITHUB_REF\\}\\" = \\"refs/heads/" + re.escape(DEBUG_PREVIEW_BRANCH) + r"\\"$", content),
-        re.search(r"(?m)^\\s+test \\"\\$\\(git rev-parse HEAD\\)\\" = \\"\\$\\{GITHUB_SHA\\}\\"$", content),
-        re.search(r"(?m)^\\s+gradle -PINFINITY_BUILD_FREERDP_NATIVE=true :freerdpCore:externalNativeBuildDebug assembleDebug --stacktrace\\s*$", content),
-        re.search(r"(?m)^\\s+APK=\\"app/build/outputs/apk/debug/app-debug\\.apk\\"\\s*$", content),
-        re.search(r"(?m)^\\s*\\"\\$\\{APKSIGNER\\}\\" verify --verbose --print-certs", content),
+        ("on:\n  push:\n    branches:\n      - " + DEBUG_PREVIEW_BRANCH) in content,
+        "  workflow_dispatch:" in content,
+        "permissions:\n  contents: read" in content,
+        "ref: \${{ github.sha }}" in content,
+        ('test "\${GITHUB_REF}" = "refs/heads/' + DEBUG_PREVIEW_BRANCH + '"') in content,
+        'test "$(git rev-parse HEAD)" = "\${GITHUB_SHA}"' in content,
+        "gradle -PINFINITY_BUILD_FREERDP_NATIVE=true :freerdpCore:externalNativeBuildDebug assembleDebug --stacktrace" in content,
+        'APK="app/build/outputs/apk/debug/app-debug.apk"' in content,
+        '"\${APKSIGNER}" verify --verbose --print-certs' in content,
         "CN=Android Debug" in content,
-        "libfreerdp-android.so" in content,
-        "libfreerdp3.so" in content,
-        "libfreerdp-client3.so" in content,
-        "libwinpr3.so" in content,
-        "libssl.so" in content,
-        "libcrypto.so" in content,
-        "liburiparser.so" in content,
+        all(name in content for name in (
+            "libfreerdp-android.so", "libfreerdp3.so", "libfreerdp-client3.so",
+            "libwinpr3.so", "libssl.so", "libcrypto.so", "liburiparser.so"
+        )),
         "sha256sum" in content,
         "APK_VARIANT=DEBUG (test only)" in content,
     )
     if not all(required):
         return False
     forbidden = re.compile(
-        r"(?i)assembleRelease|bundleRelease|packageRelease|publish\\w*|softprops/action-gh-release|"
-        r"gh\\s+release|contents:\\s*write|packages:\\s*write|signingConfig|signingConfigs\\.release|secrets\\."
+        r"(?i)assembleRelease|bundleRelease|packageRelease|publish\w*|softprops/action-gh-release|"
+        r"gh\s+release|contents:\s*write|packages:\s*write|signingConfig|signingConfigs\.release|secrets\."
     )
     if forbidden.search(content):
         return False
     blocks = _artifact_steps(content)
     if len(blocks) != 2:
         return False
-    apk = [b for b in blocks if re.search(r"(?m)^\\s+name:\\s*PROJECT-INFINITY-BEYOND-LIMITS-0\\.11-DEBUG-APK\\s*$", b)]
-    evidence = [b for b in blocks if re.search(r"(?m)^\\s+name:\\s*PROJECT-INFINITY-BEYOND-LIMITS-0\\.11-DEBUG-EVIDENCE\\s*$", b)]
+    apk = [b for b in blocks if "PROJECT-INFINITY-BEYOND-LIMITS-0.11-DEBUG-APK" in b]
+    evidence = [b for b in blocks if "PROJECT-INFINITY-BEYOND-LIMITS-0.11-DEBUG-EVIDENCE" in b]
     if len(apk) != 1 or len(evidence) != 1:
         return False
     return bool(
-        re.search(r"(?m)^\\s+path:\\s*app/build/outputs/apk/debug/app-debug\\.apk\\s*$", apk[0])
+        "path: app/build/outputs/apk/debug/app-debug.apk" in apk[0]
         and "if-no-files-found: error" in apk[0]
-        and re.search(r"(?m)^\\s+retention-days:\\s*14\\s*$", apk[0])
-        and "preview-source.txt" in evidence[0]
-        and "preview-signature.txt" in evidence[0]
-        and "preview-sha256.txt" in evidence[0]
-        and "preview-size.txt" in evidence[0]
-        and "preview-variant.txt" in evidence[0]
+        and "retention-days: 14" in apk[0]
+        and all(name in evidence[0] for name in (
+            "preview-source.txt", "preview-signature.txt", "preview-sha256.txt",
+            "preview-size.txt", "preview-variant.txt"
+        ))
         and "app/build/outputs" not in evidence[0]
         and ".apk" not in evidence[0].lower()
     )
-
-
 
 def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> bool:
     """Allow only a manually dispatched, branch-pinned ephemeral-key validation Release APK."""
