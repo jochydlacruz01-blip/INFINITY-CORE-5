@@ -80,9 +80,12 @@ internal fun InfinityGlassDashboard(
         Modifier.fillMaxSize()
             .background(Brush.linearGradient(listOf(Color(0xFF071326), Color(0xFF10264A), Color(0xFF160F35))))
     ) {
-        val wide = maxWidth >= 760.dp
-        val large = maxWidth >= 1200.dp
-        val compact = maxWidth < 420.dp
+        // Keep the dashboard breakpoints aligned with the desktop shell:
+        // landscape phones must remain compact even when their width exceeds 760dp.
+        val displayMetrics = infinityDesktopAdaptiveMetrics(maxWidth.value, maxHeight.value)
+        val compact = displayMetrics.isCompactPhone
+        val wide = maxWidth >= 760.dp && !compact
+        val large = displayMetrics.isLargeDesktop
         // Capa de estrellas determinista y ligera: añade profundidad al fondo
         // sin cargar bitmaps grandes ni penalizar dispositivos Android modestos.
         Canvas(Modifier.fillMaxSize()) {
