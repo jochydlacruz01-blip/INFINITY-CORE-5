@@ -159,6 +159,44 @@ class InfinityBatch14IconBoundsTest {
         result.forEach { assertEquals(true, it.x.isFinite() && it.y.isFinite()) }
     }
 
+
+    @Test fun liveIconLayoutConsumesCompactPhoneMetricsInPortraitAndLandscape() {
+        val portrait = infinityDesktopIconLayoutMetrics(393f, 852f, 8, density = 1f)
+        assertEquals(88f, portrait.itemWidthPx, 0.001f)
+        assertEquals(108f, portrait.itemHeightPx, 0.001f)
+        assertEquals(100f, portrait.topInsetPx, 0.001f)
+
+        val landscape = infinityDesktopIconLayoutMetrics(844f, 390f, 8, density = 1f)
+        assertEquals(88f, landscape.itemWidthPx, 0.001f)
+        assertEquals(96f, landscape.itemHeightPx, 0.001f)
+        assertEquals(76f, landscape.topInsetPx, 0.001f)
+    }
+
+    @Test fun liveIconLayoutUsesIntermediateTabletAndExpandedDesktopMetrics() {
+        val tablet = infinityDesktopIconLayoutMetrics(962f, 601f, 8, density = 1f)
+        assertEquals(118f, tablet.topInsetPx, 0.001f)
+        assertEquals(116f, tablet.itemHeightPx, 0.001f)
+
+        val desktop = infinityDesktopIconLayoutMetrics(1440f, 900f, 10, density = 1f)
+        assertEquals(132f, desktop.itemWidthPx, 0.001f)
+        assertEquals(132f, desktop.topInsetPx, 0.001f)
+        assertEquals(72f, desktop.iconSizePx, 0.001f)
+    }
+
+    @Test fun liveIconLayoutKeepsEveryIconInsideMeasuredDockSafeArea() {
+        listOf(
+            Triple(393f, 852f, 8),
+            Triple(844f, 390f, 8),
+            Triple(962f, 601f, 8),
+            Triple(1440f, 900f, 10)
+        ).forEach { (width, height, count) ->
+            val metrics = infinityDesktopIconLayoutMetrics(width, height, count, density = 1f)
+            assertEquals(true, metrics.itemWidthPx > 0f && metrics.itemHeightPx > 0f)
+            assertEquals(true, metrics.topInsetPx + metrics.itemHeightPx <= metrics.safeDesktopHeightPx + 0.001f)
+            assertEquals(true, metrics.itemWidthPx <= width)
+        }
+    }
+
     @Test fun iconBoundsSanitizeNonFiniteCoordinatesAndDimensions() {
         assertEquals(
             Offset(0f, 0f),
