@@ -35,6 +35,7 @@ TEMPORARILY_DISABLED_APK_WORKFLOWS = {
     "publish-release.yml",
     "android.yml",
     "android-validation-release.yml",
+    "infinity-0.11-debug-preview.yml",
 }
 MANUAL_DEBUG_APK_WORKFLOW = "android.yml"
 MANUAL_RELEASE_VALIDATION_WORKFLOW = "android-validation-release.yml"
