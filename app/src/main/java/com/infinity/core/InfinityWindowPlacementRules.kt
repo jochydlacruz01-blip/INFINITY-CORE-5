@@ -139,6 +139,30 @@ internal fun infinityNonOverlappingWindowPosition(
                 add((column * stepX).coerceAtMost(maxX) to (row * stepY).coerceAtMost(maxY))
             }
         }
+        // Grid-only candidates can miss free strips immediately beside a window.
+        // Add positions aligned to occupied edges before choosing the nearest slot.
+        val validBounds = occupied.filter {
+            it.x.isFinite() && it.y.isFinite() &&
+                it.width.isFinite() && it.height.isFinite() &&
+                it.width > 0f && it.height > 0f
+        }
+        val xAnchors = buildSet {
+            add(0f)
+            add(maxX)
+            validBounds.forEach { bounds ->
+                add((bounds.x - safeWindowWidth - safeGap).coerceIn(0f, maxX))
+                add((bounds.x + bounds.width + safeGap).coerceIn(0f, maxX))
+            }
+        }
+        val yAnchors = buildSet {
+            add(0f)
+            add(maxY)
+            validBounds.forEach { bounds ->
+                add((bounds.y - safeWindowHeight - safeGap).coerceIn(0f, maxY))
+                add((bounds.y + bounds.height + safeGap).coerceIn(0f, maxY))
+            }
+        }
+        xAnchors.forEach { x -> yAnchors.forEach { y -> add(x to y) } }
     }.distinct()
 
     fun overlaps(x: Float, y: Float): Boolean = occupied.any { bounds ->
@@ -152,5 +176,8 @@ internal fun infinityNonOverlappingWindowPosition(
             y + safeWindowHeight + safeGap > bounds.y
     }
 
-    return candidates.firstOrNull { (x, y) -> !overlaps(x, y) } ?: base
+    return candidates.asSequence()
+        .filter { (x, y) -> !overlaps(x, y) }
+        .minByOrNull { (x, y) -> kotlin.math.abs(x - base.first) + kotlin.math.abs(y - base.second) }
+        ?: base
 }
