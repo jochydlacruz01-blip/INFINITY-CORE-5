@@ -70,6 +70,20 @@ class InfinityDesktopIconLayoutPackTest {
 
 
     @Test
+    fun hidingBottomDockReclaimsDesktopIconArea() {
+        val dockVisible = infinityDesktopIconLayoutMetrics(
+            962f, 900f, 8, density = 1f, dockAtBottom = true, dockVisible = true
+        )
+        val dockHidden = infinityDesktopIconLayoutMetrics(
+            962f, 900f, 8, density = 1f, dockAtBottom = true, dockVisible = false
+        )
+
+        assertTrue(dockHidden.safeDesktopHeightPx > dockVisible.safeDesktopHeightPx)
+        assertTrue(dockHidden.itemHeightPx >= dockVisible.itemHeightPx)
+        assertTrue(dockHidden.safeDesktopHeightPx <= 900f)
+    }
+
+    @Test
     fun tabletClassificationUsesFullViewportBeforeDockReservation() {
         // 1280x800 physical pixels at 1.5 density is about 853x533 dp.
         // Dock-safe height is shorter, but the device is still a tablet.
