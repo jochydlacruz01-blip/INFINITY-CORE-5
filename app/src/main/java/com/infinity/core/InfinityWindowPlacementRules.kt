@@ -128,6 +128,10 @@ internal fun infinityAvailableWindowResizeBounds(
     val left = x.takeIf { it.isFinite() } ?: 0f
     val top = y.takeIf { it.isFinite() } ?: 0f
     val reserved = bottomReserved.takeIf { it.isFinite() && it >= 0f } ?: 0f
-    return (width - left).coerceAtLeast(1f) to
-        (height - reserved - top).coerceAtLeast(1f)
+    // Large desktop windows keep a practical maximum width instead of expanding
+    // across the entire ultrawide viewport; the remaining space stays available
+    // for other windows and the desktop workspace.
+    val availableWidth = (width - left).coerceAtLeast(1f)
+    val resizeWidth = if (width >= 1200f) availableWidth.coerceAtMost(688f) else availableWidth
+    return resizeWidth to (height - reserved - top).coerceAtLeast(1f)
 }
