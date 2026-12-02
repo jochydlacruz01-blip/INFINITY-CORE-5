@@ -42,6 +42,27 @@ internal fun infinityInitialWindowSize(
         safePreferredHeight.coerceAtMost(availableHeight)
 }
 
+/** Larger desktop displays receive a wider default window while phone/tablet sizing stays unchanged. */
+internal fun infinityAdaptiveInitialWindowSize(
+    viewportWidth: Float,
+    viewportHeight: Float
+): Pair<Float, Float> {
+    val width = viewportWidth.takeIf { it.isFinite() && it > 0f } ?: 1f
+    return if (width >= 1200f) {
+        val preferredWidth = if (width >= 1600f) 720f else 620f
+        infinityInitialWindowSize(
+            viewportWidth = width,
+            viewportHeight = viewportHeight,
+            preferredWidth = preferredWidth,
+            preferredHeight = 560f,
+            horizontalMargin = 64f,
+            verticalMargin = 180f
+        )
+    } else {
+        infinityInitialWindowSize(width, viewportHeight)
+    }
+}
+
 /** Clamp a window's top-left position after movement, recovering from invalid geometry. */
 internal fun infinityClampWindowPosition(
     x: Float,
@@ -92,4 +113,25 @@ internal fun infinityGestureDeltaToDp(deltaPx: Float, density: Float): Float {
     val safeDelta = deltaPx.takeIf { it.isFinite() } ?: 0f
     val safeDensity = density.takeIf { it.isFinite() && it > 0f } ?: 1f
     return safeDelta / safeDensity
+}
+
+/** Returns the resize limits before the desktop Dock, keeping a window above persistent chrome. */
+internal fun infinityAvailableWindowResizeBounds(
+    x: Float,
+    y: Float,
+    viewportWidth: Float,
+    viewportHeight: Float,
+    bottomReserved: Float
+): Pair<Float, Float> {
+    val width = viewportWidth.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val height = viewportHeight.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val left = x.takeIf { it.isFinite() } ?: 0f
+    val top = y.takeIf { it.isFinite() } ?: 0f
+    val reserved = bottomReserved.takeIf { it.isFinite() && it >= 0f } ?: 0f
+    // Large desktop windows keep a practical maximum width instead of expanding
+    // across the entire ultrawide viewport; the remaining space stays available
+    // for other windows and the desktop workspace.
+    val availableWidth = (width - left).coerceAtLeast(1f)
+    val resizeWidth = if (width >= 1200f) availableWidth.coerceAtMost(688f) else availableWidth
+    return resizeWidth to (height - reserved - top).coerceAtLeast(1f)
 }

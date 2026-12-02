@@ -19,6 +19,19 @@ class InfinityBatch48AdaptiveWindowSizeTest {
         assertEquals(370f to 330f, infinityInitialWindowSize(1200f, 900f))
     }
 
+    @Test fun largeDesktopGetsWiderDefaultWindow() {
+        assertEquals(620f to 560f, infinityAdaptiveInitialWindowSize(1200f, 900f))
+        assertEquals(720f to 560f, infinityAdaptiveInitialWindowSize(1800f, 1000f))
+    }
+
+    @Test fun largeDesktopWindowStillFitsConstrainedViewport() {
+        assertEquals(620f to 320f, infinityAdaptiveInitialWindowSize(1200f, 500f))
+    }
+
+    @Test fun phoneAndTabletKeepExistingWindowDimensions() {
+        assertEquals(370f to 330f, infinityAdaptiveInitialWindowSize(1199f, 900f))
+    }
+
     @Test fun initialPositionUsesAdaptiveWindowDimensions() {
         val (width, height) = infinityInitialWindowSize(360f, 700f)
         val (x, y) = infinityInitialWindowPosition(0, 360f, 700f, width, height)
@@ -27,4 +40,17 @@ class InfinityBatch48AdaptiveWindowSizeTest {
         assertEquals(true, x + width <= 360f)
         assertEquals(true, y + height <= 700f)
     }
+
+    @Test fun resizeBoundsKeepLargeDesktopWindowAboveDock() {
+        assertEquals(688f to 664f, infinityAvailableWindowResizeBounds(12f, 12f, 1200f, 800f, 124f))
+    }
+
+    @Test fun resizeBoundsSanitizeInvalidGeometry() {
+        assertEquals(1f to 1f, infinityAvailableWindowResizeBounds(Float.NaN, Float.POSITIVE_INFINITY, Float.NaN, Float.NaN, Float.NaN))
+    }
+
+    @Test fun resizeBoundsDoNotBecomeNegativeNearViewportEdges() {
+        assertEquals(1f to 1f, infinityAvailableWindowResizeBounds(900f, 900f, 800f, 700f, 140f))
+    }
+
 }
