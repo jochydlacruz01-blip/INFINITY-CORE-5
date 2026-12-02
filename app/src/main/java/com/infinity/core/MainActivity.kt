@@ -4240,9 +4240,9 @@ private fun Infinity08Window(
                 }
 
                 else -> Column(Modifier.padding(14.dp)) {
-                   Text("PROJECT INFINITY 0.10", color = accent, fontWeight = FontWeight.Bold)
+                   Text("INFINITY BEYOND LIMITS 0.11", color = accent, fontWeight = FontWeight.Bold)
                     Text(
-                        "AURORA NEXT\nEscritorio Android nativo • Kotlin • Jetpack Compose\n" +
+                        "BEYOND LIMITS\nEscritorio Android nativo • Kotlin • Jetpack Compose\n" +
                             "Dock sin accesos duplicados • Orbit de acciones • Control Center\n" +
                             "Explorador SAF • Notas • Lanzador Android • Espacios de trabajo",
                         color = foreground,
