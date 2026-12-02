@@ -304,7 +304,7 @@ private fun GlassNavChip(icon: String, label: String, selected: Boolean, onClick
 private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, compact: Boolean, is24HourClock: Boolean) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("PROJECT INFINITY  /  AURORA", color = GlassCyan, fontSize = if (compact) 9.sp else 11.sp,
+            Text("PROJECT INFINITY  /  BEYOND LIMITS", color = GlassCyan, fontSize = if (compact) 9.sp else 11.sp,
                 fontWeight = FontWeight.Black, letterSpacing = 1.sp)
             Text("Tu centro de operaciones", color = GlassText, fontSize = if (compact) 17.sp else 22.sp,
                 fontWeight = FontWeight.Bold)
