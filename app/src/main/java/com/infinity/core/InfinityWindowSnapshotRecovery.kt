@@ -22,10 +22,14 @@ internal data class InfinityWindowSnapshotRecovery(
  * A valid snapshot is promoted only after complete structural validation. Corrupt
  * primary data is retained in a bounded evidence ring and is never promoted to backup.
  */
+internal const val INFINITY_MAX_PERSISTED_WINDOWS = 128
+internal const val INFINITY_MAX_WINDOW_SNAPSHOT_CHARS = 256 * 1024
+
 internal fun infinityIsValidWindowSnapshot(raw: String?): Boolean {
-    if (raw.isNullOrBlank()) return false
+    if (raw.isNullOrBlank() || raw.length > INFINITY_MAX_WINDOW_SNAPSHOT_CHARS) return false
     return try {
         val windows = JSONArray(raw)
+        if (windows.length() > INFINITY_MAX_PERSISTED_WINDOWS) return false
         val seenWindowIds = HashSet<String>(windows.length())
         val allowedKinds = setOf("notes", "files", "apps", "browser", "settings", "about", "terminal", "media", "connect")
         for (index in 0 until windows.length()) {
