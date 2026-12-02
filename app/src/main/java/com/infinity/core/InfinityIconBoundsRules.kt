@@ -171,10 +171,15 @@ internal fun infinityDesktopIconLayoutMetrics(
         (viewportHeightPx.takeIf { it.isFinite() && it > 0f } ?: 1f) - 56f * safeDensity
     }).coerceAtLeast(1f)
     val count = itemCount.coerceAtLeast(1)
-    val gapX = 12f * safeDensity
-    val gapY = 10f * safeDensity
-    val top = (118f * safeDensity).coerceAtMost((safeHeight - 1f).coerceAtLeast(0f))
-    val preferredWidth = 108f * safeDensity
+    // The adaptive policy is consumed here by the live desktop layout, so the
+    // same breakpoints covered by unit tests now drive actual icon geometry.
+    val adaptive = infinityDesktopAdaptiveMetrics(width / safeDensity, safeHeight / safeDensity)
+    val gapX = adaptive.horizontalGapDp * safeDensity
+    val gapY = adaptive.verticalGapDp * safeDensity
+    val top = (adaptive.topInsetDp * safeDensity)
+        .coerceAtMost((safeHeight - 1f).coerceAtLeast(0f))
+    val preferredWidth = adaptive.itemWidthDp * safeDensity
+    val preferredHeight = adaptive.itemHeightDp * safeDensity
     val columns = (((width + gapX) / (preferredWidth + gapX)).toInt())
         .coerceAtLeast(1).coerceAtMost(count)
     val rows = ((count + columns - 1) / columns).coerceAtLeast(1)
@@ -184,13 +189,14 @@ internal fun infinityDesktopIconLayoutMetrics(
     )
     val availableHeight = (safeHeight - top).coerceAtLeast(1f)
     val itemHeight = minOf(
-        150f * safeDensity,
+        preferredHeight,
         ((availableHeight - (rows - 1) * gapY) / rows).coerceAtLeast(1f)
     )
     val labelAndSpacingBudget = 42f * safeDensity
+    val minimumBadge = minOf(24f * safeDensity, itemHeight)
     val iconSize = (itemHeight - labelAndSpacingBudget)
-        .coerceAtLeast(24f * safeDensity)
-        .coerceAtMost(62f * safeDensity)
+        .coerceAtLeast(minimumBadge)
+        .coerceAtMost(adaptive.badgeSizeDp * safeDensity)
     return InfinityDesktopIconLayoutMetrics(
         safeHeight, itemWidth, itemHeight, gapX, gapY, top, iconSize
     )
