@@ -184,8 +184,12 @@ internal fun infinityNonOverlappingWindowPosition(
     return candidates.asSequence()
         .filter { (x, y) -> !overlaps(x, y) }
         .minWithOrNull(
-            compareBy<Pair<Float, Float>> { (x, y) ->
-                kotlin.math.abs(x - base.first) + kotlin.math.abs(y - base.second)
+            // Keep the new window on the same horizontal band whenever possible.
+            // Only move it down when occupied windows leave no free side-by-side slot.
+            compareBy<Pair<Float, Float>> { (_, y) ->
+                kotlin.math.abs(y - base.second)
+            }.thenBy { (x, _) ->
+                kotlin.math.abs(x - base.first)
             }.thenBy { it.second }.thenBy { it.first }
         ) ?: base
 }
