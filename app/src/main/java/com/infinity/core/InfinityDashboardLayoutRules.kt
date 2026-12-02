@@ -22,3 +22,23 @@ internal fun infinityDashboardLayoutClass(
         else -> InfinityDashboardLayoutClass.DESKTOP
     }
 }
+
+/** Compact vertical insets prevent short landscape screens losing usable dashboard area. */
+internal data class InfinityDashboardVerticalInsets(val topDp: Float, val bottomDp: Float)
+
+internal fun infinityDashboardVerticalInsets(
+    layoutClass: InfinityDashboardLayoutClass,
+    viewportHeightDp: Float
+): InfinityDashboardVerticalInsets {
+    val shortLandscape = viewportHeightDp.isFinite() && viewportHeightDp in 1f..419.99f &&
+        layoutClass == InfinityDashboardLayoutClass.COMPACT_PHONE
+    return when (layoutClass) {
+        InfinityDashboardLayoutClass.COMPACT_PHONE -> if (shortLandscape) {
+            InfinityDashboardVerticalInsets(topDp = 64f, bottomDp = 72f)
+        } else {
+            InfinityDashboardVerticalInsets(topDp = 88f, bottomDp = 104f)
+        }
+        InfinityDashboardLayoutClass.TABLET -> InfinityDashboardVerticalInsets(96f, 92f)
+        InfinityDashboardLayoutClass.DESKTOP -> InfinityDashboardVerticalInsets(104f, 92f)
+    }
+}
