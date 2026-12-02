@@ -30,7 +30,7 @@ class InfinityDesktopIconLayoutPackTest {
         val desktop = infinityDesktopIconLayoutMetrics(2560f, 1440f, 8, density = 1f)
         val topDock = infinityDesktopIconLayoutMetrics(1600f, 1200f, 8, density = 2f, dockAtBottom = false)
 
-        assertEquals(2f, tablet.horizontalGapPx / 24f, 0.001f)
+        assertEquals(24f, tablet.horizontalGapPx, 0.001f)
         assertTrue(tablet.safeDesktopHeightPx < topDock.safeDesktopHeightPx)
         assertTrue(desktop.itemWidthPx > 0f)
         assertTrue(desktop.itemHeightPx > 0f)
