@@ -48,4 +48,24 @@ class InfinityDesktopIconLayoutPackTest {
             layout.horizontalGapPx, layout.verticalGapPx, layout.topInsetPx, layout.iconSizePx
         ).forEach { assertTrue(it.isFinite() && it > 0f) }
     }
+
+    @Test
+    fun liveIconLayoutConsumesPhoneTabletAndDesktopBreakpoints() {
+        val phone = infinityDesktopIconLayoutMetrics(360f, 740f, 8)
+        val tablet = infinityDesktopIconLayoutMetrics(962f, 601f, 8)
+        val desktop = infinityDesktopIconLayoutMetrics(1440f, 900f, 8)
+
+        assertEquals(8f, phone.horizontalGapPx, 0.001f)
+        assertEquals(88f, phone.itemWidthPx, 0.001f)
+        assertEquals(48f, phone.iconSizePx, 0.001f)
+
+        assertEquals(12f, tablet.horizontalGapPx, 0.001f)
+        assertEquals(116f, tablet.itemWidthPx, 0.001f)
+        assertEquals(62f, tablet.iconSizePx, 0.001f)
+
+        assertEquals(18f, desktop.horizontalGapPx, 0.001f)
+        assertEquals(132f, desktop.itemWidthPx, 0.001f)
+        assertEquals(72f, desktop.iconSizePx, 0.001f)
+    }
+
 }
