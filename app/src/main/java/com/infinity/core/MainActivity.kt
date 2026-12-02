@@ -440,8 +440,8 @@ private fun Infinity08App(resumeSignal: Int) {
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var iconPack by remember { mutableStateOf(infinityNormalizeDesktopTheme(prefs.getString("icon_pack", "infinity"))) }
-    var backgroundPreset by remember { mutableStateOf(prefs.getString("background_preset", "nebula") ?: "nebula") }
-    var desktopPreset by remember { mutableStateOf(infinityNormalizeWallpaperPreset(prefs.getString("desktop_wallpaper_preset", "futuristic"))) }
+    var backgroundPreset by remember(workspace) { mutableStateOf(prefs.getString("background_preset_workspace_$workspace", prefs.getString("background_preset", "nebula")) ?: "nebula") }
+    var desktopPreset by remember(workspace) { mutableStateOf(infinityNormalizeWallpaperPreset(prefs.getString("desktop_wallpaper_preset_workspace_$workspace", prefs.getString("desktop_wallpaper_preset", "futuristic")))) }
     val futuristicDesktop = desktopPreset == InfinityDesktopWallpaperPreset.FUTURISTIC
     var appearance by remember {
         mutableStateOf(infinityNormalizeAppearance(prefs.getString("appearance", "dark")))
@@ -760,7 +760,7 @@ private fun Infinity08App(resumeSignal: Int) {
         contextMenuExpanded = false
     }
 
-val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
+val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
     val latestWorkspace by rememberUpdatedState(workspace)
 
     val installedApps = remember(resumeSignal) {
@@ -3042,7 +3042,7 @@ Spacer(Modifier.height(14.dp))
                                     selected = desktopPreset == preset,
                                     onClick = {
                                         desktopPreset = preset
-                                        prefs.edit().putString("desktop_wallpaper_preset", preset.id).apply()
+                                        prefs.edit().putString("desktop_wallpaper_preset_workspace_$workspace", preset.id).apply()
                                     },
                                     label = { Text(if (preset == InfinityDesktopWallpaperPreset.FUTURISTIC) "INFINITY Futurista" else "INFINITY clásico") }
                                 )
@@ -3055,7 +3055,7 @@ Spacer(Modifier.height(14.dp))
                                     backgroundPreset = preset
                                     wallpaperUri = null
                                     prefs.edit()
-                                        .putString("background_preset", preset)
+                                        .putString("background_preset_workspace_$workspace", preset)
                                         .remove("wallpaper_uri_workspace_$workspace")
                                         .apply()
                                 }, label = { Text(label) })
