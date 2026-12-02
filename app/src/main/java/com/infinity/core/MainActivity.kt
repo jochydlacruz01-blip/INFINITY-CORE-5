@@ -66,6 +66,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -141,6 +142,16 @@ private fun InfinityAppBadge(
         "about" -> Color(0xFF35DFFF)
         else -> Color(0xFF56D6C9)
     }
+    val infinityPackIcon = if (iconPack == "infinity") when (item.id) {
+        "files" -> R.drawable.archivos
+        "notes" -> R.drawable.notas
+        "apps" -> R.drawable.aplicaciones
+        "about" -> R.drawable.inicio
+        "settings" -> R.drawable.configuracion
+        "orbit" -> R.drawable.estadisticas
+        "connect" -> R.drawable.infinity_connect
+        else -> 0
+    } else 0
     val appIcon = when (item.id) {
         "files" -> Icons.Filled.FolderOpen
         "notes" -> Icons.Filled.EditNote
@@ -183,17 +194,17 @@ private fun InfinityAppBadge(
             .size(size)
             .shadow(if (iconPack == "windows11") 8.dp else 16.dp, radius)
             .clip(radius)
-            .background(tileBrush)
+            .background(if (infinityPackIcon != 0) Color.Transparent else tileBrush)
             .border(
                 1.4.dp,
-                if (iconPack == "windows11") Color(0xFFBDEBFF) else identity.copy(alpha = .9f),
+                if (infinityPackIcon != 0) Color.Transparent else if (iconPack == "windows11") Color(0xFFBDEBFF) else identity.copy(alpha = .9f),
                 radius
             ),
         contentAlignment = Alignment.Center
     ) {
         // Glass highlight and inset edge give the INFINITY pack its own identity
         // without using a flattened poster image or changing app launch behavior.
-        Box(
+        if (infinityPackIcon == 0) Box(
             Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(.42f)
@@ -204,7 +215,7 @@ private fun InfinityAppBadge(
                 )
                 .align(Alignment.TopCenter)
         )
-        Box(
+        if (infinityPackIcon == 0) Box(
             Modifier
                 .fillMaxSize()
                 .padding(size * .075f)
@@ -217,6 +228,13 @@ private fun InfinityAppBadge(
                 modifier = Modifier.size(size * .62f),
                 contentScale = ContentScale.Fit
             )
+        } else if (infinityPackIcon != 0) {
+            Image(
+                painter = painterResource(id = infinityPackIcon),
+                contentDescription = item.label,
+                modifier = Modifier.size(size),
+                contentScale = ContentScale.Fit
+            )
         } else {
             Icon(
                 imageVector = appIcon,
@@ -225,7 +243,7 @@ private fun InfinityAppBadge(
                 modifier = Modifier.size(size * .58f)
             )
         }
-        Box(
+        if (infinityPackIcon == 0) Box(
             Modifier
                 .align(Alignment.BottomEnd)
                 .padding(size * .10f)
