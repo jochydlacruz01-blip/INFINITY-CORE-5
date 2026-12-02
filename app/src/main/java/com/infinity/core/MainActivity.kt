@@ -4033,10 +4033,12 @@ private fun Infinity08Window(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "VENTANA ACTIVA",
-                    color = accent,
+                    if (isFocused) "VENTANA ACTIVA" else "VENTANA EN SEGUNDO PLANO",
+                    color = if (isFocused) accent else foreground.copy(alpha = 0.62f),
                     fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
