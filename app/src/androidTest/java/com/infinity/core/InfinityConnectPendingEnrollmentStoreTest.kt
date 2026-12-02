@@ -95,6 +95,9 @@ class InfinityConnectPendingEnrollmentStoreTest {
         val now = System.currentTimeMillis()
         val valid = record(now)
         assertTrue(runCatching { valid.validate(now) }.isSuccess)
+        assertTrue("HTTPS default port 443 must be accepted", runCatching {
+            valid.copy(enrollmentBaseUrl = "https://192.168.1.20/").validate(now)
+        }.isSuccess)
         assertTrue(runCatching { valid.copy(csrSha256 = "not-a-pin").validate(now) }.isFailure)
         assertTrue(runCatching { valid.copy(enrollmentBaseUrl = "http://192.168.1.20:7444/").validate(now) }.isFailure)
         assertTrue(runCatching { valid.copy(expiresAtEpochMillis = now + 25 * 60 * 60 * 1000L).validate(now) }.isFailure)
