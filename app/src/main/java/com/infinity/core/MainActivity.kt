@@ -372,13 +372,12 @@ private fun Infinity08App(resumeSignal: Int) {
     var selectedFolder by remember {
         mutableStateOf(prefs.getString("selected_folder_uri", null)?.let(Uri::parse))
     }
-    // Each workspace owns its wallpaper. The legacy global value remains a
-    // read-only fallback so existing installations keep their current image.
+    // Custom wallpapers are isolated by workspace. Preserve the legacy image
+    // only for Principal; never leak it into Trabajo or Personal.
     var wallpaperUri by remember(workspace) {
-        mutableStateOf(
-            prefs.getString("wallpaper_uri_workspace_$workspace", prefs.getString("wallpaper_uri", null))
-                ?.let(Uri::parse)
-        )
+        val workspaceWallpaper = prefs.getString("wallpaper_uri_workspace_$workspace", null)
+        val legacyWallpaper = if (workspace == 1) prefs.getString("wallpaper_uri", null) else null
+        mutableStateOf((workspaceWallpaper ?: legacyWallpaper)?.let(Uri::parse))
     }
     var iconSize by remember(workspace) {
         mutableFloatStateOf(infinityNormalizeIconSize(prefs.getFloat("icon_size_workspace_$workspace", prefs.getFloat("icon_size", 48f))))
@@ -433,7 +432,20 @@ private fun Infinity08App(resumeSignal: Int) {
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var iconPack by remember { mutableStateOf(infinityNormalizeDesktopTheme(prefs.getString("icon_pack", "infinity"))) }
-    var backgroundPreset by remember(workspace) { mutableStateOf(prefs.getString("background_preset_workspace_$workspace", prefs.getString("background_preset", "nebula")) ?: "nebula") }
+    // Each workspace gets a distinct visual identity unless the user has customized it.
+    // Keep the legacy preset only for Principal; never leak it into Trabajo or Personal.
+    var backgroundPreset by remember(workspace) {
+        val defaultPreset = when (workspace) {
+            2 -> "aurora"
+            3 -> "punk"
+            else -> "interstellar"
+        }
+        mutableStateOf(
+            prefs.getString("background_preset_workspace_$workspace", null)
+                ?: if (workspace == 1) prefs.getString("background_preset", defaultPreset) ?: defaultPreset
+                else defaultPreset
+        )
+    }
     var desktopPreset by remember(workspace) { mutableStateOf(infinityNormalizeWallpaperPreset(prefs.getString("desktop_wallpaper_preset_workspace_$workspace", prefs.getString("desktop_wallpaper_preset", "futuristic")))) }
     val futuristicDesktop = desktopPreset == InfinityDesktopWallpaperPreset.FUTURISTIC
     var appearance by remember(workspace) {
