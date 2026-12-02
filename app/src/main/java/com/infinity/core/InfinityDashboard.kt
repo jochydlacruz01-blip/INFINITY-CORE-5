@@ -60,12 +60,9 @@ internal fun InfinityRealDashboard(
             InfinityDashboardLayoutClass.TABLET -> 20.dp
             InfinityDashboardLayoutClass.DESKTOP -> 28.dp
         }
-        val topPadding = when (layoutClass) {
-            InfinityDashboardLayoutClass.COMPACT_PHONE -> 88.dp
-            InfinityDashboardLayoutClass.TABLET -> 96.dp
-            InfinityDashboardLayoutClass.DESKTOP -> 104.dp
-        }
-        val bottomPadding = if (layoutClass == InfinityDashboardLayoutClass.COMPACT_PHONE) 104.dp else 92.dp
+        val verticalInsets = infinityDashboardVerticalInsets(layoutClass, maxHeight.value)
+        val topPadding = verticalInsets.topDp.dp
+        val bottomPadding = verticalInsets.bottomDp.dp
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(
                 start = horizontalPadding, end = horizontalPadding,
