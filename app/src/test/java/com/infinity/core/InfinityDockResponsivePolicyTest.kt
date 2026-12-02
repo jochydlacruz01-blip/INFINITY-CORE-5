@@ -16,6 +16,13 @@ class InfinityDockResponsivePolicyTest {
         assertFalse(infinityDockRequiresHorizontalScroll(840f))
     }
 
+    @Test fun compactLandscapeUsesReducedDockReservation() {
+        assertEquals(64f, infinityDockReservedHeightDp(915f, true, "infinity", 412f), 0f)
+        assertEquals(64f, infinityDockReservedHeightDp(1099f, false, "windows11", 419f), 0f)
+        assertEquals(112f, infinityDockReservedHeightDp(915f, true, "infinity", 420f), 0f)
+        assertEquals(112f, infinityDockReservedHeightDp(1200f, true, "infinity", 380f), 0f)
+    }
+
     @Test fun startPanelBottomTracksTheMeasuredDockAcrossAdaptiveLayouts() {
         assertEquals(112f, infinityStartPanelBottomPaddingDp(800f, 688f), 0f)
         assertEquals(84f, infinityStartPanelBottomPaddingDp(800f, 716f), 0f)
