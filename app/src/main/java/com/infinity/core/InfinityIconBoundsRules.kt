@@ -160,6 +160,7 @@ internal fun infinityDesktopIconLayoutMetrics(
 ): InfinityDesktopIconLayoutMetrics {
     val safeDensity = density.takeIf { it.isFinite() && it > 0f } ?: 1f
     val width = viewportWidthPx.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val fullHeight = viewportHeightPx.takeIf { it.isFinite() && it > 0f } ?: 1f
     val safeHeight = (if (dockAtBottom) {
         infinityDesktopHeightAboveDock(
             viewportHeightPx,
@@ -173,7 +174,7 @@ internal fun infinityDesktopIconLayoutMetrics(
     val count = itemCount.coerceAtLeast(1)
     // The adaptive policy is consumed here by the live desktop layout, so the
     // same breakpoints covered by unit tests now drive actual icon geometry.
-    val adaptive = infinityDesktopAdaptiveMetrics(width / safeDensity, safeHeight / safeDensity)
+    val adaptive = infinityDesktopAdaptiveMetrics(width / safeDensity, fullHeight / safeDensity)
     val gapX = adaptive.horizontalGapDp * safeDensity
     val gapY = adaptive.verticalGapDp * safeDensity
     val top = (adaptive.topInsetDp * safeDensity)
