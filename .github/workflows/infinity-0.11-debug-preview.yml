@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   build-debug-preview:
+    if: false # APK generation intentionally disabled until a significant user-visible milestone.
     name: Build and verify DEBUG preview APK from PR #96 branch
     runs-on: ubuntu-latest
     timeout-minutes: 90
