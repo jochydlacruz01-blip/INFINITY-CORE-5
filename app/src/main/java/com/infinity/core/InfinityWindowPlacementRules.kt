@@ -149,6 +149,7 @@ internal fun infinityNonOverlappingWindowPosition(
         val xAnchors = buildSet {
             add(0f)
             add(maxX)
+            add(base.first)
             validBounds.forEach { bounds ->
                 add((bounds.x - safeWindowWidth - safeGap).coerceIn(0f, maxX))
                 add((bounds.x + bounds.width + safeGap).coerceIn(0f, maxX))
@@ -157,6 +158,7 @@ internal fun infinityNonOverlappingWindowPosition(
         val yAnchors = buildSet {
             add(0f)
             add(maxY)
+            add(base.second)
             validBounds.forEach { bounds ->
                 add((bounds.y - safeWindowHeight - safeGap).coerceIn(0f, maxY))
                 add((bounds.y + bounds.height + safeGap).coerceIn(0f, maxY))
