@@ -392,8 +392,8 @@ private fun Infinity08App(resumeSignal: Int) {
     var iconSize by remember(workspace) {
         mutableFloatStateOf(infinityNormalizeIconSize(prefs.getFloat("icon_size_workspace_$workspace", prefs.getFloat("icon_size", 48f))))
     }
-    var themeChoice by remember {
-        mutableStateOf(infinityNormalizeThemeChoice(prefs.getString("theme_choice", "midnight")))
+    var themeChoice by remember(workspace) {
+        mutableStateOf(infinityNormalizeThemeChoice(prefs.getString("theme_choice_workspace_$workspace", prefs.getString("theme_choice", "midnight"))))
     }
     // The taskbar presentation is independent from the desktop color theme and icon pack.
     var taskbarStyle by remember {
@@ -431,10 +431,11 @@ private fun Infinity08App(resumeSignal: Int) {
 
     // Keep the desktop's live Compose theme synchronized with preference changes
     // made by ADVANCED and other modules, not only changes made inside this screen.
-    DisposableEffect(prefs) {
+    DisposableEffect(prefs, workspace) {
+        val workspaceThemeKey = "theme_choice_workspace_$workspace"
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { source, key ->
-            if (key == "theme_choice") {
-                themeChoice = infinityNormalizeThemeChoice(source.getString(key, "midnight"))
+            if (key == workspaceThemeKey || (key == "theme_choice" && !source.contains(workspaceThemeKey))) {
+                themeChoice = infinityNormalizeThemeChoice(source.getString(workspaceThemeKey, source.getString("theme_choice", "midnight")))
             }
         }
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -444,8 +445,8 @@ private fun Infinity08App(resumeSignal: Int) {
     var backgroundPreset by remember(workspace) { mutableStateOf(prefs.getString("background_preset_workspace_$workspace", prefs.getString("background_preset", "nebula")) ?: "nebula") }
     var desktopPreset by remember(workspace) { mutableStateOf(infinityNormalizeWallpaperPreset(prefs.getString("desktop_wallpaper_preset_workspace_$workspace", prefs.getString("desktop_wallpaper_preset", "futuristic")))) }
     val futuristicDesktop = desktopPreset == InfinityDesktopWallpaperPreset.FUTURISTIC
-    var appearance by remember {
-        mutableStateOf(infinityNormalizeAppearance(prefs.getString("appearance", "dark")))
+    var appearance by remember(workspace) {
+        mutableStateOf(infinityNormalizeAppearance(prefs.getString("appearance_workspace_$workspace", prefs.getString("appearance", "dark"))))
     }
     val lightMode = appearance == "light"
     val accent = infinityThemeAccentColor(themeChoice, lightMode)
@@ -1558,13 +1559,13 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         onThemeChange = {
                             val normalized = infinityNormalizeThemeChoice(it)
                             themeChoice = normalized
-                            prefs.edit().putString("theme_choice", normalized).apply()
+                            prefs.edit().putString("theme_choice_workspace_$workspace", normalized).apply()
                         },
                         appearance = appearance,
                         onAppearanceChange = {
                             val normalized = infinityNormalizeAppearance(it)
                             appearance = normalized
-                            prefs.edit().putString("appearance", normalized).apply()
+                            prefs.edit().putString("appearance_workspace_$workspace", normalized).apply()
                         },
                         iconSize = iconSize,
                         onIconSizeChange = {
@@ -2913,7 +2914,7 @@ Spacer(Modifier.height(14.dp))
                                             role = Role.RadioButton,
                                             onClick = {
                                                 themeChoice = id
-                                                prefs.edit().putString("theme_choice", id).apply()
+                                                prefs.edit().putString("theme_choice_workspace_$workspace", id).apply()
                                             }
                                         )
                                         .semantics { contentDescription = "Tema $id" },
@@ -3085,7 +3086,7 @@ Spacer(Modifier.height(14.dp))
                                 selected = !lightMode,
                                 onClick = {
                                     appearance = "dark"
-                                    prefs.edit().putString("appearance", appearance).apply()
+                                    prefs.edit().putString("appearance_workspace_$workspace", appearance).apply()
                                 },
                                 label = { Text("Oscura") }
                             )
