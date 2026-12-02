@@ -1257,6 +1257,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
             if (dashboardOpen) {
                 InfinityGlassDashboard(
                     workspace = workspace,
+                    is24HourClock = clock24h,
                     onWorkspaceChange = { target -> switchWorkspace(target); dashboardOpen = true },
                     onOpenWindow = { id ->
                         focusedWindowId = openInfinityWindow(id, windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
