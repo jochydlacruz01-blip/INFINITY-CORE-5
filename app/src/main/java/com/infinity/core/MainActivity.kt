@@ -508,14 +508,8 @@ private fun Infinity08App(resumeSignal: Int) {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            val persisted = try {
-                context.contentResolver.takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-                true
-            } catch (_: SecurityException) {
-                false
-            }
+            // Confirm Android retained the exact read grant before saving the URI.
+            val persisted = infinityTakePersistableWallpaperReadPermission(context, uri)
             // Use the selected image for this session, but only persist a URI
             // when Android confirms that its read grant survives process restarts.
             wallpaperUri = uri
