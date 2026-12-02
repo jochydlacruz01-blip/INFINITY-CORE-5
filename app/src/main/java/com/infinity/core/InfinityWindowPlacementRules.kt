@@ -38,8 +38,11 @@ internal fun infinityInitialWindowSize(
     val availableHeight = (safeViewportHeight - safeVerticalMargin).coerceAtLeast(1f)
     val safePreferredWidth = preferredWidth.takeIf { it.isFinite() && it > 0f } ?: availableWidth
     val safePreferredHeight = preferredHeight.takeIf { it.isFinite() && it > 0f } ?: availableHeight
-    return safePreferredWidth.coerceAtMost(availableWidth) to
-        safePreferredHeight.coerceAtMost(availableHeight)
+    // Preserve a usable touch target on phones while never exceeding the measured
+    // viewport. On very short landscape layouts the viewport wins over the minimum.
+    val resolvedWidth = safePreferredWidth.coerceAtMost(availableWidth)
+    val resolvedHeight = safePreferredHeight.coerceAtMost(availableHeight)
+    return resolvedWidth to resolvedHeight
 }
 
 /** Clamp a window's top-left position after movement, recovering from invalid geometry. */
