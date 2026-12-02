@@ -51,16 +51,25 @@ internal class InfinityConnectEnrollmentResumeWorker(
                     submit.outputStream.use { it.write(body) }
                     val code = submit.responseCode
                     if (code >= 500) throw IOException("Windows enrollment listener returned HTTP $code.")
-                    if (code != 202) return Result.failure()
-                    val accepted = JSONObject(readBounded(submit, MAX_JSON_BYTES).toString(Charsets.UTF_8))
-                    if (accepted.optString("requestId") != record.requestId ||
-                        accepted.optString("status") != "pending") return Result.failure()
-                    val expiry = runCatching { Instant.parse(accepted.getString("expiresAtUtc")).toEpochMilli() }
-                        .getOrNull() ?: return Result.failure()
-                    val updated = record.copy(
-                        expiresAtEpochMillis = expiry,
-                        stage = InfinityConnectPendingEnrollment.Stage.PENDING
-                    )
+                    val updated = when (code) {
+                        202 -> {
+                            val accepted = JSONObject(readBounded(submit, MAX_JSON_BYTES).toString(Charsets.UTF_8))
+                            if (accepted.optString("requestId") != record.requestId ||
+                                accepted.optString("status") != "pending") return Result.failure()
+                            val expiry = runCatching {
+                                Instant.parse(accepted.getString("expiresAtUtc")).toEpochMilli()
+                            }.getOrNull() ?: return Result.failure()
+                            record.copy(
+                                expiresAtEpochMillis = expiry,
+                                stage = InfinityConnectPendingEnrollment.Stage.PENDING
+                            )
+                        }
+                        // A prior POST may have reached Windows before LTE/process death.
+                        // HTTP 409 means the same request is already pending; verify its
+                        // immutable request/device/CSR binding with the status GET below.
+                        409 -> record.copy(stage = InfinityConnectPendingEnrollment.Stage.PENDING)
+                        else -> return Result.failure()
+                    }
                     if (!store.updatePreservingEncryptedSubmission(updated)) return Result.failure()
                 } finally {
                     submit.disconnect()
