@@ -11,8 +11,11 @@ internal fun infinityDockRequiresHorizontalScroll(viewportWidthDp: Float): Boole
 internal fun infinityDockReservedHeightDp(
     viewportWidthDp: Float,
     futuristicDesktop: Boolean,
-    iconPack: String
+    iconPack: String,
+    viewportHeightDp: Float = Float.NaN
 ): Float = when {
+    viewportWidthDp.isFinite() && viewportHeightDp.isFinite() &&
+        viewportWidthDp in 600f..<1100f && viewportHeightDp < 420f -> 64f
     viewportWidthDp >= 600f && futuristicDesktop -> 112f
     iconPack == "windows11" -> 74f
     viewportWidthDp < 600f -> 84f
