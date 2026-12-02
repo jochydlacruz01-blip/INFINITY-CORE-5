@@ -49,6 +49,33 @@ class InfinityWindowPlacementRulesTest {
     }
 
     @Test
+    fun newWindowAvoidsEveryOccupiedWindowAndUsesNearestVerticalGap() {
+        val occupied = listOf(
+            InfinityWindowBounds(90f, 75f, 370f, 330f),
+            InfinityWindowBounds(478f, 75f, 370f, 330f)
+        )
+
+        val position = infinityNonOverlappingWindowPosition(
+            index = 0,
+            viewportWidth = 900f,
+            viewportHeight = 800f,
+            windowWidth = 370f,
+            windowHeight = 330f,
+            occupied = occupied
+        )
+
+        assertEquals(90f, position.first, 0f)
+        assertEquals(423f, position.second, 0f)
+        occupied.forEach { bounds ->
+            val separated = position.first + 370f + 18f <= bounds.x ||
+                position.first >= bounds.x + bounds.width + 18f ||
+                position.second + 330f + 18f <= bounds.y ||
+                position.second >= bounds.y + bounds.height + 18f
+            assertTrue("New window overlaps an existing window at $bounds", separated)
+        }
+    }
+
+    @Test
     fun emptyWorkspaceUsesTheExistingCascadePosition() {
         val expected = infinityInitialWindowPosition(2, 900f, 700f, 370f, 330f)
         val actual = infinityNonOverlappingWindowPosition(
