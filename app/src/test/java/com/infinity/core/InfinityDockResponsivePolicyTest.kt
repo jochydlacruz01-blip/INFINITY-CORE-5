@@ -58,4 +58,16 @@ class InfinityDockResponsivePolicyTest {
         assertTrue(infinityDockMustScroll(Float.NaN, 500f))
         assertTrue(infinityDockMustScroll(900f, Float.POSITIVE_INFINITY))
     }
+
+    @Test fun tabletBrandBadgeTracksDockAtBottomAndTop() {
+        assertEquals(128f, infinityDesktopBrandBottomPaddingDp(800f, 688f), 0f)
+        assertEquals(16f, infinityDesktopBrandBottomPaddingDp(800f, 800f), 0f)
+        assertEquals(80f, infinityDesktopBrandBottomPaddingDp(800f, 736f), 0f)
+    }
+
+    @Test fun brandBadgePaddingHandlesInvalidMeasurementsSafely() {
+        assertEquals(16f, infinityDesktopBrandBottomPaddingDp(Float.NaN, 500f), 0f)
+        assertEquals(128f, infinityDesktopBrandBottomPaddingDp(800f, Float.NaN), 0f)
+        assertEquals(0f, infinityDesktopBrandBottomPaddingDp(800f, 700f, Float.NaN), 0f)
+    }
 }
