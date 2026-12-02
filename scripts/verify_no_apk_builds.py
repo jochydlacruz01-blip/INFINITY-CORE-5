@@ -192,8 +192,12 @@ def _is_safe_debug_preview_workflow(path: Path, content: str) -> bool:
     github_sha = "$" + "{GITHUB_SHA}"
     apksigner = '"' + "$" + "{APKSIGNER}" + '"'
     required = (
-        ("on:\n  push:\n    branches:\n      - " + DEBUG_PREVIEW_BRANCH) in content,
-        "  workflow_dispatch:" in content,
+        re.search(
+            r"(?ms)^on:\s*\n(?:(?!^permissions:).)*^\s{2}push:\s*\n\s{4}branches:\s*\n\s{6}- "
+            + re.escape(DEBUG_PREVIEW_BRANCH) + r"\s*$",
+            content,
+        ),
+        re.search(r"(?m)^\s{2}workflow_dispatch:\s*$", content),
         "permissions:\n  contents: read" in content,
         ("ref: " + "$" + "{{ github.sha }}") in content,
         ('test "' + github + '" = "refs/heads/' + DEBUG_PREVIEW_BRANCH + '"') in content,
