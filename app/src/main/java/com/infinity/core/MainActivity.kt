@@ -1282,6 +1282,12 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                 InfinityGlassDashboard(
                     workspace = workspace,
                     is24HourClock = clock24h,
+                    themeChoice = themeChoice,
+                    onThemeChange = { id ->
+                        val normalized = infinityNormalizeThemeChoice(id)
+                        themeChoice = normalized
+                        prefs.edit().putString("theme_choice_workspace_$workspace", normalized).apply()
+                    },
                     onWorkspaceChange = { target -> switchWorkspace(target); dashboardOpen = true },
                     onOpenWindow = { id ->
                         focusedWindowId = openInfinityWindow(id, windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
