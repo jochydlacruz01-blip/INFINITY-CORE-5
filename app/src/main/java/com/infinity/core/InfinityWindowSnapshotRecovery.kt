@@ -43,21 +43,22 @@ internal fun infinityIsValidWindowSnapshot(raw: String?): Boolean {
                 !seenWindowIds.add(id) || title.isBlank() || title.length > 80) return false
             if (kind !in allowedKinds) return false
 
-            fun exactInt(name: String): Int? {
+            fun finiteNumber(name: String): Double? {
                 val number = item.opt(name) as? Number ?: return null
-                val value = number.toDouble()
-                if (!value.isFinite() || value % 1.0 != 0.0 ||
-                    value < Int.MIN_VALUE.toDouble() || value > Int.MAX_VALUE.toDouble()) return null
-                return value.toInt()
+                return number.toDouble().takeIf { it.isFinite() }
             }
 
-            val x = exactInt("x") ?: return false
-            val y = exactInt("y") ?: return false
-            val width = exactInt("width") ?: return false
-            val height = exactInt("height") ?: return false
-            val workspace = exactInt("workspace") ?: return false
-            if (x !in -4096..8192 || y !in -4096..8192 ||
-                width !in 160..8192 || height !in 120..8192 || workspace !in 1..3) return false
+            // Window geometry is persisted from Compose Float coordinates and can
+            // legitimately contain fractions. Only the workspace index is integral.
+            val x = finiteNumber("x") ?: return false
+            val y = finiteNumber("y") ?: return false
+            val width = finiteNumber("width") ?: return false
+            val height = finiteNumber("height") ?: return false
+            val workspaceValue = finiteNumber("workspace") ?: return false
+            if (workspaceValue % 1.0 != 0.0 ||
+                workspaceValue !in 1.0..3.0 ||
+                x !in -4096.0..8192.0 || y !in -4096.0..8192.0 ||
+                width !in 160.0..8192.0 || height !in 120.0..8192.0) return false
             if (item.opt("minimized") !is Boolean || item.opt("maximized") !is Boolean) return false
         }
         true
