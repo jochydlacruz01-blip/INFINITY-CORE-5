@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,12 +53,23 @@ internal fun InfinityRealDashboard(
     onOpenControl: () -> Unit,
     onShowDesktop: () -> Unit
 ) {
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(
-            start = 14.dp, end = 14.dp, top = 104.dp, bottom = 92.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val layoutClass = infinityDashboardLayoutClass(maxWidth.value, maxHeight.value)
+        val horizontalPadding = when (layoutClass) {
+            InfinityDashboardLayoutClass.COMPACT_PHONE -> 12.dp
+            InfinityDashboardLayoutClass.TABLET -> 20.dp
+            InfinityDashboardLayoutClass.DESKTOP -> 28.dp
+        }
+        val verticalInsets = infinityDashboardVerticalInsets(layoutClass, maxHeight.value)
+        val topPadding = verticalInsets.topDp.dp
+        val bottomPadding = verticalInsets.bottomDp.dp
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(
+                start = horizontalPadding, end = horizontalPadding,
+                top = topPadding, bottom = bottomPadding
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         AuroraDashboardHeader(workspace)
 
         Text(
@@ -119,13 +131,22 @@ internal fun InfinityRealDashboard(
         AuroraWorkspaceSwitcher(workspace, onWorkspaceChange)
 
         Text("MÓDULOS PRINCIPALES", color = DashboardCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            DashboardModule("INFINITY", "Información del entorno", "∞", DashboardBlue, Modifier.weight(1f)) { onOpenWindow("about") }
-            DashboardModule("ORBIT", "Estado del sistema", "◉", DashboardViolet, Modifier.weight(1f), onOpenOrbit)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            DashboardModule("CONNECT", "Perfiles y red TCP", "⌁", DashboardCyan, Modifier.weight(1f)) { onOpenWindow("connect") }
-            DashboardModule("ADVANCED", "Privacidad y ajustes", "◇", DashboardGold, Modifier.weight(1f), onOpenAdvanced)
+        if (layoutClass == InfinityDashboardLayoutClass.DESKTOP) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                DashboardModule("INFINITY", "Información del entorno", "∞", DashboardBlue, Modifier.weight(1f)) { onOpenWindow("about") }
+                DashboardModule("ORBIT", "Estado del sistema", "◉", DashboardViolet, Modifier.weight(1f), onOpenOrbit)
+                DashboardModule("CONNECT", "Perfiles y red TCP", "⌁", DashboardCyan, Modifier.weight(1f)) { onOpenWindow("connect") }
+                DashboardModule("ADVANCED", "Privacidad y ajustes", "◇", DashboardGold, Modifier.weight(1f), onOpenAdvanced)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                DashboardModule("INFINITY", "Información del entorno", "∞", DashboardBlue, Modifier.weight(1f)) { onOpenWindow("about") }
+                DashboardModule("ORBIT", "Estado del sistema", "◉", DashboardViolet, Modifier.weight(1f), onOpenOrbit)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                DashboardModule("CONNECT", "Perfiles y red TCP", "⌁", DashboardCyan, Modifier.weight(1f)) { onOpenWindow("connect") }
+                DashboardModule("ADVANCED", "Privacidad y ajustes", "◇", DashboardGold, Modifier.weight(1f), onOpenAdvanced)
+            }
         }
 
         Text("ACCESO RÁPIDO", color = DashboardCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
@@ -150,6 +171,7 @@ internal fun InfinityRealDashboard(
                 DashboardStatusRow("Seguridad y privacidad", "Controles integrados", DashboardViolet)
                 Text("Los indicadores de hardware y conectividad se muestran en sus módulos reales; no se inventan métricas en el panel de inicio.", color = DashboardMuted, fontSize = 9.sp)
             }
+        }
         }
     }
 }
@@ -190,10 +212,21 @@ private fun DashboardQuickAction(label: String, glyph: String, onClick: () -> Un
 
 @Composable
 private fun DashboardStatusRow(label: String, value: String, tint: Color) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(7.dp).background(tint, CircleShape))
-        Text(label, color = Color.White, fontSize = 10.sp, modifier = Modifier.weight(1f).padding(start = 8.dp))
-        Text(value, color = DashboardMuted, fontSize = 9.sp, modifier = Modifier.widthIn(max = 190.dp))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Box(Modifier.padding(top = 3.dp).size(7.dp).background(tint, CircleShape))
+        Column(
+            Modifier.weight(1f).padding(start = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(label, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                value,
+                color = DashboardMuted,
+                fontSize = 9.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -217,7 +250,7 @@ private fun AuroraDashboardHeader(workspace: Int) {
                 contentAlignment = Alignment.Center
             ) { Text("∞", color = DashboardCyan, fontSize = 32.sp, fontWeight = FontWeight.Black) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("AURORA NEXT", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+                Text("BEYOND LIMITS", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("Workspace $workspace  •  MODO OPERATIVO", color = DashboardCyan, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 Text("Un escritorio. Tres espacios. Tu ecosistema.", color = DashboardMuted, fontSize = 10.sp)
             }

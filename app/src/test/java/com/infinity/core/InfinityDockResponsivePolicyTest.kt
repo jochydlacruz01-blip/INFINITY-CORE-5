@@ -16,6 +16,13 @@ class InfinityDockResponsivePolicyTest {
         assertFalse(infinityDockRequiresHorizontalScroll(840f))
     }
 
+    @Test fun compactLandscapeUsesReducedDockReservation() {
+        assertEquals(64f, infinityDockReservedHeightDp(915f, true, "infinity", 412f), 0f)
+        assertEquals(64f, infinityDockReservedHeightDp(1099f, false, "windows11", 419f), 0f)
+        assertEquals(112f, infinityDockReservedHeightDp(915f, true, "infinity", 420f), 0f)
+        assertEquals(112f, infinityDockReservedHeightDp(1200f, true, "infinity", 380f), 0f)
+    }
+
     @Test fun startPanelBottomTracksTheMeasuredDockAcrossAdaptiveLayouts() {
         assertEquals(112f, infinityStartPanelBottomPaddingDp(800f, 688f), 0f)
         assertEquals(84f, infinityStartPanelBottomPaddingDp(800f, 716f), 0f)
@@ -37,5 +44,30 @@ class InfinityDockResponsivePolicyTest {
     @Test fun invalidViewportFailsSafeToScrollableDock() {
         assertTrue(infinityDockRequiresHorizontalScroll(Float.NaN))
         assertTrue(infinityDockRequiresHorizontalScroll(Float.POSITIVE_INFINITY))
+    }
+
+    @Test fun compactLandscapePhoneForcesDockScrollingEvenWhenPreferenceIsDisabled() {
+        assertTrue(infinityDockMustScroll(915f, 412f))
+        assertTrue(infinityDockMustScroll(1099f, 419f))
+        assertFalse(infinityDockMustScroll(1100f, 419f))
+        assertFalse(infinityDockMustScroll(915f, 420f))
+        assertFalse(infinityDockMustScroll(1200f, 380f))
+    }
+
+    @Test fun invalidDockViewportForcesScrollingToAvoidClippedActions() {
+        assertTrue(infinityDockMustScroll(Float.NaN, 500f))
+        assertTrue(infinityDockMustScroll(900f, Float.POSITIVE_INFINITY))
+    }
+
+    @Test fun tabletBrandBadgeTracksDockAtBottomAndTop() {
+        assertEquals(128f, infinityDesktopBrandBottomPaddingDp(800f, 688f), 0f)
+        assertEquals(16f, infinityDesktopBrandBottomPaddingDp(800f, 800f), 0f)
+        assertEquals(80f, infinityDesktopBrandBottomPaddingDp(800f, 736f), 0f)
+    }
+
+    @Test fun brandBadgePaddingHandlesInvalidMeasurementsSafely() {
+        assertEquals(16f, infinityDesktopBrandBottomPaddingDp(Float.NaN, 500f), 0f)
+        assertEquals(128f, infinityDesktopBrandBottomPaddingDp(800f, Float.NaN), 0f)
+        assertEquals(116f, infinityDesktopBrandBottomPaddingDp(800f, 700f, Float.NaN), 0f)
     }
 }

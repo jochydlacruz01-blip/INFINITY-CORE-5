@@ -1,31 +1,40 @@
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val infinityTestEmulatorBuild = providers.gradleProperty("INFINITY_TEST_EMULATOR").orNull == "true"
+
 android {
     namespace = "com.infinity.core"
     compileSdk = 35
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        val remoteAcceptanceBuild = providers.gradleProperty("INFINITY_REMOTE_ACCEPTANCE_BUILD").orNull == "true"
-        val remoteAcceptanceExpiresAt = providers.gradleProperty("INFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH").orNull?.toLongOrNull() ?: 0L
+        val remoteAcceptanceBuild =
+            providers.gradleProperty("INFINITY_REMOTE_ACCEPTANCE_BUILD").orNull == "true"
+        val remoteAcceptanceExpiresAt =
+            providers.gradleProperty("INFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH")
+                .orNull?.toLongOrNull() ?: 0L
+
         buildConfigField("boolean", "INFINITY_REMOTE_ACCEPTANCE_BUILD", remoteAcceptanceBuild.toString())
         buildConfigField("long", "INFINITY_REMOTE_ACCEPTANCE_EXPIRES_AT_EPOCH", "${remoteAcceptanceExpiresAt}L")
+
         applicationId = "com.infinity.core"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.10.0"
+        versionCode = 8
+        versionName = "0.11.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        ndk {
+            abiFilters += if (infinityTestEmulatorBuild) listOf("arm64-v8a", "x86_64") else listOf("arm64-v8a")
+        }
     }
 
     buildTypes {
-        release {
-            isMinifyEnabled = false
-        }
+        release { isMinifyEnabled = false }
     }
 
     val releaseSigningValues = listOf(
@@ -46,6 +55,13 @@ android {
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("release")
     }
 
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -55,13 +71,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-
 }
 
 kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-    }
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
 dependencies {
@@ -73,8 +86,10 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
     implementation(project(":freerdpCore"))
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))

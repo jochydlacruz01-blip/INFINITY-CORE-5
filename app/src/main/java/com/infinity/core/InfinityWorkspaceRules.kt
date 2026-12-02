@@ -32,7 +32,10 @@ internal fun infinityResolveFocusedWindow(currentId: String?, eligibleIds: List<
 
 /** Dock task list only includes windows belonging to the active workspace. */
 internal fun infinityDockWindowIds(windowIds: List<String>, minimizedById: Map<String, Boolean>): List<String> =
-    windowIds.filter { it in minimizedById.keys }
+    windowIds.asSequence()
+        .filter { it.isNotBlank() && it in minimizedById }
+        .distinct()
+        .toList()
 
 /** Caps task shortcuts so they do not crowd primary Dock actions; overflow remains reachable through ORBIT. */
 internal fun infinityDockVisibleTaskLimit(availableWidthDp: Float): Int = when {
@@ -108,10 +111,27 @@ internal fun infinityDockLabel(title: String, maxLength: Int = 10): String {
     else clean.take(limit - 1).trimEnd().uppercase(java.util.Locale.ROOT) + "…"
 }
 
+
+/** Resolves a horizontal desktop swipe without allowing navigation beyond the three workspaces. */
+internal fun infinityWorkspaceForHorizontalSwipe(
+    activeWorkspace: Int,
+    horizontalDistancePx: Float,
+    thresholdPx: Float
+): Int? {
+    if (!horizontalDistancePx.isFinite() || !thresholdPx.isFinite() || thresholdPx <= 0f) return null
+    if (kotlin.math.abs(horizontalDistancePx) < thresholdPx) return null
+    val active = infinityNormalizeWorkspace(activeWorkspace)
+    val target = if (horizontalDistancePx < 0f) active + 1 else active - 1
+    return target.takeIf { it in 1..3 }
+}
+
 /** Filters desktop window IDs to the requested normalized workspace. */
 internal fun infinityWorkspaceWindowIds(windowIds: List<String>, workspaceById: Map<String, Int>, activeWorkspace: Int): List<String> {
     val target = infinityNormalizeWorkspace(activeWorkspace)
-    return windowIds.filter { id -> workspaceById[id]?.let(::infinityNormalizeWorkspace) == target }
+    return windowIds.asSequence()
+        .filter { it.isNotBlank() && workspaceById[it]?.let(::infinityNormalizeWorkspace) == target }
+        .distinct()
+        .toList()
 }
 
 /** Counts only windows in one workspace, keeping cascade placement independent across spaces. */
@@ -173,7 +193,9 @@ internal fun infinityNormalizeWindowDimension(
 ): Float {
     val lower = minimum.takeIf { it.isFinite() && it > 0f } ?: 1f
     val upper = maximum.takeIf { it.isFinite() && it >= lower } ?: lower
-    val safeFallback = fallback.takeIf { it.isFinite() } ?: lower
+    // Clamp the fallback too: corrupt persisted geometry must never escape the
+    // supported range merely because both the saved value and fallback are invalid.
+    val safeFallback = (fallback.takeIf { it.isFinite() } ?: lower).coerceIn(lower, upper)
     return (value.takeIf { it.isFinite() } ?: safeFallback).coerceIn(lower, upper)
 }
 
@@ -203,3 +225,8 @@ internal fun infinityResolveRestoredWindowFocus(
 ): String? = infinityResolveWorkspaceFocus(
     savedFocusId, orderedIds, workspaceById, minimizedIds, activeWorkspace
 )
+
+
+/** Avoids resetting focus, gestures and open desktop panels when selecting the active workspace again. */
+internal fun infinityWorkspaceChangeRequired(currentWorkspace: Int, requestedWorkspace: Int): Boolean =
+    infinityNormalizeWorkspace(currentWorkspace) != infinityNormalizeWorkspace(requestedWorkspace)
