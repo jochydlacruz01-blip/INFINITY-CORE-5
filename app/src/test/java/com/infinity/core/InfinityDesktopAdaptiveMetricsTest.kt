@@ -27,6 +27,19 @@ class InfinityDesktopAdaptiveMetricsTest {
     }
 
     @Test
+    fun extraWideLandscapePhoneStaysCompactUntilTabletWidth() {
+        val phone = infinityDesktopAdaptiveMetrics(915f, 412f)
+        assertTrue(phone.isCompactPhone)
+        assertFalse(phone.isLargeDesktop)
+        assertEquals(88f, phone.itemWidthDp)
+
+        val narrowTablet = infinityDesktopAdaptiveMetrics(1099f, 419f)
+        assertTrue(narrowTablet.isCompactPhone)
+        val desktopViewport = infinityDesktopAdaptiveMetrics(1100f, 419f)
+        assertFalse(desktopViewport.isCompactPhone)
+    }
+
+    @Test
     fun tabletKeepsIntermediateDesktopGeometry() {
         val metrics = infinityDesktopAdaptiveMetrics(962f, 601f)
 
