@@ -840,7 +840,25 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
         else darkColorScheme(primary = accent)
     ) {
         BoxWithConstraints(
-            Modifier.fillMaxSize()
+            Modifier.fillMaxSize().pointerInput(workspace) {
+                var horizontalTravel = 0f
+                var switched = false
+                val switchThreshold = with(density) { 72.dp.toPx() }
+                detectHorizontalDragGestures(
+                    onDragEnd = { horizontalTravel = 0f; switched = false },
+                    onDragCancel = { horizontalTravel = 0f; switched = false },
+                    onHorizontalDrag = { change, dragAmount ->
+                        if (!switched && !change.isConsumed) {
+                            horizontalTravel += dragAmount
+                            if (kotlin.math.abs(horizontalTravel) >= switchThreshold) {
+                                infinityWorkspaceForHorizontalSwipe(workspace, horizontalTravel, switchThreshold)?.let(::switchWorkspace)
+                                switched = true
+                                change.consume()
+                            }
+                        }
+                    }
+                )
+            }
                 // Paint the desktop across the complete edge-to-edge window first.
                 // Apply safe insets only to interactive content; otherwise landscape
                 // devices expose unpainted system-bar strips around the desktop.
@@ -989,32 +1007,6 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
 
             // The selected personal wallpaper is already painted edge-to-edge by the root window.
             val currentWallpaperBitmap = wallpaperBitmap
-
-            // Workspace navigation is available from the empty desktop surface.
-            // Interactive icons/windows keep their own pointer handlers, so dragging
-            // those elements does not accidentally switch workspaces.
-            Box(
-                Modifier.fillMaxSize().pointerInput(workspace) {
-                    var horizontalTravel = 0f
-                    var switched = false
-                    val switchThreshold = with(density) { 72.dp.toPx() }
-                    detectHorizontalDragGestures(
-                        onDragEnd = { horizontalTravel = 0f; switched = false },
-                        onDragCancel = { horizontalTravel = 0f; switched = false },
-                        onHorizontalDrag = { change, dragAmount ->
-                            if (!switched) {
-                                horizontalTravel += dragAmount
-                                if (kotlin.math.abs(horizontalTravel) >= switchThreshold) {
-                                    infinityWorkspaceForHorizontalSwipe(workspace, horizontalTravel, switchThreshold)?.let(::switchWorkspace)
-                                    switched = true
-                                    change.consume()
-                                }
-                            }
-                        }
-                    )
-                }
-            )
-
 
             // PACK13: render a true layered futuristic scene when no personal wallpaper is selected.
             // The scene is decorative only; all desktop controls remain live Compose elements above it.
