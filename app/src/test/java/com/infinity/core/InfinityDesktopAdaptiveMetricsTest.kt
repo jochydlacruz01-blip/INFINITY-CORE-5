@@ -29,6 +29,16 @@ class InfinityDesktopAdaptiveMetricsTest {
         assertEquals(placement.positions.size, placement.positions.values.toSet().size)
     }
 
+    @Test fun landscapePhoneKeepsCompactDesktopGeometry() {
+        val metrics = infinityDesktopAdaptiveMetrics(800f, 380f)
+        assertTrue(metrics.isCompactPhone)
+        assertFalse(metrics.isLargeDesktop)
+        assertEquals(88f, metrics.itemWidthDp, 0f)
+        assertEquals(108f, metrics.itemHeightDp, 0f)
+        assertEquals(100f, metrics.topInsetDp, 0f)
+        assertEquals(104f, metrics.bottomInsetDp, 0f)
+    }
+
     @Test fun tabletKeepsExistingDesktopGeometry() {
         val metrics = infinityDesktopAdaptiveMetrics(800f, 900f)
         assertFalse(metrics.isCompactPhone)
