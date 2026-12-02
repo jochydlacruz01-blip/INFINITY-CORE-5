@@ -388,10 +388,15 @@ private fun Infinity08App(resumeSignal: Int) {
                 ?: if (workspace == 1) prefs.getString("theme_choice", "midnight") else "midnight"
         ))
     }
-    // The taskbar presentation is independent from the desktop color theme and icon pack.
-    var taskbarStyle by remember {
+    // Taskbar presentation belongs to the active workspace: changing Trabajo
+    // must not silently restyle Principal or Personal.
+    var taskbarStyle by remember(workspace) {
         mutableStateOf(
-            if (prefs.getString("taskbar_style", "infinity") == "fluent_acrylic") {
+            if (prefs.getString(
+                    "taskbar_style_workspace_$workspace",
+                    if (workspace == 1) prefs.getString("taskbar_style", "infinity") else "infinity"
+                ) == "fluent_acrylic"
+            ) {
                 "fluent_acrylic"
             } else {
                 "infinity"
@@ -2971,7 +2976,7 @@ Spacer(Modifier.height(14.dp))
                                 selected = taskbarStyle == "infinity",
                                 onClick = {
                                     taskbarStyle = "infinity"
-                                    prefs.edit().putString("taskbar_style", taskbarStyle).apply()
+                                    prefs.edit().putString("taskbar_style_workspace_$workspace", taskbarStyle).apply()
                                 },
                                 label = { Text("INFINITY") }
                             )
@@ -2979,7 +2984,7 @@ Spacer(Modifier.height(14.dp))
                                 selected = taskbarStyle == "fluent_acrylic",
                                 onClick = {
                                     taskbarStyle = "fluent_acrylic"
-                                    prefs.edit().putString("taskbar_style", taskbarStyle).apply()
+                                    prefs.edit().putString("taskbar_style_workspace_$workspace", taskbarStyle).apply()
                                 },
                                 label = { Text("Fluent Acrylic") }
                             )
