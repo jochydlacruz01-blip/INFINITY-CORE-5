@@ -117,6 +117,10 @@ class InfinityWindowSnapshotRecoveryInstrumentedTest {
         assertTrue("Legacy mismatched IDs are accepted for canonical migration",
             infinityIsValidWindowSnapshot(snapshot(id = "notes_legacy", kind = "notes", workspace = 1)))
         assertFalse(infinityIsValidWindowSnapshot(snapshot(id = "", kind = "notes", workspace = 1)))
+        val duplicateIdentity = snapshot(id = "notes_same") .dropLast(1) + "," +
+            snapshot(id = "notes_same", kind = "files", workspace = 2).removePrefix("[")
+        assertFalse("Duplicate window IDs across workspaces must be rejected",
+            infinityIsValidWindowSnapshot(duplicateIdentity))
         assertFalse(infinityIsValidWindowSnapshot(snapshot(id = "notes_4", kind = "notes", workspace = 4)))
         assertFalse(infinityIsValidWindowSnapshot(snapshot(x = 9000)))
         assertFalse(infinityIsValidWindowSnapshot("""[null]"""))
