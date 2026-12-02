@@ -23,6 +23,14 @@ class InfinityDashboardLayoutRulesTest {
     }
 
     @Test
+    fun shortLandscapePhonesKeepTheCompactDashboardUntilTabletWidth() {
+        assertEquals(InfinityDashboardLayoutClass.COMPACT_PHONE, infinityDashboardLayoutClass(915f, 412f))
+        assertEquals(InfinityDashboardLayoutClass.COMPACT_PHONE, infinityDashboardLayoutClass(1099f, 419f))
+        assertEquals(InfinityDashboardLayoutClass.DESKTOP, infinityDashboardLayoutClass(1100f, 419f))
+        assertEquals(InfinityDashboardLayoutClass.DESKTOP, infinityDashboardLayoutClass(915f, 420f))
+    }
+
+    @Test
     fun invalidWidthFallsBackToCompactLayout() {
         assertEquals(InfinityDashboardLayoutClass.COMPACT_PHONE, infinityDashboardLayoutClass(Float.NaN))
         assertEquals(InfinityDashboardLayoutClass.COMPACT_PHONE, infinityDashboardLayoutClass(Float.POSITIVE_INFINITY))
