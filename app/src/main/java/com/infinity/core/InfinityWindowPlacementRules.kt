@@ -178,8 +178,14 @@ internal fun infinityNonOverlappingWindowPosition(
             y + safeWindowHeight + safeGap > bounds.y
     }
 
+    // Resolve equal-distance placements deterministically: prefer the higher
+    // visible slot, then the leftmost one. This keeps first-opened windows
+    // aligned to the top edge when equivalent free space exists.
     return candidates.asSequence()
         .filter { (x, y) -> !overlaps(x, y) }
-        .minByOrNull { (x, y) -> kotlin.math.abs(x - base.first) + kotlin.math.abs(y - base.second) }
-        ?: base
+        .minWithOrNull(
+            compareBy<Pair<Float, Float>> { (x, y) ->
+                kotlin.math.abs(x - base.first) + kotlin.math.abs(y - base.second)
+            }.thenBy { it.second }.thenBy { it.first }
+        ) ?: base
 }
