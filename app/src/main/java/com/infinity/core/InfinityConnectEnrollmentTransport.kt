@@ -99,22 +99,35 @@ internal class InfinityConnectEnrollmentTransport(
                 submit.setRequestProperty("Accept", "application/json")
                 submit.setFixedLengthStreamingMode(requestBody.size)
                 submit.outputStream.use { it.write(requestBody) }
-                require(submit.responseCode == 202) {
-                    "Windows no aceptó el enrolamiento (HTTP ${submit.responseCode})."
+                when (val code = submit.responseCode) {
+                    202 -> JSONObject(readBounded(submit, MAX_JSON_RESPONSE).toString(Charsets.UTF_8))
+                    // The server may already have committed this exact request before
+                    // Android lost its response. Resolve 409 by fetching and validating
+                    // the existing request below; never create a new device identity.
+                    409 -> null
+                    else -> throw IllegalStateException(
+                        "Windows no aceptó el enrolamiento (HTTP $code)."
+                    )
                 }
-                JSONObject(readBounded(submit, MAX_JSON_RESPONSE).toString(Charsets.UTF_8))
             } finally { submit.disconnect() }
 
-            val requestId = accepted.getString("requestId")
-            require(canonicalUuid(requestId) && requestId == challenge.requestId.toString()) {
-                "Windows devolvió un identificador de solicitud distinto al desafío."
+            val requestId = challenge.requestId.toString()
+            if (accepted != null) {
+                require(canonicalUuid(accepted.getString("requestId")) &&
+                    accepted.getString("requestId") == requestId) {
+                    "Windows devolvió un identificador de solicitud distinto al desafío."
+                }
+                require(accepted.getString("status") == "pending")
             }
-            require(accepted.getString("status") == "pending")
             val expectedCsrHash = sha256Hex(csr)
-            val expiresAt = java.time.Instant.parse(accepted.getString("expiresAtUtc"))
-            require(expiresAt.isAfter(java.time.Instant.now()) &&
-                expiresAt.isBefore(java.time.Instant.now().plusSeconds(MAX_PENDING_SECONDS + 60))) {
-                "Windows devolvió una expiración de solicitud inválida."
+            val expiresAt = accepted?.let {
+                java.time.Instant.parse(it.getString("expiresAtUtc"))
+            } ?: java.time.Instant.ofEpochMilli(checkpoint.expiresAtEpochMillis)
+            if (accepted != null) {
+                require(expiresAt.isAfter(java.time.Instant.now()) &&
+                    expiresAt.isBefore(java.time.Instant.now().plusSeconds(MAX_PENDING_SECONDS + 60))) {
+                    "Windows devolvió una expiración de solicitud inválida."
+                }
             }
 
             checkpoint = checkpoint.copy(
