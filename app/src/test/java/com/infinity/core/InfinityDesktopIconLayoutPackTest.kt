@@ -68,4 +68,14 @@ class InfinityDesktopIconLayoutPackTest {
         assertEquals(72f, desktop.iconSizePx, 0.001f)
     }
 
+
+    @Test
+    fun tabletClassificationUsesFullViewportBeforeDockReservation() {
+        // 1280x800 physical pixels at 1.5 density is about 853x533 dp.
+        // Dock-safe height is shorter, but the device is still a tablet.
+        val tablet = infinityDesktopIconLayoutMetrics(1280f, 800f, 8, density = 1.5f)
+        assertEquals(18f, tablet.horizontalGapPx, 0.001f)
+        assertEquals(174f, tablet.itemWidthPx, 0.001f)
+    }
+
 }
