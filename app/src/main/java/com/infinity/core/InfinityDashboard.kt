@@ -54,7 +54,7 @@ internal fun InfinityRealDashboard(
     onShowDesktop: () -> Unit
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val layoutClass = infinityDashboardLayoutClass(maxWidth.value)
+        val layoutClass = infinityDashboardLayoutClass(maxWidth.value, maxHeight.value)
         val horizontalPadding = when (layoutClass) {
             InfinityDashboardLayoutClass.COMPACT_PHONE -> 12.dp
             InfinityDashboardLayoutClass.TABLET -> 20.dp
