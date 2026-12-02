@@ -64,9 +64,10 @@ internal class InfinityConnectEnrollmentResumeWorker(
                                 stage = InfinityConnectPendingEnrollment.Stage.PENDING
                             )
                         }
-                        // A prior POST may have reached Windows before LTE/process death.
-                        // HTTP 409 means the same request is already pending; verify its
-                        // immutable request/device/CSR binding with the status GET below.
+                        // HTTP 409 is ambiguous (replay or enrollment-limit conflict),
+                        // not an acceptance signal. Continue only to the status GET below;
+                        // its requestId/deviceId/CSR digest binding must match this exact
+                        // encrypted checkpoint or recovery fails closed.
                         409 -> record.copy(stage = InfinityConnectPendingEnrollment.Stage.PENDING)
                         else -> return Result.failure()
                     }
