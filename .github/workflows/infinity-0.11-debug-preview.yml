@@ -1,19 +1,8 @@
 name: PROJECT INFINITY BEYOND LIMITS 0.11 - DEBUG PREVIEW APK
 
 on:
-  push:
-    branches:
-      - INFINITY-BEYOND-LIMITS-0.11-RECOVERY
-    paths:
-      - ".github/workflows/infinity-0.11-debug-preview.yml"
-      - "app/**"
-      - "freerdp-core/**"
-      - "external/FreeRDP/**"
-      - "gradle/**"
-      - "*.gradle.kts"
-      - "gradle.properties"
-      - "settings.gradle.kts"
-      - ".gitmodules"
+  # Deliberate manual release-candidate preview only.
+  # Routine source changes must not generate APK artifacts.
   workflow_dispatch:
 
 permissions:
