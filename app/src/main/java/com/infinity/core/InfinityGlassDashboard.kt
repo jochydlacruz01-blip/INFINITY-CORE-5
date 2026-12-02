@@ -158,20 +158,25 @@ internal fun InfinityGlassDashboard(
                             GlassActivityGraph(Modifier.fillMaxWidth(), expanded = true)
                             Text("MÓDULOS PRINCIPALES", color = GlassCyan, fontSize = 10.sp,
                                 fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                listOf(
-                                    Triple("ESCRITORIO INFINITY", "Tu entorno de trabajo", "▣") to GlassBlue,
-                                    Triple("INFINITY ORBIT", "Rendimiento y diagnósticos", "◉") to GlassViolet,
-                                    Triple("INFINITY CONNECT", "Conexión segura de dispositivos", "⌁") to GlassGold,
-                                    Triple("INFINITY ADVANCED", "Privacidad y controles", "⬡") to GlassPink
-                                ).forEachIndexed { index, entry ->
-                                    GlassModuleCard(entry.first.first, entry.first.second, entry.first.third, entry.second,
-                                        Modifier.weight(1f), expanded = true) {
-                                        when (index) {
-                                            0 -> onShowDesktop()
-                                            1 -> onOpenOrbit()
-                                            2 -> onOpenWindow("connect")
-                                            else -> onOpenAdvanced()
+                            val desktopModules = listOf(
+                                Triple("ESCRITORIO INFINITY", "Tu entorno de trabajo", "▣") to GlassBlue,
+                                Triple("INFINITY ORBIT", "Rendimiento y diagnósticos", "◉") to GlassViolet,
+                                Triple("INFINITY CONNECT", "Conexión segura de dispositivos", "⌁") to GlassGold,
+                                Triple("INFINITY ADVANCED", "Privacidad y controles", "⬡") to GlassPink
+                            )
+                            desktopModules.chunked(2).forEach { moduleRow ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    moduleRow.forEach { entry ->
+                                        GlassModuleCard(
+                                            entry.first.first, entry.first.second, entry.first.third, entry.second,
+                                            Modifier.weight(1f), expanded = true
+                                        ) {
+                                            when (entry.first.first) {
+                                                "ESCRITORIO INFINITY" -> onShowDesktop()
+                                                "INFINITY ORBIT" -> onOpenOrbit()
+                                                "INFINITY CONNECT" -> onOpenWindow("connect")
+                                                else -> onOpenAdvanced()
+                                            }
                                         }
                                     }
                                 }
