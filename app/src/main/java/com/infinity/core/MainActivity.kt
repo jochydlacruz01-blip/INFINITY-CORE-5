@@ -1698,7 +1698,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     // Esto evita que los accesos fijos, las ventanas y la bandeja se pisen
                     // cuando la tablet cambia de orientación o hay varias ventanas abiertas.
                     .fillMaxWidth()
-                    .horizontalScroll(dockScrollState, enabled = dockScrollEnabled)
+                    .horizontalScroll(dockScrollState, enabled = dockScrollEnabled || infinityDockMustScroll(maxW.value, maxH.value))
                     .graphicsLayer { scaleX = dockScale; scaleY = dockScale }
                     .then(
                         if (fluentTaskbar) Modifier.widthIn(max = 720.dp)
