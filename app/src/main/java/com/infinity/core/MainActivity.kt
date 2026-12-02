@@ -41,6 +41,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Computer
@@ -143,8 +146,9 @@ private fun InfinityAppBadge(
         "notes" -> Icons.Filled.EditNote
         "apps" -> Icons.Filled.Apps
         "connect" -> Icons.Filled.Computer
-        "settings" -> Icons.Filled.Info
-        "orbit" -> Icons.Filled.Apps
+        "settings" -> Icons.Filled.Settings
+        "orbit" -> Icons.Filled.Explore
+        "about" -> Icons.Filled.AllInclusive
         else -> if (item.packageName != null) Icons.Filled.Apps else Icons.Filled.Info
     }
     val context = LocalContext.current
@@ -206,20 +210,7 @@ private fun InfinityAppBadge(
                 .padding(size * .075f)
                 .border(1.dp, Color.White.copy(alpha = .12f), RoundedCornerShape(size * .21f))
         )
-        if (item.id in setOf("about", "settings", "orbit", "connect")) {
-            val symbol = when (item.id) {
-                "about" -> "∞"
-                "settings" -> "⚙"
-                "orbit" -> "◎"
-                else -> "◉"
-            }
-            Text(
-                symbol,
-                color = if (iconPack == "windows11") Color(0xFFF4FAFF) else Color.White,
-                fontSize = (size.value * if (item.id == "about") .70f else .58f).sp,
-                fontWeight = FontWeight.Black
-            )
-        } else if (shortcutIcon != null) {
+        if (shortcutIcon != null) {
             Image(
                 bitmap = shortcutIcon,
                 contentDescription = item.label,
@@ -231,7 +222,7 @@ private fun InfinityAppBadge(
                 imageVector = appIcon,
                 contentDescription = item.label,
                 tint = if (iconPack == "windows11") Color(0xFFF4FAFF) else Color.White,
-                modifier = Modifier.size(size * .55f)
+                modifier = Modifier.size(size * .58f)
             )
         }
         Box(
