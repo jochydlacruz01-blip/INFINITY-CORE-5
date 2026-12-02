@@ -225,3 +225,8 @@ internal fun infinityResolveRestoredWindowFocus(
 ): String? = infinityResolveWorkspaceFocus(
     savedFocusId, orderedIds, workspaceById, minimizedIds, activeWorkspace
 )
+
+
+/** Avoids resetting focus, gestures and open desktop panels when selecting the active workspace again. */
+internal fun infinityWorkspaceChangeRequired(currentWorkspace: Int, requestedWorkspace: Int): Boolean =
+    infinityNormalizeWorkspace(currentWorkspace) != infinityNormalizeWorkspace(requestedWorkspace)
