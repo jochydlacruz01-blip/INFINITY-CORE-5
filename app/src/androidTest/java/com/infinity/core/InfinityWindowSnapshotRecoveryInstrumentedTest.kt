@@ -126,6 +126,14 @@ class InfinityWindowSnapshotRecoveryInstrumentedTest {
         assertFalse(infinityIsValidWindowSnapshot(snapshot(x = 9000)))
         assertFalse(infinityIsValidWindowSnapshot("""[null]"""))
         assertTrue(infinityIsValidWindowSnapshot("[]"))
+        // A kind that MainActivity cannot restore must invalidate the snapshot,
+        // allowing recovery to fall back to the last-known-good copy.
+        assertFalse(infinityIsValidWindowSnapshot(snapshot(id = "browser_1", kind = "browser")))
+        assertFalse(infinityIsValidWindowSnapshot(snapshot(id = "terminal_1", kind = "terminal")))
+        listOf("files", "notes", "apps", "connect", "settings", "about").forEach { kind ->
+            assertTrue("Supported window kind $kind should be restorable",
+                infinityIsValidWindowSnapshot(snapshot(id = "${kind}_1", kind = kind)))
+        }
     }
 
     @Test fun snapshotValidationRejectsCoercedTypesButPreservesFractionalGeometry() {
