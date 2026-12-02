@@ -75,11 +75,15 @@ internal fun infinityRecoverWindowSnapshot(prefs: SharedPreferences): InfinityWi
     val backup = prefs.getString(INFINITY_VALID_WINDOWS_BACKUP_KEY, null)
     val backupValid = infinityIsValidWindowSnapshot(backup)
     val editor = prefs.edit()
-    var preserved = false
-    if (!primary.isNullOrBlank()) {
-        preserveCorruptWindowSnapshot(editor, prefs, primary)
-        preserved = true
+    val corruptEvidence = listOfNotNull(
+        primary?.takeIf { !infinityIsValidWindowSnapshot(it) },
+        backup?.takeIf { !infinityIsValidWindowSnapshot(it) }
+    ).distinct()
+    if (corruptEvidence.isNotEmpty()) {
+        preserveCorruptWindowSnapshots(editor, prefs, corruptEvidence)
     }
+    val preserved = corruptEvidence.isNotEmpty()
+
     if (backupValid) {
         editor.putString(INFINITY_SAVED_WINDOWS_KEY, backup)
         if (!editor.commit()) {
@@ -88,20 +92,16 @@ internal fun infinityRecoverWindowSnapshot(prefs: SharedPreferences): InfinityWi
         return InfinityWindowSnapshotRecovery(backup!!, true, preserved)
     }
 
-    if (!backup.isNullOrBlank()) {
-        preserveCorruptWindowSnapshot(editor, prefs, backup)
-        preserved = true
-    }
     editor.putString(INFINITY_SAVED_WINDOWS_KEY, "[]")
-    // An invalid backup is evidence too; do not overwrite it with an empty snapshot.
+    // Invalid primary and backup remain in the bounded evidence ring.
     editor.commit()
     return InfinityWindowSnapshotRecovery("[]", false, preserved)
 }
 
-private fun preserveCorruptWindowSnapshot(
+private fun preserveCorruptWindowSnapshots(
     editor: SharedPreferences.Editor,
     prefs: SharedPreferences,
-    corrupt: String
+    corruptSnapshots: List<String>
 ) {
     val keys = listOf(
         "saved_windows_recovery_backup",
@@ -110,15 +110,14 @@ private fun preserveCorruptWindowSnapshot(
         "saved_windows_recovery_backup_4",
         "saved_windows_recovery_backup_5"
     )
-    val firstFree = keys.firstOrNull { prefs.getString(it, null) == null }
-    if (firstFree != null) {
-        editor.putString(firstFree, corrupt)
-    } else {
-        for (index in keys.lastIndex downTo 1) {
-            val previous = prefs.getString(keys[index - 1], null)
-            if (previous != null) editor.putString(keys[index], previous)
-        }
-        editor.putString(keys.first(), corrupt)
+    // Build the complete ring in memory before writing. Reading prefs after queuing
+    // editor.putString() would otherwise see stale values and let the second corrupt
+    // snapshot overwrite the first one during the same recovery transaction.
+    val evidence = keys.mapNotNull { prefs.getString(it, null) } + corruptSnapshots
+    val retained = evidence.takeLast(keys.size)
+    keys.forEachIndexed { index, key ->
+        if (index < retained.size) editor.putString(key, retained[index])
+        else editor.remove(key)
     }
 }
 
