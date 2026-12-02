@@ -1118,6 +1118,11 @@ LaunchedEffect(workspace) {
                         accent = accent,
                         lightMode = lightMode,
                         desktopTheme = iconPack,
+                        onDesktopThemeChange = {
+                            val normalizedPack = infinityNormalizeDesktopTheme(it)
+                            iconPack = normalizedPack
+                            prefs.edit().putString("icon_pack", normalizedPack).apply()
+                        },
                         themeChoice = themeChoice,
                         onThemeChange = {
                             val normalized = infinityNormalizeThemeChoice(it)
@@ -3075,6 +3080,7 @@ private fun Infinity08Window(
     accent: Color,
     lightMode: Boolean,
     desktopTheme: String,
+    onDesktopThemeChange: (String) -> Unit,
     themeChoice: String,
     onThemeChange: (String) -> Unit,
     appearance: String,
