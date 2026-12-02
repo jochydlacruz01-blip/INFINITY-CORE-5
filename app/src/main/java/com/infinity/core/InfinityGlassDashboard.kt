@@ -261,7 +261,7 @@ private fun GlassSidebar(
             Text("PROJECT INFINITY", color = GlassText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text("Entorno activo", color = GlassGreen, fontSize = 9.sp)
         }
-        GlassSideItem("⏻", "Apagar / Reiniciar", false, onPower)
+        GlassSideItem("⌂", "Volver al escritorio", false, onPower)
     }
 }
 
