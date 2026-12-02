@@ -194,7 +194,7 @@ private fun InfinityAppBadge(
             .size(size)
             .shadow(if (iconPack == "windows11") 8.dp else 16.dp, radius)
             .clip(radius)
-            .background(if (infinityPackIcon != 0) Color.Transparent else tileBrush)
+            .then(if (infinityPackIcon != 0) Modifier else Modifier.background(tileBrush))
             .border(
                 1.4.dp,
                 if (infinityPackIcon != 0) Color.Transparent else if (iconPack == "windows11") Color(0xFFBDEBFF) else identity.copy(alpha = .9f),
