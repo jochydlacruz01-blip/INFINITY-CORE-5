@@ -128,6 +128,21 @@ class InfinityWindowSnapshotRecoveryInstrumentedTest {
         assertTrue(infinityIsValidWindowSnapshot("[]"))
     }
 
+    @Test fun snapshotValidationRejectsCoercedJsonTypesAndFractionalGeometry() {
+        val valid = snapshot()
+        val numericId = valid.replace("\"notes_1\"", "42")
+        val objectTitle = valid.replace("\"Snapshot 1\"", "{}")
+        val stringWorkspace = valid.replace("\"workspace\":1", "\"workspace\":\"1\"")
+        val fractionalWidth = valid.replace("\"width\":420", "\"width\":420.5")
+        val stringCoordinate = valid.replace("\"x\":36", "\"x\":\"36\"")
+        assertFalse(infinityIsValidWindowSnapshot(numericId))
+        assertFalse(infinityIsValidWindowSnapshot(objectTitle))
+        assertFalse(infinityIsValidWindowSnapshot(stringWorkspace))
+        assertFalse(infinityIsValidWindowSnapshot(fractionalWidth))
+        assertFalse(infinityIsValidWindowSnapshot(stringCoordinate))
+        assertTrue(infinityIsValidWindowSnapshot(valid))
+    }
+
     @Test fun invalidNewSnapshotCannotReplacePrimaryOrValidBackup() {
         val primary = snapshot()
         val backup = snapshot(id = "apps_3", kind = "apps", workspace = 3, maximized = true)
