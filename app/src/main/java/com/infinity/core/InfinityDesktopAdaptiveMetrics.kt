@@ -33,15 +33,18 @@ internal fun infinityDesktopAdaptiveMetrics(
     )
     val largeDesktop = hasValidViewport && viewportWidthDp >= 1200f
     return if (compactPhone) {
+        // Short landscape viewports need to reclaim vertical space from the
+        // header and dock so the desktop grid remains usable without scrolling.
+        val compactLandscape = viewportHeightDp < 420f
         InfinityDesktopAdaptiveMetrics(
             isCompactPhone = true,
             isLargeDesktop = false,
             itemWidthDp = 88f,
-            itemHeightDp = 108f,
+            itemHeightDp = if (compactLandscape) 96f else 108f,
             leftInsetDp = 12f,
-            topInsetDp = 100f,
+            topInsetDp = if (compactLandscape) 76f else 100f,
             rightInsetDp = 12f,
-            bottomInsetDp = 104f,
+            bottomInsetDp = if (compactLandscape) 76f else 104f,
             horizontalGapDp = 8f,
             verticalGapDp = 8f,
             tileWidthDp = 88f,
