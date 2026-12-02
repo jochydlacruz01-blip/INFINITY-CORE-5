@@ -156,12 +156,13 @@ internal fun infinityDesktopIconLayoutMetrics(
     viewportHeightPx: Float,
     itemCount: Int,
     density: Float = 1f,
-    dockAtBottom: Boolean = true
+    dockAtBottom: Boolean = true,
+    dockVisible: Boolean = true
 ): InfinityDesktopIconLayoutMetrics {
     val safeDensity = density.takeIf { it.isFinite() && it > 0f } ?: 1f
     val width = viewportWidthPx.takeIf { it.isFinite() && it > 0f } ?: 1f
     val fullHeight = viewportHeightPx.takeIf { it.isFinite() && it > 0f } ?: 1f
-    val safeHeight = (if (dockAtBottom) {
+    val safeHeight = (if (dockAtBottom && dockVisible) {
         infinityDesktopHeightAboveDock(
             viewportHeightPx,
             88f * safeDensity,
