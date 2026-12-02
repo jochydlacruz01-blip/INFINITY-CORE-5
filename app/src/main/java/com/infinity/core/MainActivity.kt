@@ -2878,7 +2878,7 @@ private fun FileExplorer08(
                                     color = accent,
                                     fontSize = 22.sp,
                                     modifier = Modifier
-                                        .clickable { actionEntry = entry }
+                                        .clickable { actionEntry = entries.firstOrNull { it.documentId == entry.documentId } }
                                         .padding(horizontal = 10.dp, vertical = 2.dp)
                                         .semantics { contentDescription = "Más opciones para ${entry.name}" }
                                 )
