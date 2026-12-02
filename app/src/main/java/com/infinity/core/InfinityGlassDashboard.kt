@@ -239,12 +239,12 @@ internal fun InfinityGlassDashboard(
                     }
                     if (wide) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            GlassQuickPanel(Modifier.weight(1f), onOpenWindow)
-                            GlassNoticePanel(Modifier.weight(1f), onOpenAdvanced)
+                            GlassQuickPanel(Modifier.weight(1f), onOpenWindow, themeAccent)
+                            GlassNoticePanel(Modifier.weight(1f), onOpenAdvanced, themeAccent)
                         }
                     } else {
-                        GlassQuickPanel(Modifier.fillMaxWidth(), onOpenWindow)
-                        GlassNoticePanel(Modifier.fillMaxWidth(), onOpenAdvanced)
+                        GlassQuickPanel(Modifier.fillMaxWidth(), onOpenWindow, themeAccent)
+                        GlassNoticePanel(Modifier.fillMaxWidth(), onOpenAdvanced, themeAccent)
                     }
                 }
             }
@@ -421,7 +421,7 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
             ) {
                 Text(
                     workspaceLabel,
-                    color = GlassCyan,
+                    color = accent,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -547,11 +547,11 @@ private fun GlassWorkspaceChip(label: String, selected: Boolean, accent: Color, 
 }
 
 @Composable
-private fun GlassQuickPanel(modifier: Modifier, onOpenWindow: (String) -> Unit) {
+private fun GlassQuickPanel(modifier: Modifier, onOpenWindow: (String) -> Unit, accent: Color) {
     Card(modifier, shape = RoundedCornerShape(17.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("ACCESO RÁPIDO", color = GlassCyan, fontSize = 10.sp, fontWeight = FontWeight.Black)
+            Text("ACCESO RÁPIDO", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 listOf("Archivos" to "files", "Notas" to "notes", "Apps" to "apps", "Ajustes" to "settings").forEach { (name, id) ->
                     OutlinedButton(onClick = { onOpenWindow(id) }, modifier = Modifier.widthIn(min = 76.dp)) {
@@ -564,12 +564,12 @@ private fun GlassQuickPanel(modifier: Modifier, onOpenWindow: (String) -> Unit) 
 }
 
 @Composable
-private fun GlassNoticePanel(modifier: Modifier, onOpenSupport: () -> Unit) {
+private fun GlassNoticePanel(modifier: Modifier, onOpenSupport: () -> Unit, accent: Color) {
     Card(modifier.clickable(role = Role.Button, onClick = onOpenSupport)
         .semantics { contentDescription = "Centro de ayuda. Abrir soporte y diagnóstico" }, shape = RoundedCornerShape(17.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("CENTRO DE AYUDA", color = GlassCyan, fontSize = 10.sp, fontWeight = FontWeight.Black)
+            Text("CENTRO DE AYUDA", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
             Text("Soporte y diagnóstico", color = GlassText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Text("Abre las herramientas de diagnóstico y soporte integradas.", color = GlassMuted, fontSize = 9.sp)
         }
