@@ -231,7 +231,7 @@ private fun InfinityAppBadge(
                 .padding(size * .10f)
                 .size(size * .105f)
                 .shadow(4.dp, CircleShape)
-                .background(if (iconPack == "windows11") Color(0xFFBDEBFF) else identity, CircleShape)
+                .background(if (iconPack == "windows11") Color(0xFFBDEBFF) else accent, CircleShape)
         )
     }
 }
