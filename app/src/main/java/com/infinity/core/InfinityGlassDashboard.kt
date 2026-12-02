@@ -69,6 +69,7 @@ private val GlassGold = Color(0xFFFFC875)
 @Composable
 internal fun InfinityGlassDashboard(
     workspace: Int,
+    is24HourClock: Boolean,
     onWorkspaceChange: (Int) -> Unit,
     onOpenWindow: (String) -> Unit,
     onOpenOrbit: () -> Unit,
@@ -148,7 +149,7 @@ internal fun InfinityGlassDashboard(
                         .padding(top = when { large -> 22.dp; wide -> 16.dp; else -> 10.dp }, bottom = if (large) 112.dp else 104.dp),
                     verticalArrangement = Arrangement.spacedBy(if (large) 16.dp else 13.dp)
                 ) {
-                    GlassTopHeader(workspace, onWorkspaceChange, compact)
+                    GlassTopHeader(workspace, onWorkspaceChange, compact, is24HourClock)
                     GlassHero(compact, onShowDesktop, expanded = large)
                     if (wide) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -300,7 +301,7 @@ private fun GlassNavChip(icon: String, label: String, selected: Boolean, onClick
 }
 
 @Composable
-private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, compact: Boolean) {
+private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, compact: Boolean, is24HourClock: Boolean) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("PROJECT INFINITY  /  AURORA", color = GlassCyan, fontSize = if (compact) 9.sp else 11.sp,
@@ -317,7 +318,7 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
         }.value
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                SimpleDateFormat("HH:mm:ss", Locale("es", "DO")).format(clockNow),
+                SimpleDateFormat(if (is24HourClock) "HH:mm:ss" else "hh:mm:ss a", Locale("es", "DO")).format(clockNow),
                 color = GlassText,
                 fontSize = if (compact) 17.sp else 21.sp,
                 fontWeight = FontWeight.Black
