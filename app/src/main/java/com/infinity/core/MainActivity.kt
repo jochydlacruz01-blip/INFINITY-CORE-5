@@ -380,8 +380,13 @@ private fun Infinity08App(resumeSignal: Int) {
     var selectedFolder by remember {
         mutableStateOf(prefs.getString("selected_folder_uri", null)?.let(Uri::parse))
     }
-    var wallpaperUri by remember {
-        mutableStateOf(prefs.getString("wallpaper_uri", null)?.let(Uri::parse))
+    // Each workspace owns its wallpaper. The legacy global value remains a
+    // read-only fallback so existing installations keep their current image.
+    var wallpaperUri by remember(workspace) {
+        mutableStateOf(
+            prefs.getString("wallpaper_uri_workspace_$workspace", prefs.getString("wallpaper_uri", null))
+                ?.let(Uri::parse)
+        )
     }
     var iconSize by remember {
         mutableFloatStateOf(infinityNormalizeIconSize(prefs.getFloat("icon_size", 48f)))
@@ -493,8 +498,8 @@ private fun Infinity08App(resumeSignal: Int) {
         }
         wallpaperBitmap = decoded
         if (uri != null && decoded == null && wallpaperUri == uri) {
-            if (prefs.getString("wallpaper_uri", null) == uri.toString()) {
-                prefs.edit().remove("wallpaper_uri").apply()
+            if (prefs.getString("wallpaper_uri_workspace_$workspace", null) == uri.toString()) {
+                prefs.edit().remove("wallpaper_uri_workspace_$workspace").apply()
             }
             wallpaperUri = null
             Toast.makeText(
@@ -515,9 +520,9 @@ private fun Infinity08App(resumeSignal: Int) {
             // when Android confirms that its read grant survives process restarts.
             wallpaperUri = uri
             if (persisted) {
-                prefs.edit().putString("wallpaper_uri", uri.toString()).apply()
+                prefs.edit().putString("wallpaper_uri_workspace_$workspace", uri.toString()).apply()
             } else {
-                prefs.edit().remove("wallpaper_uri").apply()
+                prefs.edit().remove("wallpaper_uri_workspace_$workspace").apply()
                 Toast.makeText(
                     context,
                     "Fondo temporal: Android no permitió conservar el permiso. Selecciona la imagen de nuevo al reiniciar.",
@@ -3046,7 +3051,14 @@ Spacer(Modifier.height(14.dp))
                         Text("FONDOS", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("nebula" to "Nebula", "interstellar" to "Interestelar", "punk" to "Punk", "aurora" to "Aurora").forEach { (preset, label) ->
-                                FilterChip(selected = backgroundPreset == preset, onClick = { backgroundPreset = preset; prefs.edit().putString("background_preset", preset).apply(); wallpaperUri = null; prefs.edit().remove("wallpaper_uri").apply() }, label = { Text(label) })
+                                FilterChip(selected = backgroundPreset == preset, onClick = {
+                                    backgroundPreset = preset
+                                    wallpaperUri = null
+                                    prefs.edit()
+                                        .putString("background_preset", preset)
+                                        .remove("wallpaper_uri_workspace_$workspace")
+                                        .apply()
+                                }, label = { Text(label) })
                             }
                         }
                         Text("APARIENCIA", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
