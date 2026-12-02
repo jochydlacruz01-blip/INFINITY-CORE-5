@@ -3313,12 +3313,15 @@ private fun Infinity08Window(
                 }
                 "connect" -> InfinityConnectPanel()
                 "settings" -> Column(
-                    Modifier.fillMaxSize().padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text("Personalización del escritorio", color = accent, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Text("TEMAS Y COLORES", color = foreground, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         listOf(
                             "midnight" to "Aqua",
                             "ocean" to "Azul",
@@ -3329,8 +3332,8 @@ private fun Infinity08Window(
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
-                                    .widthIn(min = 48.dp)
-                                    .heightIn(min = 48.dp)
+                                    .widthIn(min = 52.dp)
+                                    .heightIn(min = 52.dp)
                                     .selectable(
                                         selected = themeChoice == id,
                                         role = Role.RadioButton,
@@ -3346,15 +3349,24 @@ private fun Infinity08Window(
                                     else -> Color(0xFF56D6C9)
                                 }
                                 Box(
-                                    Modifier.size(28.dp).background(color, CircleShape)
-                                        .border(
-                                            if (themeChoice == id) 3.dp else 1.dp,
-                                            Color.White,
-                                            CircleShape
-                                        )
+                                    Modifier.size(30.dp).background(color, CircleShape)
+                                        .border(if (themeChoice == id) 3.dp else 1.dp, Color.White, CircleShape)
                                 )
-                                Text(label, color = foreground, fontSize = 8.sp)
+                                Text(label, color = foreground, fontSize = 9.sp)
                             }
+                        }
+                    }
+                    Text("PAQUETE DE ICONOS", color = foreground, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("infinity" to "INFINITY", "windows11" to "WINDOWS 11").forEach { (pack, label) ->
+                            FilterChip(
+                                selected = desktopTheme == pack,
+                                onClick = { onDesktopThemeChange(pack) },
+                                label = { Text(label) }
+                            )
                         }
                     }
                     Text("APARIENCIA", color = foreground, fontSize = 10.sp, fontWeight = FontWeight.Bold)
