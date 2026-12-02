@@ -128,18 +128,25 @@ class InfinityWindowSnapshotRecoveryInstrumentedTest {
         assertTrue(infinityIsValidWindowSnapshot("[]"))
     }
 
-    @Test fun snapshotValidationRejectsCoercedJsonTypesAndFractionalGeometry() {
+    @Test fun snapshotValidationRejectsCoercedTypesButPreservesFractionalGeometry() {
         val valid = snapshot()
         val numericId = valid.replace("\"notes_1\"", "42")
         val objectTitle = valid.replace("\"Snapshot 1\"", "{}")
         val stringWorkspace = valid.replace("\"workspace\":1", "\"workspace\":\"1\"")
-        val fractionalWidth = valid.replace("\"width\":420", "\"width\":420.5")
+        val fractionalWorkspace = valid.replace("\"workspace\":1", "\"workspace\":1.5")
+        val fractionalGeometry = valid
+            .replace("\"x\":36", "\"x\":36.25")
+            .replace("\"y\":92", "\"y\":92.5")
+            .replace("\"width\":420", "\"width\":420.5")
+            .replace("\"height\":340", "\"height\":340.75")
         val stringCoordinate = valid.replace("\"x\":36", "\"x\":\"36\"")
         assertFalse(infinityIsValidWindowSnapshot(numericId))
         assertFalse(infinityIsValidWindowSnapshot(objectTitle))
         assertFalse(infinityIsValidWindowSnapshot(stringWorkspace))
-        assertFalse(infinityIsValidWindowSnapshot(fractionalWidth))
+        assertFalse(infinityIsValidWindowSnapshot(fractionalWorkspace))
         assertFalse(infinityIsValidWindowSnapshot(stringCoordinate))
+        assertTrue("Compose Float geometry must survive process recovery",
+            infinityIsValidWindowSnapshot(fractionalGeometry))
         assertTrue(infinityIsValidWindowSnapshot(valid))
     }
 
