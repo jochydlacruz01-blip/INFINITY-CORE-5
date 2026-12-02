@@ -30,6 +30,25 @@ class InfinityWindowPlacementRulesTest {
     }
 
     @Test
+    fun usesFreeSpaceAlongOccupiedWindowEdgeInsteadOfOverlappingFallback() {
+        val occupied = listOf(InfinityWindowBounds(90f, 75f, 370f, 330f))
+
+        val position = infinityNonOverlappingWindowPosition(
+            index = 0,
+            viewportWidth = 900f,
+            viewportHeight = 700f,
+            windowWidth = 370f,
+            windowHeight = 330f,
+            occupied = occupied
+        )
+
+        assertEquals(478f, position.first, 0f)
+        assertEquals(0f, position.second, 0f)
+        assertTrue(position.first + 370f <= 900f)
+        assertTrue(position.second + 330f <= 700f)
+    }
+
+    @Test
     fun emptyWorkspaceUsesTheExistingCascadePosition() {
         val expected = infinityInitialWindowPosition(2, 900f, 700f, 370f, 330f)
         val actual = infinityNonOverlappingWindowPosition(
