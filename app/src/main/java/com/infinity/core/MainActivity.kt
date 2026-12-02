@@ -4061,7 +4061,7 @@ private fun Infinity08Window(
             if (showGeometryControls) IconButton(
                 onClick = onMaximize,
                 modifier = Modifier
-                    .size(36.dp)
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                     .background(
                         accent.copy(alpha = 0.20f),
                         RoundedCornerShape(controlRadius)
@@ -4082,7 +4082,7 @@ private fun Infinity08Window(
             IconButton(
                 onClick = onClose,
                 modifier = Modifier
-                    .size(36.dp)
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                     .background(
                         Color(0xFFFF6262).copy(alpha = 0.20f),
                         RoundedCornerShape(controlRadius)
