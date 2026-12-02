@@ -28,4 +28,16 @@ class InfinityStartCatalogPolicyTest {
     @Test fun unknownCategoryDoesNotAccidentallyMatch() {
         assertFalse(InfinityStartCatalogPolicy.matches("Notes", "com.example.notes", "", "unknown"))
     }
+    @Test fun catalogMatchingIsStableUnderTurkishDefaultLocale() {
+        val previous = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"))
+            assertTrue(InfinityStartCatalogPolicy.matches("INFINITY Settings", "com.infinity.settings", "infinity", "all"))
+            assertEquals("system", InfinityStartCatalogPolicy.categoryOf("System Settings", "com.android.settings"))
+            assertEquals("infinity", InfinityStartCatalogPolicy.normalizeQuery(" INFINITY "))
+        } finally {
+            java.util.Locale.setDefault(previous)
+        }
+    }
+
 }
