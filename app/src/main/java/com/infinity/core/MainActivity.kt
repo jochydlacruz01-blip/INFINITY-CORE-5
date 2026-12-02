@@ -848,7 +848,7 @@ val iconOffsets = remember { mutableStateMapOf<String, Offset>() }
                     onDragEnd = { horizontalTravel = 0f; switched = false },
                     onDragCancel = { horizontalTravel = 0f; switched = false },
                     onHorizontalDrag = { change, dragAmount ->
-                        if (!switched && !change.isConsumed) {
+                        if (!switched) {
                             horizontalTravel += dragAmount
                             if (kotlin.math.abs(horizontalTravel) >= switchThreshold) {
                                 infinityWorkspaceForHorizontalSwipe(workspace, horizontalTravel, switchThreshold)?.let(::switchWorkspace)
