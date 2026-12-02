@@ -330,12 +330,32 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
                 fontSize = 8.sp,
                 maxLines = 1
             )
-            Text(
-                when (workspace) { 2 -> "TRABAJO"; 3 -> "PERSONAL"; else -> "PRINCIPAL" },
-                color = GlassCyan,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold
-            )
+            val workspaceLabel = when (workspace) {
+                2 -> "TRABAJO"
+                3 -> "PERSONAL"
+                else -> "PRINCIPAL"
+            }
+            Row(
+                Modifier.padding(top = 4.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button) {
+                        onWorkspaceChange(if (workspace >= 3 || workspace < 1) 1 else workspace + 1)
+                    }
+                    .semantics {
+                        contentDescription = "Espacio actual: $workspaceLabel. Tocar para cambiar al siguiente espacio de trabajo"
+                    }
+                    .padding(horizontal = 7.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    workspaceLabel,
+                    color = GlassCyan,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text("↻", color = GlassMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
