@@ -1,6 +1,7 @@
 package com.infinity.core
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -296,7 +299,12 @@ private fun GlassSidebar(
             .border(1.dp, Color(0x553CAFFF)).padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text("∞", color = GlassCyan, fontSize = 38.sp, fontWeight = FontWeight.Black)
+        Image(
+            painter = painterResource(id = R.drawable.infinity_launcher_foreground),
+            contentDescription = "Logotipo de PROJECT INFINITY",
+            modifier = Modifier.size(46.dp),
+            contentScale = ContentScale.Fit
+        )
         Text("PROJECT", color = GlassMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Text("INFINITY", color = GlassText, fontSize = 21.sp, fontWeight = FontWeight.Black)
         Text("BEYOND LIMITS", color = GlassCyan, fontSize = 8.sp, letterSpacing = 1.3.sp)
