@@ -182,6 +182,7 @@ private fun Infinity08App() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("infinity_desktop", 0) }
 
+    val initialPinnedWorkspace = infinityNormalizeWorkspace(prefs.getInt("active_workspace", 1))
     val desktopItems = remember {
         mutableStateListOf(
             DeskItem("files", "Este Equipo", "▣"),
@@ -193,12 +194,17 @@ private fun Infinity08App() {
             DeskItem("connect", "CONNECT", "◉")
         ).apply {
             runCatching {
-                val saved = JSONArray(prefs.getString("desktop_android_apps", "[]") ?: "[]")
+                val workspaceKey = infinityWorkspacePinnedAppsPreferenceKey(initialPinnedWorkspace)
+                val legacyKey = infinityLegacyPinnedAppsPreferenceKey(initialPinnedWorkspace)
+                val savedJson = prefs.getString(workspaceKey, null)
+                    ?: legacyKey?.let { prefs.getString(it, null) }
+                    ?: "[]"
+                val saved = JSONArray(savedJson)
                 for (index in 0 until saved.length()) {
                     val item = saved.optJSONObject(index) ?: continue
                     val packageName = item.optString("packageName").takeIf { it.isNotBlank() } ?: continue
                     val label = item.optString("label").takeIf { it.isNotBlank() } ?: packageName
-                    val id = "android_" + packageName.replace(Regex("[^A-Za-z0-9_]"), "_")
+                    val id = infinityPinnedAndroidAppId(packageName)
                     if (none { it.id == id }) add(DeskItem(id, label, "A", packageName))
                 }
             }
@@ -526,6 +532,30 @@ val iconOffsets = remember {
 }
 
 LaunchedEffect(workspace) {
+    // Reload only the pinned Android shortcuts for the selected workspace.
+    // Installed applications themselves remain shared in the app catalogue.
+    val workspaceKey = infinityWorkspacePinnedAppsPreferenceKey(workspace)
+    val legacyKey = infinityLegacyPinnedAppsPreferenceKey(workspace)
+    val savedJson = prefs.getString(workspaceKey, null)
+        ?: legacyKey?.let { prefs.getString(it, null) }
+        ?: "[]"
+    if (prefs.getString(workspaceKey, null) == null && legacyKey != null) {
+        prefs.edit().putString(workspaceKey, savedJson).apply()
+    }
+    val restoredPinnedApps = runCatching {
+        val saved = JSONArray(savedJson)
+        buildList {
+            for (index in 0 until saved.length()) {
+                val item = saved.optJSONObject(index) ?: continue
+                val packageName = item.optString("packageName").takeIf { it.isNotBlank() } ?: continue
+                val label = item.optString("label").takeIf { it.isNotBlank() } ?: packageName
+                add(DeskItem(infinityPinnedAndroidAppId(packageName), label, "A", packageName))
+            }
+        }.distinctBy { it.id }
+    }.getOrDefault(emptyList())
+    desktopItems.removeAll { it.packageName != null }
+    desktopItems.addAll(restoredPinnedApps)
+
     desktopItems.forEachIndexed { index, item ->
         val default = infinityDesktopIconGridOffset(
             index, context.resources.displayMetrics.widthPixels.toFloat(),
@@ -1589,7 +1619,7 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                             modifier = Modifier.padding(start = 9.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     TextButton(onClick = {
-                                        val shortcutId = "android_" + app.packageName.replace(Regex("[^A-Za-z0-9_]"), "_")
+                                        val shortcutId = infinityPinnedAndroidAppId(app.packageName)
                                         if (desktopItems.none { it.id == shortcutId }) {
                                             desktopItems.add(DeskItem(shortcutId, app.label, "A", app.packageName))
                                             val newPosition = infinityDesktopIconGridOffset(
@@ -1610,7 +1640,13 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                             desktopItems.filter { it.packageName != null }.forEach { shortcut ->
                                                 saved.put(JSONObject().put("packageName", shortcut.packageName).put("label", shortcut.label))
                                             }
-                                            prefs.edit().putString("desktop_android_apps", saved.toString()).apply()
+                                            prefs.edit()
+                                                .putString(infinityWorkspacePinnedAppsPreferenceKey(workspace), saved.toString())
+                                                .also {
+                                                    // Keep the legacy Principal key synchronized for downgrade compatibility.
+                                                    if (workspace == 1) it.putString("desktop_android_apps", saved.toString())
+                                                }
+                                                .apply()
                                             Toast.makeText(context, "${app.label} añadida al escritorio", Toast.LENGTH_SHORT).show()
                                         } else Toast.makeText(context, "${app.label} ya está en el escritorio", Toast.LENGTH_SHORT).show()
                                     }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
