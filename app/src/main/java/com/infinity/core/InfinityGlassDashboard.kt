@@ -29,6 +29,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import java.util.Locale
+import java.util.Date
+import java.text.SimpleDateFormat
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -301,10 +306,32 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
                 fontWeight = FontWeight.Bold)
             Text("Un entorno. Todos tus dispositivos.", color = GlassMuted, fontSize = 9.sp)
         }
+        val clockNow = produceState(initialValue = Date()) {
+            while (true) {
+                value = Date()
+                delay(1_000)
+            }
+        }.value
         Column(horizontalAlignment = Alignment.End) {
-            Text("ESPACIO", color = GlassMuted, fontSize = 8.sp)
-            Text(when (workspace) { 2 -> "TRABAJO"; 3 -> "PERSONAL"; else -> "PRINCIPAL" },
-                color = GlassCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text(
+                SimpleDateFormat("HH:mm:ss", Locale("es", "DO")).format(clockNow),
+                color = GlassText,
+                fontSize = if (compact) 17.sp else 21.sp,
+                fontWeight = FontWeight.Black
+            )
+            Text(
+                SimpleDateFormat("EEEE, d 'de' MMMM", Locale("es", "DO"))
+                    .format(clockNow).replaceFirstChar { it.uppercase(Locale("es", "DO")) },
+                color = GlassMuted,
+                fontSize = 8.sp,
+                maxLines = 1
+            )
+            Text(
+                when (workspace) { 2 -> "TRABAJO"; 3 -> "PERSONAL"; else -> "PRINCIPAL" },
+                color = GlassCyan,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }
