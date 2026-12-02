@@ -178,6 +178,66 @@ def _is_safe_manual_debug_apk_workflow(path: Path, content: str) -> bool:
 
 
 
+
+DEBUG_PREVIEW_WORKFLOW = "infinity-0.11-debug-preview.yml"
+DEBUG_PREVIEW_BRANCH = "INFINITY-BEYOND-LIMITS-0.11-RECOVERY"
+
+
+def _is_safe_debug_preview_workflow(path: Path, content: str) -> bool:
+    """Allow only the branch-bound, debug-signed INFINITY 0.11 preview artifact."""
+    if path.name != DEBUG_PREVIEW_WORKFLOW:
+        return False
+    required = (
+        re.search(r"(?m)^on:\\s*\\n\\s+push:\\s*\\n\\s+branches:\\s*\\n\\s+- " + re.escape(DEBUG_PREVIEW_BRANCH) + r"\\s*$", content),
+        re.search(r"(?m)^\\s+workflow_dispatch:\\s*$", content),
+        re.search(r"(?m)^permissions:\\s*\\n\\s+contents:\\s*read\\s*$", content),
+        re.search(r"(?m)^\\s+ref:\\s*\\$\\{\\{ github\\.sha \\}\\}\\s*$", content),
+        re.search(r"(?m)^\\s+test \\"\\$\\{GITHUB_REF\\}\\" = \\"refs/heads/" + re.escape(DEBUG_PREVIEW_BRANCH) + r"\\"$", content),
+        re.search(r"(?m)^\\s+test \\"\\$\\(git rev-parse HEAD\\)\\" = \\"\\$\\{GITHUB_SHA\\}\\"$", content),
+        re.search(r"(?m)^\\s+gradle -PINFINITY_BUILD_FREERDP_NATIVE=true :freerdpCore:externalNativeBuildDebug assembleDebug --stacktrace\\s*$", content),
+        re.search(r"(?m)^\\s+APK=\\"app/build/outputs/apk/debug/app-debug\\.apk\\"\\s*$", content),
+        re.search(r"(?m)^\\s*\\"\\$\\{APKSIGNER\\}\\" verify --verbose --print-certs", content),
+        "CN=Android Debug" in content,
+        "libfreerdp-android.so" in content,
+        "libfreerdp3.so" in content,
+        "libfreerdp-client3.so" in content,
+        "libwinpr3.so" in content,
+        "libssl.so" in content,
+        "libcrypto.so" in content,
+        "liburiparser.so" in content,
+        "sha256sum" in content,
+        "APK_VARIANT=DEBUG (test only)" in content,
+    )
+    if not all(required):
+        return False
+    forbidden = re.compile(
+        r"(?i)assembleRelease|bundleRelease|packageRelease|publish\\w*|softprops/action-gh-release|"
+        r"gh\\s+release|contents:\\s*write|packages:\\s*write|signingConfig|signingConfigs\\.release|secrets\\."
+    )
+    if forbidden.search(content):
+        return False
+    blocks = _artifact_steps(content)
+    if len(blocks) != 2:
+        return False
+    apk = [b for b in blocks if re.search(r"(?m)^\\s+name:\\s*PROJECT-INFINITY-BEYOND-LIMITS-0\\.11-DEBUG-APK\\s*$", b)]
+    evidence = [b for b in blocks if re.search(r"(?m)^\\s+name:\\s*PROJECT-INFINITY-BEYOND-LIMITS-0\\.11-DEBUG-EVIDENCE\\s*$", b)]
+    if len(apk) != 1 or len(evidence) != 1:
+        return False
+    return bool(
+        re.search(r"(?m)^\\s+path:\\s*app/build/outputs/apk/debug/app-debug\\.apk\\s*$", apk[0])
+        and "if-no-files-found: error" in apk[0]
+        and re.search(r"(?m)^\\s+retention-days:\\s*14\\s*$", apk[0])
+        and "preview-source.txt" in evidence[0]
+        and "preview-signature.txt" in evidence[0]
+        and "preview-sha256.txt" in evidence[0]
+        and "preview-size.txt" in evidence[0]
+        and "preview-variant.txt" in evidence[0]
+        and "app/build/outputs" not in evidence[0]
+        and ".apk" not in evidence[0].lower()
+    )
+
+
+
 def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> bool:
     """Allow only a manually dispatched, branch-pinned ephemeral-key validation Release APK."""
     if path.name != MANUAL_RELEASE_VALIDATION_WORKFLOW:
@@ -268,6 +328,7 @@ def _audit_file(workflow: Path) -> list[str]:
     # branch-pinned DEBUG-only workflow with no commercial signing or publication.
     disabled_apk_workflow = _is_temporarily_disabled_apk_workflow(workflow, content)
     safe_debug_workflow = _is_safe_manual_debug_apk_workflow(workflow, content)
+    safe_debug_preview = _is_safe_debug_preview_workflow(workflow, content)
     safe_release_validation = _is_safe_manual_release_validation_workflow(workflow, content)
     safe_freerdp_native = _is_safe_freerdp_native_workflow(workflow, content)
     if workflow.name == MANUAL_DEBUG_APK_WORKFLOW and not (safe_debug_workflow or disabled_apk_workflow):
@@ -285,10 +346,10 @@ def _audit_file(workflow: Path) -> list[str]:
         pattern.search(content)
         for pattern in (APK_REFERENCE, GENERIC_OUTPUT, SIGNING, RELEASE_UPLOAD)
     )
-    if (gradle_build or has_apk_output) and not (disabled_apk_workflow or safe_debug_workflow or safe_release_validation or safe_freerdp_native):
+    if (gradle_build or has_apk_output) and not (disabled_apk_workflow or safe_debug_workflow or safe_debug_preview or safe_release_validation or safe_freerdp_native):
         findings.append(f"{workflow}: APK build, signing, or publication route is not disabled")
 
-    if not (disabled_apk_workflow or safe_debug_workflow or safe_release_validation or safe_freerdp_native):
+    if not (disabled_apk_workflow or safe_debug_workflow or safe_debug_preview or safe_release_validation or safe_freerdp_native):
         for block in _artifact_steps(content):
             path_match = re.search(
                 r"(?ims)^[ ]*path[ ]*:[ ]*(.*?)(?=^[ ]*[a-zA-Z_-]+[ ]*:|\Z)",
