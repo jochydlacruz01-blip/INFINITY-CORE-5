@@ -434,7 +434,11 @@ private fun Infinity08App(resumeSignal: Int) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    var iconPack by remember { mutableStateOf(infinityNormalizeDesktopTheme(prefs.getString("icon_pack", "infinity"))) }
+    var iconPack by remember(workspace) {
+        val workspacePack = prefs.getString("icon_pack_workspace_$workspace", null)
+            ?: if (workspace == 1) prefs.getString("icon_pack", "infinity") else "infinity"
+        mutableStateOf(infinityNormalizeDesktopTheme(workspacePack))
+    }
     // Each workspace gets a distinct visual identity unless the user has customized it.
     // Keep the legacy preset only for Principal; never leak it into Trabajo or Personal.
     var backgroundPreset by remember(workspace) {
@@ -2955,7 +2959,7 @@ Spacer(Modifier.height(14.dp))
                         Text("ESTILO DE ESCRITORIO", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("infinity" to "INFINITY", "windows11" to "WINDOWS 11").forEach { (pack, label) ->
-                                FilterChip(selected = iconPack == pack, onClick = { val normalizedPack = infinityNormalizeDesktopTheme(pack); iconPack = normalizedPack; prefs.edit().putString("icon_pack", normalizedPack).apply() }, label = { Text(label) })
+                                FilterChip(selected = iconPack == pack, onClick = { val normalizedPack = infinityNormalizeDesktopTheme(pack); iconPack = normalizedPack; prefs.edit().putString("icon_pack_workspace_$workspace", normalizedPack).apply() }, label = { Text(label) })
                             }
                         }
                         Text("BARRA DE TAREAS", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
