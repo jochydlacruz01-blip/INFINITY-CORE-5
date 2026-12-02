@@ -1550,11 +1550,17 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                             it.label.contains(search, true) || it.packageName.contains(search, true)
                         }
                         Text(
-                            "APLICACIONES ANDROID (${matchingAndroidApps.size})",
+                            "APLICACIONES ANDROID · ${matchingAndroidApps.size}",
                             color = accent,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                        )
+                        Text(
+                            "Abre las apps instaladas en Android o fija sus iconos al escritorio de este espacio.",
+                            color = InfinityMuted,
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(bottom = 5.dp)
                         )
                         if (matchingAndroidApps.isEmpty()) {
                             Text(
@@ -1573,10 +1579,8 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                             ) { app ->
                                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
-                                    Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable {
-                                        launchApp(app.packageName)
-                                        startOpen = false
-                                    }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Row(Modifier.weight(1f).padding(vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
                                     val appIcon = remember(app.packageName, app.activityName) {
                                         runCatching {
                                             val component = ComponentName(app.packageName, app.activityName)
@@ -1618,6 +1622,15 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                         Text(app.label, color = Color.White, fontSize = 12.sp,
                                             modifier = Modifier.padding(start = 9.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
+                                    TextButton(
+                                        onClick = {
+                                            launchApp(app.packageName)
+                                            startOpen = false
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("Abrir", color = accent, fontSize = 10.sp)
+                                    }
                                     TextButton(onClick = {
                                         val shortcutId = infinityPinnedAndroidAppId(app.packageName)
                                         if (desktopItems.none { it.id == shortcutId }) {
@@ -1649,7 +1662,10 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                                 .apply()
                                             Toast.makeText(context, "${app.label} añadida al escritorio", Toast.LENGTH_SHORT).show()
                                         } else Toast.makeText(context, "${app.label} ya está en el escritorio", Toast.LENGTH_SHORT).show()
-                                    }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                                    }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                        modifier = Modifier.semantics {
+                                            contentDescription = "Fijar ${app.label} al escritorio del espacio actual"
+                                        }) {
                                         Text("＋", color = accent, fontSize = 19.sp)
                                     }
                                 }
