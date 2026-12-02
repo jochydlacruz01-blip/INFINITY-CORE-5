@@ -108,13 +108,13 @@ internal fun InfinityGlassDashboard(
                 GlassSidebar(
                     sidebarWidth = if (large) 224.dp else 194.dp,
                     onHome = { onWorkspaceChange(workspace) },
-                    onProjects = { onOpenWindow("apps") },
-                    onComponents = { onOpenWindow("files") },
+                    onWork = { onOpenWindow("files") },
+                    onCreate = { onOpenWindow("notes") },
+                    onGames = { onOpenWindow("apps") },
+                    onAllApps = { onOpenWindow("apps") },
                     onSettings = onOpenControl,
-                    onInsights = onOpenOrbit,
-                    onProfile = { onOpenWindow("about") },
-                    onSupport = onOpenAdvanced,
-                    onExit = onShowDesktop
+                    onAbout = { onOpenWindow("about") },
+                    onPower = onShowDesktop
                 )
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -126,12 +126,12 @@ internal fun InfinityGlassDashboard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         GlassNavChip("⌂", "Inicio", true) { onWorkspaceChange(workspace) }
-                        GlassNavChip("▦", "Proyectos", false) { onOpenWindow("apps") }
-                        GlassNavChip("▤", "Componentes", false) { onOpenWindow("files") }
+                        GlassNavChip("▣", "Trabajo", false) { onOpenWindow("files") }
+                        GlassNavChip("✎", "Creación", false) { onOpenWindow("notes") }
+                        GlassNavChip("🎮", "Juegos", false) { onOpenWindow("apps") }
+                        GlassNavChip("▦", "Todas las Apps", false) { onOpenWindow("apps") }
                         GlassNavChip("⚙", "Configuración", false, onOpenControl)
-                        GlassNavChip("◉", "Insights", false, onOpenOrbit)
-                        GlassNavChip("ⓘ", "Perfil", false) { onOpenWindow("about") }
-                        GlassNavChip("?", "Soporte", false, onOpenAdvanced)
+                        GlassNavChip("ⓘ", "Acerca de", false) { onOpenWindow("about") }
                     }
                 }
                 Column(
@@ -228,9 +228,9 @@ internal fun InfinityGlassDashboard(
 @Composable
 private fun GlassSidebar(
     sidebarWidth: androidx.compose.ui.unit.Dp,
-    onHome: () -> Unit, onProjects: () -> Unit, onComponents: () -> Unit,
-    onSettings: () -> Unit, onInsights: () -> Unit, onProfile: () -> Unit,
-    onSupport: () -> Unit, onExit: () -> Unit
+    onHome: () -> Unit, onWork: () -> Unit, onCreate: () -> Unit,
+    onGames: () -> Unit, onAllApps: () -> Unit,
+    onSettings: () -> Unit, onAbout: () -> Unit, onPower: () -> Unit
 ) {
     Column(
         Modifier.width(sidebarWidth).fillMaxHeight().background(Color(0xD9081830))
@@ -243,19 +243,20 @@ private fun GlassSidebar(
         Text("BEYOND LIMITS", color = GlassCyan, fontSize = 8.sp, letterSpacing = 1.3.sp)
         Spacer(Modifier.height(16.dp))
         GlassSideItem("⌂", "Inicio", true, onHome)
-        GlassSideItem("▦", "Proyectos", false, onProjects)
-        GlassSideItem("▤", "Componentes", false, onComponents)
+        GlassSideItem("▣", "Trabajo", false, onWork)
+        GlassSideItem("✎", "Creación", false, onCreate)
+        GlassSideItem("🎮", "Juegos", false, onGames)
+        Spacer(Modifier.height(8.dp))
+        GlassSideItem("▦", "Todas las Apps", false, onAllApps)
         GlassSideItem("⚙", "Configuración", false, onSettings)
-        GlassSideItem("◉", "Dynamic Insights", false, onInsights)
-        GlassSideItem("◎", "Perfil", false, onProfile)
-        GlassSideItem("?", "Soporte", false, onSupport)
+        GlassSideItem("ⓘ", "Acerca de", false, onAbout)
         Spacer(Modifier.weight(1f))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
             .background(Color(0x442A76B8)).border(1.dp, GlassLine, RoundedCornerShape(14.dp)).padding(10.dp)) {
             Text("PROJECT INFINITY", color = GlassText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text("Entorno activo", color = GlassGreen, fontSize = 9.sp)
         }
-        GlassSideItem("↩", "Volver al escritorio", false, onExit)
+        GlassSideItem("⏻", "Apagar / Reiniciar", false, onPower)
     }
 }
 
