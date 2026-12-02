@@ -39,7 +39,8 @@ internal data class InfinityConnectPendingEnrollment(
         require(caSha256.matches(Regex("[A-Fa-f0-9]{64}"))) { "Invalid CA fingerprint." }
         require(InfinityConnectIdentityKeyStore.isValidAlias(clientKeyAlias)) { "Invalid client key alias." }
         val url = java.net.URL(enrollmentBaseUrl)
-        require(url.protocol == "https" && url.host.isNotBlank() && url.port in 1..65535 &&
+        val effectivePort = if (url.port == -1) url.defaultPort else url.port
+        require(url.protocol == "https" && url.host.isNotBlank() && effectivePort in 1..65535 &&
             url.userInfo == null && url.query == null && url.ref == null) { "Invalid enrollment URL." }
         require(expiresAtEpochMillis > nowMillis &&
             expiresAtEpochMillis <= nowMillis + 24L * 60 * 60 * 1000 + 60_000) {
