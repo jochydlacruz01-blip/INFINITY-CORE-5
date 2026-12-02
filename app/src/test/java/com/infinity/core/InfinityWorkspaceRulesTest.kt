@@ -125,6 +125,14 @@ class InfinityWorkspaceRulesTest {
     }
 
 
+    @Test fun selectingCurrentWorkspaceDoesNotTriggerAWorkspaceTransition() {
+        assertEquals(false, infinityWorkspaceChangeRequired(1, 1))
+        assertEquals(false, infinityWorkspaceChangeRequired(0, 1))
+        assertEquals(false, infinityWorkspaceChangeRequired(4, 3))
+        assertEquals(true, infinityWorkspaceChangeRequired(1, 2))
+        assertEquals(true, infinityWorkspaceChangeRequired(3, 1))
+    }
+
     @Test fun horizontalWorkspaceSwipeMovesOneSpaceAndStopsAtEdges() {
         assertEquals(2, infinityWorkspaceForHorizontalSwipe(1, -90f, 72f))
         assertEquals(3, infinityWorkspaceForHorizontalSwipe(2, -90f, 72f))
