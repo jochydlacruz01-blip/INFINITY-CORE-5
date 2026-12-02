@@ -92,12 +92,16 @@ internal fun infinityRecoverWindowSnapshot(prefs: SharedPreferences): InfinityWi
         var preserved = false
         if (!primary.isNullOrBlank()) {
             val evidenceKey = infinityNextCorruptWindowEvidenceKey(prefs.all.keys)
-            if (evidenceKey != null) {
-                editor.putString(evidenceKey, primary)
-                preserved = true
-            }
+                ?: return InfinityWindowRecoveryResult(backup!!, true, false)
+            editor.putString(evidenceKey, primary)
+            preserved = true
         }
-        editor.commit()
+        // SharedPreferences commits the evidence and restored snapshot atomically.
+        // If persistence fails, use the validated backup in memory but leave the
+        // unreadable primary untouched for a later recovery attempt.
+        if (!editor.commit()) {
+            return InfinityWindowRecoveryResult(backup!!, true, false)
+        }
         return InfinityWindowRecoveryResult(backup!!, true, preserved)
     }
 
