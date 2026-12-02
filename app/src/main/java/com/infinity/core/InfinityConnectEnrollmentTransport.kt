@@ -101,9 +101,10 @@ internal class InfinityConnectEnrollmentTransport(
                 submit.outputStream.use { it.write(requestBody) }
                 when (val code = submit.responseCode) {
                     202 -> JSONObject(readBounded(submit, MAX_JSON_RESPONSE).toString(Charsets.UTF_8))
-                    // The server may already have committed this exact request before
-                    // Android lost its response. Resolve 409 by fetching and validating
-                    // the existing request below; never create a new device identity.
+                    // HTTP 409 is not proof of acceptance: the server also uses it for
+                    // replay/limit conflicts. Treat it only as a lookup hint. The status
+                    // GET below must prove the exact requestId, deviceId and CSR digest
+                    // before this checkpoint can be treated as pending.
                     409 -> null
                     else -> throw IllegalStateException(
                         "Windows no aceptó el enrolamiento (HTTP $code)."
