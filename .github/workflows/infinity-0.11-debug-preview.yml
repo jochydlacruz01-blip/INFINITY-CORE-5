@@ -1,8 +1,6 @@
 name: PROJECT INFINITY BEYOND LIMITS 0.11 - DEBUG PREVIEW APK
 
 on:
-  # Deliberate manual release-candidate preview only.
-  # Routine source changes must not generate APK artifacts.
   workflow_dispatch:
 
 permissions:
