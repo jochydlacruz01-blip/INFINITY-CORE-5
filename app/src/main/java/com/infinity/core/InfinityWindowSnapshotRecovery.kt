@@ -27,25 +27,34 @@ internal fun infinityIsValidWindowSnapshot(raw: String?): Boolean {
     return try {
         val windows = JSONArray(raw)
         val seenWindowIds = HashSet<String>(windows.length())
+        val allowedKinds = setOf("notes", "files", "apps", "browser", "settings", "about", "terminal", "media", "connect")
         for (index in 0 until windows.length()) {
             val item = windows.optJSONObject(index) ?: return false
-            val id = item.optString("id")
-            val title = item.optString("title")
-            val kind = item.optString("kind")
-            // Window IDs are global identities; duplicates make restore order-dependent
-            // and can cause one workspace to overwrite another workspace's window.
-            if (id.isBlank() || !seenWindowIds.add(id) || title.isBlank()) return false
-            if (kind !in setOf("notes", "files", "apps", "browser", "settings", "about", "terminal", "media", "connect")) return false
-            if (!item.has("x") || !item.has("y") || !item.has("width") || !item.has("height") ||
-                !item.has("workspace") || !item.has("minimized") || !item.has("maximized")) return false
-            val x = item.getInt("x")
-            val y = item.getInt("y")
-            val width = item.getInt("width")
-            val height = item.getInt("height")
-            val workspace = item.getInt("workspace")
+            // Do not coerce malformed JSON values (for example numbers or objects)
+            // into IDs/titles, or fractional geometry into truncated pixel values.
+            val id = item.opt("id") as? String ?: return false
+            val title = item.opt("title") as? String ?: return false
+            val kind = item.opt("kind") as? String ?: return false
+            if (id.isBlank() || id.length > 128 || id.any { it.isISOControl() } ||
+                !seenWindowIds.add(id) || title.isBlank() || title.length > 80) return false
+            if (kind !in allowedKinds) return false
+
+            fun exactInt(name: String): Int? {
+                val number = item.opt(name) as? Number ?: return null
+                val value = number.toDouble()
+                if (!value.isFinite() || value % 1.0 != 0.0 ||
+                    value < Int.MIN_VALUE.toDouble() || value > Int.MAX_VALUE.toDouble()) return null
+                return value.toInt()
+            }
+
+            val x = exactInt("x") ?: return false
+            val y = exactInt("y") ?: return false
+            val width = exactInt("width") ?: return false
+            val height = exactInt("height") ?: return false
+            val workspace = exactInt("workspace") ?: return false
             if (x !in -4096..8192 || y !in -4096..8192 ||
                 width !in 160..8192 || height !in 120..8192 || workspace !in 1..3) return false
-            if (item.get("minimized") !is Boolean || item.get("maximized") !is Boolean) return false
+            if (item.opt("minimized") !is Boolean || item.opt("maximized") !is Boolean) return false
         }
         true
     } catch (_: JSONException) {
