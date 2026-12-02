@@ -31,7 +31,9 @@ internal fun infinityIsValidWindowSnapshot(raw: String?): Boolean {
         val windows = JSONArray(raw)
         if (windows.length() > INFINITY_MAX_PERSISTED_WINDOWS) return false
         val seenWindowIds = HashSet<String>(windows.length())
-        // Keep this allowlist aligned with the window kinds that MainActivity can actually restore.\n        // Accepting an unsupported kind would mark the whole snapshot valid, then silently drop it on startup.\n        val allowedKinds = setOf("files", "notes", "apps", "connect", "settings", "about")
+        // Keep this allowlist aligned with the window kinds that MainActivity can actually restore.
+        // Accepting an unsupported kind would mark the whole snapshot valid, then silently drop it on startup.
+        val allowedKinds = setOf("files", "notes", "apps", "connect", "settings", "about")
         for (index in 0 until windows.length()) {
             val item = windows.optJSONObject(index) ?: return false
             // Do not coerce malformed JSON values (for example numbers or objects)
