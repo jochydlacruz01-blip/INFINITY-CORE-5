@@ -187,16 +187,19 @@ def _is_safe_debug_preview_workflow(path: Path, content: str) -> bool:
     """Allow only the branch-bound, debug-signed INFINITY 0.11 preview artifact."""
     if path.name != DEBUG_PREVIEW_WORKFLOW:
         return False
+    github = "$" + "{GITHUB_REF}"
+    github_sha = "$" + "{GITHUB_SHA}"
+    apksigner = '"' + "$" + "{APKSIGNER}" + '"'
     required = (
         ("on:\n  push:\n    branches:\n      - " + DEBUG_PREVIEW_BRANCH) in content,
         "  workflow_dispatch:" in content,
         "permissions:\n  contents: read" in content,
-        "ref: \${{ github.sha }}" in content,
-        ('test "\${GITHUB_REF}" = "refs/heads/' + DEBUG_PREVIEW_BRANCH + '"') in content,
-        'test "$(git rev-parse HEAD)" = "\${GITHUB_SHA}"' in content,
+        ("ref: " + "$" + "{{ github.sha }}") in content,
+        ('test "' + github + '" = "refs/heads/' + DEBUG_PREVIEW_BRANCH + '"') in content,
+        ('test "$(git rev-parse HEAD)" = "' + github_sha + '"') in content,
         "gradle -PINFINITY_BUILD_FREERDP_NATIVE=true :freerdpCore:externalNativeBuildDebug assembleDebug --stacktrace" in content,
         'APK="app/build/outputs/apk/debug/app-debug.apk"' in content,
-        '"\${APKSIGNER}" verify --verbose --print-certs' in content,
+        (apksigner + " verify --verbose --print-certs") in content,
         "CN=Android Debug" in content,
         all(name in content for name in (
             "libfreerdp-android.so", "libfreerdp3.so", "libfreerdp-client3.so",
