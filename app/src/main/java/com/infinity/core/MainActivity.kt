@@ -1232,11 +1232,16 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                 }
             }
 
-            // Marca del escritorio en tablet, situada sobre el Dock y sin tapar accesos.
+            // La marca acompaña la posición real del Dock: no queda debajo de él
+            // cuando se mueve a la parte inferior ni flota demasiado arriba si está arriba.
             if (maxW >= 600.dp && futuristicDesktop) {
+                val brandBottomPadding = infinityDesktopBrandBottomPaddingDp(
+                    viewportHeightDp = maxH.value,
+                    dockSafeBottomDp = dockSafeBottom
+                )
                 InfinityDesktopBrandBadge(
                     modifier = Modifier.align(Alignment.BottomEnd)
-                        .padding(end = 20.dp, bottom = 104.dp),
+                        .padding(end = 20.dp, bottom = brandBottomPadding.dp),
                     onClick = {
                         startOpen = true
                         search = ""
