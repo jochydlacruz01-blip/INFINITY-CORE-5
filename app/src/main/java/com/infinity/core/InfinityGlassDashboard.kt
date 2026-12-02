@@ -70,6 +70,8 @@ private val GlassGold = Color(0xFFFFC875)
 internal fun InfinityGlassDashboard(
     workspace: Int,
     is24HourClock: Boolean,
+    themeChoice: String,
+    onThemeChange: (String) -> Unit,
     onWorkspaceChange: (Int) -> Unit,
     onOpenWindow: (String) -> Unit,
     onOpenOrbit: () -> Unit,
@@ -77,9 +79,23 @@ internal fun InfinityGlassDashboard(
     onOpenControl: () -> Unit,
     onShowDesktop: () -> Unit
 ) {
+    val themeAccent = when (themeChoice) {
+        "ocean" -> Color(0xFF38BDF8)
+        "violet" -> Color(0xFFA78BFA)
+        "emerald" -> Color(0xFF34D399)
+        "sunset" -> Color(0xFFFB923C)
+        else -> Color(0xFF56DDF5)
+    }
+    val themeBackdrop = when (themeChoice) {
+        "ocean" -> listOf(Color(0xFF061A2B), Color(0xFF0B3A5B), Color(0xFF102B50))
+        "violet" -> listOf(Color(0xFF160D2B), Color(0xFF35205D), Color(0xFF17132F))
+        "emerald" -> listOf(Color(0xFF071F1C), Color(0xFF10483C), Color(0xFF102A35))
+        "sunset" -> listOf(Color(0xFF29130F), Color(0xFF63301F), Color(0xFF28152D))
+        else -> listOf(Color(0xFF071326), Color(0xFF10264A), Color(0xFF160F35))
+    }
     BoxWithConstraints(
         Modifier.fillMaxSize()
-            .background(Brush.linearGradient(listOf(Color(0xFF071326), Color(0xFF10264A), Color(0xFF160F35))))
+            .background(Brush.linearGradient(themeBackdrop))
     ) {
         // Keep the dashboard breakpoints aligned with the desktop shell:
         // landscape phones must remain compact even when their width exceeds 760dp.
@@ -150,6 +166,7 @@ internal fun InfinityGlassDashboard(
                     verticalArrangement = Arrangement.spacedBy(if (large) 16.dp else 13.dp)
                 ) {
                     GlassTopHeader(workspace, onWorkspaceChange, compact, is24HourClock)
+                    GlassThemePicker(themeChoice, themeAccent, onThemeChange, compact)
                     GlassHero(compact, onShowDesktop, expanded = large)
                     if (wide) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -227,6 +244,58 @@ internal fun InfinityGlassDashboard(
                     } else {
                         GlassQuickPanel(Modifier.fillMaxWidth(), onOpenWindow)
                         GlassNoticePanel(Modifier.fillMaxWidth(), onOpenAdvanced)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassThemePicker(
+    selected: String,
+    accent: Color,
+    onSelect: (String) -> Unit,
+    compact: Boolean
+) {
+    val themes = listOf(
+        Triple("midnight", "MIDNIGHT", Color(0xFF56DDF5)),
+        Triple("ocean", "OCEAN", Color(0xFF38BDF8)),
+        Triple("violet", "VIOLET", Color(0xFFA78BFA)),
+        Triple("emerald", "EMERALD", Color(0xFF34D399)),
+        Triple("sunset", "SUNSET", Color(0xFFFB923C))
+    )
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xC9162B49))) {
+        Column(Modifier.fillMaxWidth().padding(if (compact) 10.dp else 13.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("PERSONALIZA TU INFINITY", color = accent, fontSize = 10.sp,
+                    fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
+                Spacer(Modifier.weight(1f))
+                Text(themes.firstOrNull { it.first == selected }?.second ?: "MIDNIGHT",
+                    color = GlassMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                themes.forEach { theme ->
+                    val active = selected == theme.first
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                            .background(if (active) theme.third.copy(alpha = .18f) else Color(0x33203350))
+                            .border(if (active) 1.5.dp else 1.dp,
+                                if (active) theme.third else Color(0x445A789A), RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button) { onSelect(theme.first) }
+                            .semantics { contentDescription = "Seleccionar tema " + theme.second }
+                            .padding(vertical = 8.dp, horizontal = 3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(Modifier.size(if (compact) 16.dp else 20.dp).clip(CircleShape)
+                            .background(theme.third)
+                            .border(if (active) 2.dp else 0.dp, Color.White, CircleShape))
+                        Text(theme.second, color = if (active) Color.White else GlassMuted,
+                            fontSize = if (compact) 7.sp else 8.sp,
+                            fontWeight = if (active) FontWeight.Black else FontWeight.Medium, maxLines = 1)
                     }
                 }
             }
