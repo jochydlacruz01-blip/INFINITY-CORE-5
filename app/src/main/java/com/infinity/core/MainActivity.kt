@@ -928,10 +928,10 @@ LaunchedEffect(workspace) {
                             action = action,
                             icons = records,
                             viewportWidth = with(density) { maxW.toPx() },
-                            itemWidth = 116f * densityValue,
-                            itemHeight = 150f * densityValue,
-                            leftInset = 16f * densityValue,
-                            topInset = 118f * densityValue
+                            itemWidth = desktopMetrics.itemWidthDp * densityValue,
+                            itemHeight = desktopMetrics.itemHeightDp * densityValue,
+                            leftInset = desktopMetrics.leftInsetDp * densityValue,
+                            topInset = desktopMetrics.topInsetDp * densityValue
                         )
                         desktopContextState = plan.nextState
                         prefs.edit()
