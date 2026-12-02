@@ -175,7 +175,8 @@ class InfinityBatch14IconBoundsTest {
     @Test fun liveIconLayoutUsesIntermediateTabletAndExpandedDesktopMetrics() {
         val tablet = infinityDesktopIconLayoutMetrics(962f, 601f, 8, density = 1f)
         assertEquals(118f, tablet.topInsetPx, 0.001f)
-        assertEquals(116f, tablet.itemHeightPx, 0.001f)
+        assertEquals(116f, tablet.itemWidthPx, 0.001f)
+        assertEquals(150f, tablet.itemHeightPx, 0.001f)
 
         val desktop = infinityDesktopIconLayoutMetrics(1440f, 900f, 10, density = 1f)
         assertEquals(132f, desktop.itemWidthPx, 0.001f)
