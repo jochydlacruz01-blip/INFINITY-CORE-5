@@ -132,6 +132,7 @@ internal fun InfinityGlassDashboard(
             if (wide) {
                 GlassSidebar(
                     sidebarWidth = if (large) 224.dp else 194.dp,
+                    accent = themeAccent,
                     onHome = { onWorkspaceChange(workspace) },
                     onWork = { onOpenWindow("files") },
                     onCreate = { onOpenWindow("notes") },
@@ -150,13 +151,13 @@ internal fun InfinityGlassDashboard(
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GlassNavChip("⌂", "Inicio", true) { onWorkspaceChange(workspace) }
-                        GlassNavChip("▣", "Trabajo", false) { onOpenWindow("files") }
-                        GlassNavChip("✎", "Creación", false) { onOpenWindow("notes") }
-                        GlassNavChip("🎮", "Juegos", false) { onOpenWindow("apps") }
-                        GlassNavChip("▦", "Todas las Apps", false) { onOpenWindow("apps") }
-                        GlassNavChip("⚙", "Configuración", false, onOpenControl)
-                        GlassNavChip("ⓘ", "Acerca de", false) { onOpenWindow("about") }
+                        GlassNavChip("⌂", "Inicio", true, themeAccent) { onWorkspaceChange(workspace) }
+                        GlassNavChip("▣", "Trabajo", false, themeAccent) { onOpenWindow("files") }
+                        GlassNavChip("✎", "Creación", false, themeAccent) { onOpenWindow("notes") }
+                        GlassNavChip("🎮", "Juegos", false, themeAccent) { onOpenWindow("apps") }
+                        GlassNavChip("▦", "Todas las Apps", false, themeAccent) { onOpenWindow("apps") }
+                        GlassNavChip("⚙", "Configuración", false, themeAccent, onOpenControl)
+                        GlassNavChip("ⓘ", "Acerca de", false, themeAccent) { onOpenWindow("about") }
                     }
                 }
                 Column(
@@ -232,9 +233,9 @@ internal fun InfinityGlassDashboard(
                         }
                     }
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        GlassWorkspaceChip("PRINCIPAL", workspace == 1) { onWorkspaceChange(1) }
-                        GlassWorkspaceChip("TRABAJO", workspace == 2) { onWorkspaceChange(2) }
-                        GlassWorkspaceChip("PERSONAL", workspace == 3) { onWorkspaceChange(3) }
+                        GlassWorkspaceChip("PRINCIPAL", workspace == 1, themeAccent) { onWorkspaceChange(1) }
+                        GlassWorkspaceChip("TRABAJO", workspace == 2, themeAccent) { onWorkspaceChange(2) }
+                        GlassWorkspaceChip("PERSONAL", workspace == 3, themeAccent) { onWorkspaceChange(3) }
                     }
                     if (wide) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -306,50 +307,51 @@ private fun GlassThemePicker(
 @Composable
 private fun GlassSidebar(
     sidebarWidth: androidx.compose.ui.unit.Dp,
+    accent: Color,
     onHome: () -> Unit, onWork: () -> Unit, onCreate: () -> Unit,
     onGames: () -> Unit, onAllApps: () -> Unit,
     onSettings: () -> Unit, onAbout: () -> Unit, onPower: () -> Unit
 ) {
     Column(
         Modifier.width(sidebarWidth).fillMaxHeight().background(Color(0xD9081830))
-            .border(1.dp, Color(0x553CAFFF)).padding(13.dp),
+            .border(1.dp, accent.copy(alpha = .34f)).padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text("∞", color = GlassCyan, fontSize = 38.sp, fontWeight = FontWeight.Black)
+        Text("∞", color = accent, fontSize = 38.sp, fontWeight = FontWeight.Black)
         Text("PROJECT", color = GlassMuted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
         Text("INFINITY", color = GlassText, fontSize = 21.sp, fontWeight = FontWeight.Black)
-        Text("BEYOND LIMITS", color = GlassCyan, fontSize = 8.sp, letterSpacing = 1.3.sp)
+        Text("BEYOND LIMITS", color = accent, fontSize = 8.sp, letterSpacing = 1.3.sp)
         Spacer(Modifier.height(16.dp))
-        GlassSideItem("⌂", "Inicio", true, onHome)
-        GlassSideItem("▣", "Trabajo", false, onWork)
-        GlassSideItem("✎", "Creación", false, onCreate)
-        GlassSideItem("🎮", "Juegos", false, onGames)
+        GlassSideItem("⌂", "Inicio", true, accent, onHome)
+        GlassSideItem("▣", "Trabajo", false, accent, onWork)
+        GlassSideItem("✎", "Creación", false, accent, onCreate)
+        GlassSideItem("🎮", "Juegos", false, accent, onGames)
         Spacer(Modifier.height(8.dp))
-        GlassSideItem("▦", "Todas las Apps", false, onAllApps)
-        GlassSideItem("⚙", "Configuración", false, onSettings)
-        GlassSideItem("ⓘ", "Acerca de", false, onAbout)
+        GlassSideItem("▦", "Todas las Apps", false, accent, onAllApps)
+        GlassSideItem("⚙", "Configuración", false, accent, onSettings)
+        GlassSideItem("ⓘ", "Acerca de", false, accent, onAbout)
         Spacer(Modifier.weight(1f))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
             .background(Color(0x442A76B8)).border(1.dp, GlassLine, RoundedCornerShape(14.dp)).padding(10.dp)) {
             Text("PROJECT INFINITY", color = GlassText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text("Entorno activo", color = GlassGreen, fontSize = 9.sp)
         }
-        GlassSideItem("⌂", "Volver al escritorio", false, onPower)
+        GlassSideItem("⌂", "Volver al escritorio", false, accent, onPower)
     }
 }
 
 @Composable
-private fun GlassSideItem(icon: String, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun GlassSideItem(icon: String, label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
-            .background(if (selected) Brush.horizontalGradient(listOf(Color(0xCC1269C8), Color(0x6654BFFF))) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
-            .border(if (selected) 1.dp else 0.dp, if (selected) GlassCyan else Color.Transparent, RoundedCornerShape(11.dp))
+            .background(if (selected) Brush.horizontalGradient(listOf(accent.copy(alpha = .82f), accent.copy(alpha = .28f))) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
+            .border(if (selected) 1.dp else 0.dp, if (selected) accent else Color.Transparent, RoundedCornerShape(11.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .padding(horizontal = 10.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(icon, color = if (selected) Color.White else GlassMuted, fontSize = 18.sp)
+        Text(icon, color = if (selected) Color.White else accent.copy(alpha = .82f), fontSize = 18.sp)
         Text(label, color = if (selected) Color.White else GlassMuted, fontSize = 10.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             modifier = Modifier.padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -357,14 +359,14 @@ private fun GlassSideItem(icon: String, label: String, selected: Boolean, onClic
 }
 
 @Composable
-private fun GlassNavChip(icon: String, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun GlassNavChip(icon: String, label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
     Row(Modifier.clip(RoundedCornerShape(10.dp))
-        .background(if (selected) Color(0xFF1265B7) else Color(0x44233D5F))
+        .background(if (selected) accent.copy(alpha = .28f) else Color(0x44233D5F))
         .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(icon, color = GlassCyan, fontSize = 14.sp)
+        Text(icon, color = accent, fontSize = 14.sp)
         Text(label, color = GlassText, fontSize = 9.sp, modifier = Modifier.padding(start = 5.dp), maxLines = 1)
     }
 }
@@ -533,14 +535,14 @@ private fun GlassModuleCard(title: String, subtitle: String, icon: String, tint:
 }
 
 @Composable
-private fun GlassWorkspaceChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun GlassWorkspaceChip(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
     Box(Modifier.clip(RoundedCornerShape(12.dp))
-        .background(if (selected) Color(0x5533BDEB) else Color(0x4420304A))
-        .border(1.dp, if (selected) GlassCyan else GlassLine, RoundedCornerShape(12.dp))
+        .background(if (selected) accent.copy(alpha = .20f) else Color(0x4420304A))
+        .border(1.dp, if (selected) accent else GlassLine, RoundedCornerShape(12.dp))
         .clickable(role = Role.Button, onClick = onClick)
         .semantics { contentDescription = "$label, ${if (selected) "seleccionado" else "no seleccionado"}" }
         .padding(horizontal = 12.dp, vertical = 9.dp)) {
-        Text(label, color = if (selected) GlassCyan else GlassMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = if (selected) accent else GlassMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
     }
 }
 
