@@ -32,7 +32,10 @@ internal fun infinityResolveFocusedWindow(currentId: String?, eligibleIds: List<
 
 /** Dock task list only includes windows belonging to the active workspace. */
 internal fun infinityDockWindowIds(windowIds: List<String>, minimizedById: Map<String, Boolean>): List<String> =
-    windowIds.filter { it in minimizedById.keys }
+    windowIds.asSequence()
+        .filter { it.isNotBlank() && it in minimizedById }
+        .distinct()
+        .toList()
 
 /** Caps task shortcuts so they do not crowd primary Dock actions; overflow remains reachable through ORBIT. */
 internal fun infinityDockVisibleTaskLimit(availableWidthDp: Float): Int = when {
@@ -111,7 +114,10 @@ internal fun infinityDockLabel(title: String, maxLength: Int = 10): String {
 /** Filters desktop window IDs to the requested normalized workspace. */
 internal fun infinityWorkspaceWindowIds(windowIds: List<String>, workspaceById: Map<String, Int>, activeWorkspace: Int): List<String> {
     val target = infinityNormalizeWorkspace(activeWorkspace)
-    return windowIds.filter { id -> workspaceById[id]?.let(::infinityNormalizeWorkspace) == target }
+    return windowIds.asSequence()
+        .filter { it.isNotBlank() && workspaceById[it]?.let(::infinityNormalizeWorkspace) == target }
+        .distinct()
+        .toList()
 }
 
 /** Counts only windows in one workspace, keeping cascade placement independent across spaces. */
