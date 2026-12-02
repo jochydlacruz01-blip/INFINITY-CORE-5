@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,12 +53,26 @@ internal fun InfinityRealDashboard(
     onOpenControl: () -> Unit,
     onShowDesktop: () -> Unit
 ) {
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(
-            start = 14.dp, end = 14.dp, top = 104.dp, bottom = 92.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val layoutClass = infinityDashboardLayoutClass(maxWidth.value)
+        val horizontalPadding = when (layoutClass) {
+            InfinityDashboardLayoutClass.COMPACT_PHONE -> 12.dp
+            InfinityDashboardLayoutClass.TABLET -> 20.dp
+            InfinityDashboardLayoutClass.DESKTOP -> 28.dp
+        }
+        val topPadding = when (layoutClass) {
+            InfinityDashboardLayoutClass.COMPACT_PHONE -> 88.dp
+            InfinityDashboardLayoutClass.TABLET -> 96.dp
+            InfinityDashboardLayoutClass.DESKTOP -> 104.dp
+        }
+        val bottomPadding = if (layoutClass == InfinityDashboardLayoutClass.COMPACT_PHONE) 104.dp else 92.dp
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(
+                start = horizontalPadding, end = horizontalPadding,
+                top = topPadding, bottom = bottomPadding
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         AuroraDashboardHeader(workspace)
 
         Text(
@@ -119,13 +134,22 @@ internal fun InfinityRealDashboard(
         AuroraWorkspaceSwitcher(workspace, onWorkspaceChange)
 
         Text("MÓDULOS PRINCIPALES", color = DashboardCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            DashboardModule("INFINITY", "Información del entorno", "∞", DashboardBlue, Modifier.weight(1f)) { onOpenWindow("about") }
-            DashboardModule("ORBIT", "Estado del sistema", "◉", DashboardViolet, Modifier.weight(1f), onOpenOrbit)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            DashboardModule("CONNECT", "Perfiles y red TCP", "⌁", DashboardCyan, Modifier.weight(1f)) { onOpenWindow("connect") }
-            DashboardModule("ADVANCED", "Privacidad y ajustes", "◇", DashboardGold, Modifier.weight(1f), onOpenAdvanced)
+        if (layoutClass == InfinityDashboardLayoutClass.DESKTOP) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                DashboardModule("INFINITY", "Información del entorno", "∞", DashboardBlue, Modifier.weight(1f)) { onOpenWindow("about") }
+                DashboardModule("ORBIT", "Estado del sistema", "◉", DashboardViolet, Modifier.weight(1f), onOpenOrbit)
+                DashboardModule("CONNECT", "Perfiles y red TCP", "⌁", DashboardCyan, Modifier.weight(1f)) { onOpenWindow("connect") }
+                DashboardModule("ADVANCED", "Privacidad y ajustes", "◇", DashboardGold, Modifier.weight(1f), onOpenAdvanced)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                DashboardModule("INFINITY", "Información del entorno", "∞", DashboardBlue, Modifier.weight(1f)) { onOpenWindow("about") }
+                DashboardModule("ORBIT", "Estado del sistema", "◉", DashboardViolet, Modifier.weight(1f), onOpenOrbit)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                DashboardModule("CONNECT", "Perfiles y red TCP", "⌁", DashboardCyan, Modifier.weight(1f)) { onOpenWindow("connect") }
+                DashboardModule("ADVANCED", "Privacidad y ajustes", "◇", DashboardGold, Modifier.weight(1f), onOpenAdvanced)
+            }
         }
 
         Text("ACCESO RÁPIDO", color = DashboardCyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
@@ -150,6 +174,7 @@ internal fun InfinityRealDashboard(
                 DashboardStatusRow("Seguridad y privacidad", "Controles integrados", DashboardViolet)
                 Text("Los indicadores de hardware y conectividad se muestran en sus módulos reales; no se inventan métricas en el panel de inicio.", color = DashboardMuted, fontSize = 9.sp)
             }
+        }
         }
     }
 }
