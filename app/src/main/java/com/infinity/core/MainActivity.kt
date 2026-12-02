@@ -2091,7 +2091,14 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                     Modifier.then(if (fluentTaskbar || iconPack == "windows11") Modifier.align(Alignment.BottomCenter) else Modifier.align(Alignment.BottomStart))
                         .zIndex(15f)
                         .fillMaxWidth(0.94f)
-                        .widthIn(max = 420.dp)
+                        // The Start surface should feel like a desktop launcher on
+                        // tablets and wide screens, not a phone-sized dialog stretched
+                        // into the center of the reference desktop.
+                        .widthIn(max = when {
+                            maxW >= 1200.dp -> 560.dp
+                            maxW >= 600.dp -> 480.dp
+                            else -> 420.dp
+                        })
                         .padding(bottom = infinityStartPanelBottomPaddingDp(maxH.value, dockSafeBottom).dp)
                         .heightIn(max = infinityStartPanelMaxHeightDp((dockSafeBottom - dockSafeTop).coerceAtLeast(1f)).dp)
                         .animateContentSize()
