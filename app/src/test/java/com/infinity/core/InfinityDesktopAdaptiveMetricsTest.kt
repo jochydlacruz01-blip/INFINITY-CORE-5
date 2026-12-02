@@ -43,7 +43,7 @@ class InfinityDesktopAdaptiveMetricsTest {
         assertFalse(metrics.isCompactPhone)
         assertTrue(metrics.isLargeDesktop)
         assertEquals(132f, metrics.itemWidthDp)
-        assertEquals(224f, metrics.badgeSizeDp)
+        assertEquals(72f, metrics.badgeSizeDp)
     }
 
     @Test
