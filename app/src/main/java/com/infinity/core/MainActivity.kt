@@ -3352,16 +3352,28 @@ private fun openInfinityWindow(
             viewportWidth,
             availableHeight
         )
-        val (windowX, windowY) = infinityInitialWindowPosition(
-            infinityWorkspaceWindowCount(
-                windows.map { it.id },
-                windows.associate { it.id to it.workspace },
-                workspace
-            ),
+        val workspaceWindowIndex = infinityWorkspaceWindowCount(
+            windows.map { it.id },
+            windows.associate { it.id to it.workspace },
+            workspace
+        )
+        val occupiedWindowBounds = windows
+            .filter { it.workspace == workspace }
+            .map { existing ->
+                InfinityWindowBounds(
+                    x = existing.x,
+                    y = existing.y - safeTop,
+                    width = existing.width,
+                    height = existing.height
+                )
+            }
+        val (windowX, windowY) = infinityNonOverlappingWindowPosition(
+            workspaceWindowIndex,
             viewportWidth,
             availableHeight,
             windowWidth,
-            windowHeight
+            windowHeight,
+            occupiedWindowBounds
         )
         windows.add(
             DeskWindow(
