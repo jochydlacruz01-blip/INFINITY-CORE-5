@@ -226,7 +226,8 @@ internal class InfinityConnectEnrollmentTransport(
             InfinityConnectPrivateEndpointPolicy.isAllowedHost(url.host)) {
             "Solo se permite una dirección HTTPS privada/LAN/VPN para enrolamiento."
         }
-        require(url.port in 1..65535)
+        val effectivePort = if (url.port == -1) url.defaultPort else url.port
+        require(effectivePort in 1..65535)
         return url
     }
 
