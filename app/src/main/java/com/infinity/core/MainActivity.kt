@@ -825,19 +825,29 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             }
         }
     }
-    var dockFavorites by remember {
+    // Dock favorites are isolated per workspace. Keep the old global value as
+    // a one-time compatibility fallback for Principal only.
+    var dockFavorites by remember(workspace) {
         mutableStateOf(
-            infinityDockParseFavorites(prefs.getString("dock_favorites", ""))
+            infinityDockParseFavorites(
+                prefs.getString(
+                    "dock_favorites_workspace_$workspace",
+                    if (workspace == 1) prefs.getString("dock_favorites", "") else ""
+                )
+            )
         )
     }
-    LaunchedEffect(installedPackageNames) {
+    LaunchedEffect(installedPackageNames, workspace) {
         val normalized = infinityNormalizeDockPreferences(
             InfinityDockPreferences(favoritePackageNames = dockFavorites),
             installedPackageNames
         ).favoritePackageNames
         if (normalized != dockFavorites) {
             dockFavorites = normalized
-            prefs.edit().putString("dock_favorites", normalized.joinToString("\n")).apply()
+            prefs.edit().putString(
+                "dock_favorites_workspace_$workspace",
+                normalized.joinToString("\n")
+            ).apply()
         }
     }
     fun persistDockFavorites(next: List<String>) {
@@ -846,7 +856,10 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             installedPackageNames
         ).favoritePackageNames
         dockFavorites = normalized
-        prefs.edit().putString("dock_favorites", normalized.joinToString("\n")).apply()
+        prefs.edit().putString(
+            "dock_favorites_workspace_$workspace",
+            normalized.joinToString("\n")
+        ).apply()
     }
 
     fun persistDesktopShortcutPackages(next: List<String>) {
