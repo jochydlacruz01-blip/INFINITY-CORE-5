@@ -19,6 +19,29 @@ class InfinityWorkspaceIsolationPackTest {
     }
 
     @Test
+    fun dockTasksIgnoreBlankUnknownAndDuplicateWindowIds() {
+        assertEquals(
+            listOf("files_1", "notes_1"),
+            infinityDockWindowIds(
+                listOf("files_1", "", "files_1", "unknown", "notes_1"),
+                mapOf("files_1" to false, "notes_1" to true)
+            )
+        )
+    }
+
+    @Test
+    fun workspaceWindowListRemovesDuplicateAndBlankIds() {
+        assertEquals(
+            listOf("files_1", "notes_1"),
+            infinityWorkspaceWindowIds(
+                listOf("files_1", "", "files_1", "notes_1"),
+                workspaceById,
+                1
+            )
+        )
+    }
+
+    @Test
     fun minimizeAllCannotAffectWindowsOutsideActiveWorkspace() {
         assertEquals(setOf("files_2", "apps_2"), infinityWorkspaceMinimizeTargets(ids, workspaceById, 2))
         assertEquals(setOf("connect_3"), infinityWorkspaceMinimizeTargets(ids, workspaceById, 3))
