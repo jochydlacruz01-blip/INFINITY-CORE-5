@@ -63,4 +63,43 @@ class InfinityDesktopAdaptiveMetricsTest {
             assertTrue(metrics.itemHeightDp.isFinite())
         }
     }
+
+    @Test
+    fun everyViewportClassProducesFinitePositiveGeometry() {
+        val viewports = listOf(
+            320f to 640f,
+            599f to 900f,
+            600f to 900f,
+            899f to 419f,
+            900f to 420f,
+            1024f to 768f,
+            1199f to 800f,
+            1200f to 800f,
+            1920f to 1080f
+        )
+        viewports.forEach { (width, height) ->
+            val metrics = infinityDesktopAdaptiveMetrics(width, height)
+            listOf(
+                metrics.itemWidthDp, metrics.itemHeightDp,
+                metrics.leftInsetDp, metrics.topInsetDp,
+                metrics.rightInsetDp, metrics.bottomInsetDp,
+                metrics.horizontalGapDp, metrics.verticalGapDp,
+                metrics.tileWidthDp, metrics.tilePaddingDp,
+                metrics.badgeSizeDp
+            ).forEach { value ->
+                assertTrue("Invalid metric $value for $width x $height", value.isFinite() && value > 0f)
+            }
+        }
+    }
+
+    @Test
+    fun breakpointTransitionsAreDeterministic() {
+        assertTrue(infinityDesktopAdaptiveMetrics(599f, 900f).isCompactPhone)
+        assertFalse(infinityDesktopAdaptiveMetrics(600f, 900f).isCompactPhone)
+        assertTrue(infinityDesktopAdaptiveMetrics(899f, 419f).isCompactPhone)
+        assertFalse(infinityDesktopAdaptiveMetrics(900f, 420f).isCompactPhone)
+        assertFalse(infinityDesktopAdaptiveMetrics(1199f, 800f).isLargeDesktop)
+        assertTrue(infinityDesktopAdaptiveMetrics(1200f, 800f).isLargeDesktop)
+    }
+
 }
