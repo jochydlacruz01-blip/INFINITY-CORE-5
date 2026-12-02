@@ -40,6 +40,20 @@ class InfinityDesktopAdaptiveMetricsTest {
     }
 
     @Test
+    fun compactLandscapeReclaimsVerticalSpaceForDesktopGrid() {
+        val landscape = infinityDesktopAdaptiveMetrics(844f, 390f)
+        val portrait = infinityDesktopAdaptiveMetrics(393f, 852f)
+
+        assertTrue(landscape.isCompactPhone)
+        assertEquals(76f, landscape.topInsetDp)
+        assertEquals(76f, landscape.bottomInsetDp)
+        assertEquals(96f, landscape.itemHeightDp)
+        assertEquals(100f, portrait.topInsetDp)
+        assertEquals(104f, portrait.bottomInsetDp)
+        assertEquals(108f, portrait.itemHeightDp)
+    }
+
+    @Test
     fun tabletKeepsIntermediateDesktopGeometry() {
         val metrics = infinityDesktopAdaptiveMetrics(962f, 601f)
 
