@@ -833,11 +833,26 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
     }
 
     fun launchApp(packageName: String) {
-        try {
-            context.packageManager.getLaunchIntentForPackage(packageName)?.let {
-                context.startActivity(it)
-            }
-        } catch (_: Exception) { }
+        val launchIntent = runCatching {
+            context.packageManager.getLaunchIntentForPackage(packageName)
+        }.getOrNull()
+        if (launchIntent == null) {
+            android.widget.Toast.makeText(
+                context,
+                "Esta aplicación ya no está disponible para abrirse.",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        runCatching {
+            context.startActivity(launchIntent)
+        }.onFailure {
+            android.widget.Toast.makeText(
+                context,
+                "No se pudo abrir la aplicación. Comprueba que siga instalada.",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     MaterialTheme(
