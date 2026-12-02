@@ -407,17 +407,17 @@ private fun Infinity08App(resumeSignal: Int) {
     }
 
     // Dock preferences are independent from the five desktop color themes.
-    var dockScale by remember { mutableFloatStateOf(infinityNormalizeDockPreferences(
-        InfinityDockPreferences(dockScale = prefs.getFloat("dock_scale", 1f))
+    var dockScale by remember(workspace) { mutableFloatStateOf(infinityNormalizeDockPreferences(
+        InfinityDockPreferences(dockScale = prefs.getFloat("dock_scale_workspace_$workspace", prefs.getFloat("dock_scale", 1f)))
     ).dockScale) }
-    var dockIconScale by remember { mutableFloatStateOf(infinityNormalizeDockPreferences(
-        InfinityDockPreferences(iconScale = prefs.getFloat("dock_icon_scale", 1f))
+    var dockIconScale by remember(workspace) { mutableFloatStateOf(infinityNormalizeDockPreferences(
+        InfinityDockPreferences(iconScale = prefs.getFloat("dock_icon_scale_workspace_$workspace", prefs.getFloat("dock_icon_scale", 1f)))
     ).iconScale) }
-    var dockTransparency by remember { mutableFloatStateOf(infinityNormalizeDockPreferences(
-        InfinityDockPreferences(transparency = prefs.getFloat("dock_transparency", 0.12f))
+    var dockTransparency by remember(workspace) { mutableFloatStateOf(infinityNormalizeDockPreferences(
+        InfinityDockPreferences(transparency = prefs.getFloat("dock_transparency_workspace_$workspace", prefs.getFloat("dock_transparency", 0.12f)))
     ).transparency) }
-    var dockSpacing by remember { mutableFloatStateOf(infinityNormalizeDockPreferences(
-        InfinityDockPreferences(itemSpacingDp = prefs.getFloat("dock_spacing", 8f))
+    var dockSpacing by remember(workspace) { mutableFloatStateOf(infinityNormalizeDockPreferences(
+        InfinityDockPreferences(itemSpacingDp = prefs.getFloat("dock_spacing_workspace_$workspace", prefs.getFloat("dock_spacing", 8f)))
     ).itemSpacingDp) }
     var dockScrollEnabled by remember(workspace) { mutableStateOf(prefs.getBoolean("dock_scroll_enabled_workspace_$workspace", prefs.getBoolean("dock_scroll_enabled", true))) }
     var dockIndicatorsEnabled by remember(workspace) { mutableStateOf(prefs.getBoolean("dock_indicators_enabled_workspace_$workspace", prefs.getBoolean("dock_indicators_enabled", true))) }
@@ -2965,7 +2965,7 @@ Spacer(Modifier.height(14.dp))
                             value = dockScale,
                             onValueChange = {
                                 dockScale = it
-                                prefs.edit().putFloat("dock_scale", it).apply()
+                                prefs.edit().putFloat("dock_scale_workspace_$workspace", it).apply()
                             },
                             valueRange = 0.75f..1.25f
                         )
@@ -2974,7 +2974,7 @@ Spacer(Modifier.height(14.dp))
                             value = dockIconScale,
                             onValueChange = {
                                 dockIconScale = it
-                                prefs.edit().putFloat("dock_icon_scale", it).apply()
+                                prefs.edit().putFloat("dock_icon_scale_workspace_$workspace", it).apply()
                             },
                             valueRange = 0.75f..1.35f
                         )
@@ -2983,7 +2983,7 @@ Spacer(Modifier.height(14.dp))
                             value = dockTransparency,
                             onValueChange = {
                                 dockTransparency = it
-                                prefs.edit().putFloat("dock_transparency", it).apply()
+                                prefs.edit().putFloat("dock_transparency_workspace_$workspace", it).apply()
                             },
                             valueRange = 0f..0.45f
                         )
@@ -2992,7 +2992,7 @@ Spacer(Modifier.height(14.dp))
                             value = dockSpacing,
                             onValueChange = {
                                 dockSpacing = it
-                                prefs.edit().putFloat("dock_spacing", it).apply()
+                                prefs.edit().putFloat("dock_spacing_workspace_$workspace", it).apply()
                             },
                             valueRange = 2f..18f
                         )
