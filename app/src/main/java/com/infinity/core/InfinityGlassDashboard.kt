@@ -114,18 +114,20 @@ internal fun InfinityGlassDashboard(
                 center = glowCenter
             )
         }
+        var selectedSection by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("Inicio") }
         Row(Modifier.fillMaxSize()) {
             if (wide) {
                 GlassSidebar(
                     sidebarWidth = if (large) 224.dp else 194.dp,
-                    onHome = onShowDesktop,
-                    onWork = { onOpenWindow("files") },
-                    onCreate = { onOpenWindow("notes") },
-                    onGames = { onOpenWindow("apps") },
-                    onAllApps = { onOpenWindow("apps") },
-                    onSettings = onOpenControl,
-                    onAbout = { onOpenWindow("about") },
-                    onPower = onShowDesktop
+                    selectedSection = selectedSection,
+                    onHome = { selectedSection = "Inicio"; onShowDesktop() },
+                    onWork = { selectedSection = "Trabajo"; onOpenWindow("files") },
+                    onCreate = { selectedSection = "Creación"; onOpenWindow("notes") },
+                    onGames = { selectedSection = "Juegos"; onOpenWindow("apps") },
+                    onAllApps = { selectedSection = "Todas las Apps"; onOpenWindow("apps") },
+                    onSettings = { selectedSection = "Configuración"; onOpenControl() },
+                    onAbout = { selectedSection = "Acerca de"; onOpenWindow("about") },
+                    onPower = { selectedSection = "Inicio"; onShowDesktop() }
                 )
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -136,13 +138,13 @@ internal fun InfinityGlassDashboard(
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GlassNavChip("⌂", "Inicio", true, onShowDesktop)
-                        GlassNavChip("▣", "Trabajo", false) { onOpenWindow("files") }
-                        GlassNavChip("✎", "Creación", false) { onOpenWindow("notes") }
-                        GlassNavChip("🎮", "Juegos", false) { onOpenWindow("apps") }
-                        GlassNavChip("▦", "Todas las Apps", false) { onOpenWindow("apps") }
-                        GlassNavChip("⚙", "Configuración", false, onOpenControl)
-                        GlassNavChip("ⓘ", "Acerca de", false) { onOpenWindow("about") }
+                        GlassNavChip("⌂", "Inicio", selectedSection == "Inicio") { selectedSection = "Inicio"; onShowDesktop() }
+                        GlassNavChip("▣", "Trabajo", selectedSection == "Trabajo") { selectedSection = "Trabajo"; onOpenWindow("files") }
+                        GlassNavChip("✎", "Creación", selectedSection == "Creación") { selectedSection = "Creación"; onOpenWindow("notes") }
+                        GlassNavChip("🎮", "Juegos", selectedSection == "Juegos") { selectedSection = "Juegos"; onOpenWindow("apps") }
+                        GlassNavChip("▦", "Todas las Apps", selectedSection == "Todas las Apps") { selectedSection = "Todas las Apps"; onOpenWindow("apps") }
+                        GlassNavChip("⚙", "Configuración", selectedSection == "Configuración") { selectedSection = "Configuración"; onOpenControl() }
+                        GlassNavChip("ⓘ", "Acerca de", selectedSection == "Acerca de") { selectedSection = "Acerca de"; onOpenWindow("about") }
                     }
                 }
                 if (large) {
@@ -290,6 +292,7 @@ internal fun InfinityGlassDashboard(
 @Composable
 private fun GlassSidebar(
     sidebarWidth: androidx.compose.ui.unit.Dp,
+    selectedSection: String,
     onHome: () -> Unit, onWork: () -> Unit, onCreate: () -> Unit,
     onGames: () -> Unit, onAllApps: () -> Unit,
     onSettings: () -> Unit, onAbout: () -> Unit, onPower: () -> Unit
@@ -309,21 +312,21 @@ private fun GlassSidebar(
         Text("INFINITY", color = GlassText, fontSize = 21.sp, fontWeight = FontWeight.Black)
         Text("BEYOND LIMITS", color = GlassCyan, fontSize = 8.sp, letterSpacing = 1.3.sp)
         Spacer(Modifier.height(16.dp))
-        GlassSideItem("⌂", "Inicio", true, onHome)
-        GlassSideItem("▣", "Trabajo", false, onWork)
-        GlassSideItem("✎", "Creación", false, onCreate)
-        GlassSideItem("🎮", "Juegos", false, onGames)
+        GlassSideItem("⌂", "Inicio", selectedSection == "Inicio", onHome)
+        GlassSideItem("▣", "Trabajo", selectedSection == "Trabajo", onWork)
+        GlassSideItem("✎", "Creación", selectedSection == "Creación", onCreate)
+        GlassSideItem("🎮", "Juegos", selectedSection == "Juegos", onGames)
         Spacer(Modifier.height(8.dp))
-        GlassSideItem("▦", "Todas las Apps", false, onAllApps)
-        GlassSideItem("⚙", "Configuración", false, onSettings)
-        GlassSideItem("ⓘ", "Acerca de", false, onAbout)
+        GlassSideItem("▦", "Todas las Apps", selectedSection == "Todas las Apps", onAllApps)
+        GlassSideItem("⚙", "Configuración", selectedSection == "Configuración", onSettings)
+        GlassSideItem("ⓘ", "Acerca de", selectedSection == "Acerca de", onAbout)
         Spacer(Modifier.weight(1f))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
             .background(Color(0x442A76B8)).border(1.dp, GlassLine, RoundedCornerShape(14.dp)).padding(10.dp)) {
             Text("PROJECT INFINITY", color = GlassText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text("Entorno activo", color = GlassGreen, fontSize = 9.sp)
         }
-        GlassSideItem("⚙", "Centro de control", false, onSettings)
+        GlassSideItem("⚙", "Centro de control", selectedSection == "Configuración", onSettings)
     }
 }
 
