@@ -100,4 +100,25 @@ class InfinityDesktopViewportPlacementTest {
             infinityDesktopViewportPlacement(emptyList(), 300f, 400f)
         )
     }
+    @Test fun extremeFiniteViewportAndCellMetricsStayBounded() {
+        val result = infinityDesktopViewportPlacement(
+            listOf("a", "b", "c"),
+            Float.MAX_VALUE, Float.MAX_VALUE,
+            itemWidth = Float.MAX_VALUE,
+            itemHeight = Float.MAX_VALUE,
+            leftInset = Float.MAX_VALUE,
+            topInset = Float.MAX_VALUE,
+            rightInset = Float.MAX_VALUE,
+            bottomInset = Float.MAX_VALUE,
+            horizontalGap = Float.MAX_VALUE,
+            verticalGap = Float.MAX_VALUE
+        )
+
+        assertTrue(result.positions.values.all {
+            it.x.isFinite() && it.y.isFinite() &&
+                it.x in 0f..1_000_000f && it.y in 0f..1_000_000f
+        })
+        assertEquals(3, result.positions.size + result.overflowIds.size)
+    }
+
 }
