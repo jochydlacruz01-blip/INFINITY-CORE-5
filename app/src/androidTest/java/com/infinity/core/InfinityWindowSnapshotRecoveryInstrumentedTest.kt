@@ -87,6 +87,7 @@ class InfinityWindowSnapshotRecoveryInstrumentedTest {
         assertEquals("[]", prefs.getString(INFINITY_SAVED_WINDOWS_KEY, null))
         assertEquals(corruptBackup, prefs.getString(INFINITY_VALID_WINDOWS_BACKUP_KEY, null))
         assertEquals(corruptPrimary, prefs.getString("saved_windows_recovery_backup", null))
+        assertEquals(corruptBackup, prefs.getString("saved_windows_recovery_backup_2", null))
         assertFalse(infinityIsValidWindowSnapshot(prefs.getString(INFINITY_VALID_WINDOWS_BACKUP_KEY, null)))
     }
 
