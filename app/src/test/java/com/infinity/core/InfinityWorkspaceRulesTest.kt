@@ -124,6 +124,22 @@ class InfinityWorkspaceRulesTest {
         assertEquals(1, infinityWorkspaceWindowCount(ids, workspaces, 3))
     }
 
+
+    @Test fun horizontalWorkspaceSwipeMovesOneSpaceAndStopsAtEdges() {
+        assertEquals(2, infinityWorkspaceForHorizontalSwipe(1, -90f, 72f))
+        assertEquals(3, infinityWorkspaceForHorizontalSwipe(2, -90f, 72f))
+        assertEquals(2, infinityWorkspaceForHorizontalSwipe(3, 90f, 72f))
+        assertEquals(1, infinityWorkspaceForHorizontalSwipe(2, 90f, 72f))
+        assertNull(infinityWorkspaceForHorizontalSwipe(1, 90f, 72f))
+        assertNull(infinityWorkspaceForHorizontalSwipe(3, -90f, 72f))
+    }
+
+    @Test fun horizontalWorkspaceSwipeIgnoresShortOrInvalidGestures() {
+        assertNull(infinityWorkspaceForHorizontalSwipe(1, -40f, 72f))
+        assertNull(infinityWorkspaceForHorizontalSwipe(2, Float.NaN, 72f))
+        assertNull(infinityWorkspaceForHorizontalSwipe(2, -90f, 0f))
+    }
+
     @Test fun workspaceWindowFilterNormalizesWorkspaceAndPreservesOrder() {
         assertEquals(listOf("b", "d"), infinityWorkspaceWindowIds(listOf("a", "b", "c", "d"), mapOf("a" to 1, "b" to 2, "c" to 3, "d" to 2), 2))
         assertEquals(listOf("a"), infinityWorkspaceWindowIds(listOf("a", "b"), mapOf("a" to 0, "b" to 3), 1))
