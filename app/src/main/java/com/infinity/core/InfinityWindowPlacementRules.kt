@@ -106,3 +106,51 @@ internal fun infinityGestureDeltaToDp(deltaPx: Float, density: Float): Float {
     val safeDensity = density.takeIf { it.isFinite() && it > 0f } ?: 1f
     return safeDelta / safeDensity
 }
+
+/**
+ * Finds the first reachable placement that does not cover an existing window.
+ * Existing bounds and the returned point use viewport-local dp coordinates.
+ */
+internal fun infinityNonOverlappingWindowPosition(
+    index: Int,
+    viewportWidth: Float,
+    viewportHeight: Float,
+    windowWidth: Float,
+    windowHeight: Float,
+    occupied: List<InfinityWindowBounds>,
+    gap: Float = 18f
+): Pair<Float, Float> {
+    val safeWidth = viewportWidth.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val safeHeight = viewportHeight.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val safeWindowWidth = windowWidth.takeIf { it.isFinite() && it > 0f }?.coerceAtMost(safeWidth) ?: safeWidth
+    val safeWindowHeight = windowHeight.takeIf { it.isFinite() && it > 0f }?.coerceAtMost(safeHeight) ?: safeHeight
+    val safeGap = gap.takeIf { it.isFinite() && it >= 0f } ?: 0f
+    val maxX = (safeWidth - safeWindowWidth).coerceAtLeast(0f)
+    val maxY = (safeHeight - safeWindowHeight).coerceAtLeast(0f)
+    val base = infinityInitialWindowPosition(index, safeWidth, safeHeight, safeWindowWidth, safeWindowHeight)
+    val stepX = (safeWindowWidth + safeGap).coerceAtLeast(1f)
+    val stepY = (safeWindowHeight + safeGap).coerceAtLeast(1f)
+    val columns = (maxX / stepX).toInt() + 1
+    val rows = (maxY / stepY).toInt() + 1
+    val candidates = buildList {
+        add(base)
+        for (row in 0..rows) {
+            for (column in 0..columns) {
+                add((column * stepX).coerceAtMost(maxX) to (row * stepY).coerceAtMost(maxY))
+            }
+        }
+    }.distinct()
+
+    fun overlaps(x: Float, y: Float): Boolean = occupied.any { bounds ->
+        if (!bounds.x.isFinite() || !bounds.y.isFinite() ||
+            !bounds.width.isFinite() || !bounds.height.isFinite() ||
+            bounds.width <= 0f || bounds.height <= 0f
+        ) return@any false
+        x < bounds.x + bounds.width + safeGap &&
+            x + safeWindowWidth + safeGap > bounds.x &&
+            y < bounds.y + bounds.height + safeGap &&
+            y + safeWindowHeight + safeGap > bounds.y
+    }
+
+    return candidates.firstOrNull { (x, y) -> !overlaps(x, y) } ?: base
+}
