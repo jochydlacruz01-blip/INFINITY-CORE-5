@@ -33,3 +33,10 @@ internal fun infinityStartPanelBottomPaddingDp(
 /** Caps the Start panel to the space above the Dock while preserving a small top margin. */
 internal fun infinityStartPanelMaxHeightDp(dockSafeBottomDp: Float): Float =
     if (dockSafeBottomDp.isFinite()) (dockSafeBottomDp - 24f).coerceAtLeast(1f) else 1f
+
+
+/** Small/compact phone layouts must keep Dock scrolling even if the desktop preference is off. */
+internal fun infinityDockMustScroll(viewportWidthDp: Float, viewportHeightDp: Float): Boolean {
+    if (!viewportWidthDp.isFinite() || !viewportHeightDp.isFinite()) return true
+    return viewportWidthDp < 600f || (viewportHeightDp < 420f && viewportWidthDp < 1100f)
+}
