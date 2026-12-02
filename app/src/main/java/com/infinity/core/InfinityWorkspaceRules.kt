@@ -111,6 +111,20 @@ internal fun infinityDockLabel(title: String, maxLength: Int = 10): String {
     else clean.take(limit - 1).trimEnd().uppercase(java.util.Locale.ROOT) + "…"
 }
 
+
+/** Resolves a horizontal desktop swipe without allowing navigation beyond the three workspaces. */
+internal fun infinityWorkspaceForHorizontalSwipe(
+    activeWorkspace: Int,
+    horizontalDistancePx: Float,
+    thresholdPx: Float
+): Int? {
+    if (!horizontalDistancePx.isFinite() || !thresholdPx.isFinite() || thresholdPx <= 0f) return null
+    if (kotlin.math.abs(horizontalDistancePx) < thresholdPx) return null
+    val active = infinityNormalizeWorkspace(activeWorkspace)
+    val target = if (horizontalDistancePx < 0f) active + 1 else active - 1
+    return target.takeIf { it in 1..3 }
+}
+
 /** Filters desktop window IDs to the requested normalized workspace. */
 internal fun infinityWorkspaceWindowIds(windowIds: List<String>, workspaceById: Map<String, Int>, activeWorkspace: Int): List<String> {
     val target = infinityNormalizeWorkspace(activeWorkspace)
