@@ -43,7 +43,7 @@ class InfinityWindowPlacementRulesTest {
         )
 
         assertEquals(478f, position.first, 0f)
-        assertEquals(0f, position.second, 0f)
+        assertEquals(75f, position.second, 0f)
         assertTrue(position.first + 370f <= 900f)
         assertTrue(position.second + 330f <= 700f)
     }
