@@ -31,6 +31,32 @@ class InfinityDashboardLayoutRulesTest {
     }
 
     @Test
+    fun shortLandscapeCompactDashboardReclaimsVerticalSpace() {
+        assertEquals(
+            InfinityDashboardVerticalInsets(64f, 72f),
+            infinityDashboardVerticalInsets(InfinityDashboardLayoutClass.COMPACT_PHONE, 412f)
+        )
+        assertEquals(
+            InfinityDashboardVerticalInsets(88f, 104f),
+            infinityDashboardVerticalInsets(InfinityDashboardLayoutClass.COMPACT_PHONE, 420f)
+        )
+    }
+
+    @Test
+    fun tabletAndDesktopKeepTheirEstablishedDashboardInsets() {
+        assertEquals(InfinityDashboardVerticalInsets(96f, 92f), infinityDashboardVerticalInsets(InfinityDashboardLayoutClass.TABLET, 700f))
+        assertEquals(InfinityDashboardVerticalInsets(104f, 92f), infinityDashboardVerticalInsets(InfinityDashboardLayoutClass.DESKTOP, 900f))
+    }
+
+    @Test
+    fun invalidHeightDoesNotTriggerShortLandscapeInsets() {
+        assertEquals(
+            InfinityDashboardVerticalInsets(88f, 104f),
+            infinityDashboardVerticalInsets(InfinityDashboardLayoutClass.COMPACT_PHONE, Float.NaN)
+        )
+    }
+
+    @Test
     fun invalidWidthFallsBackToCompactLayout() {
         assertEquals(InfinityDashboardLayoutClass.COMPACT_PHONE, infinityDashboardLayoutClass(Float.NaN))
         assertEquals(InfinityDashboardLayoutClass.COMPACT_PHONE, infinityDashboardLayoutClass(Float.POSITIVE_INFINITY))
