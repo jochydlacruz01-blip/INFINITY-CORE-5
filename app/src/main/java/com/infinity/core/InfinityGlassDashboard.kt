@@ -35,6 +35,8 @@ import java.util.Date
 import java.text.SimpleDateFormat
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
