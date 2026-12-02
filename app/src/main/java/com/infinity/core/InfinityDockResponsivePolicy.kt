@@ -43,3 +43,16 @@ internal fun infinityDockMustScroll(viewportWidthDp: Float, viewportHeightDp: Fl
     if (!viewportWidthDp.isFinite() || !viewportHeightDp.isFinite()) return true
     return viewportWidthDp < 600f || (viewportHeightDp < 420f && viewportWidthDp < 1100f)
 }
+ 
+
+/** Keeps the tablet brand badge above the Dock regardless of its configured edge. */
+internal fun infinityDesktopBrandBottomPaddingDp(
+    viewportHeightDp: Float,
+    dockSafeBottomDp: Float,
+    gapDp: Float = 16f
+): Float {
+    val viewport = viewportHeightDp.takeIf { it.isFinite() && it > 0f } ?: return gapDp.coerceAtLeast(0f)
+    val dockTop = dockSafeBottomDp.takeIf { it.isFinite() }?.coerceIn(0f, viewport) ?: (viewport - 112f).coerceAtLeast(0f)
+    val gap = gapDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 16f
+    return (viewport - dockTop + gap).coerceIn(gap, viewport)
+}
