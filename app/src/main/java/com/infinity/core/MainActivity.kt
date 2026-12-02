@@ -728,10 +728,15 @@ private fun Infinity08App(resumeSignal: Int) {
         infinityCommitWindowSnapshot(prefs, array.toString())
     }
 
-    var focusedWindowId by remember {
+    // Window focus is local to each workspace. Keep legacy focus only for
+    // Principal so restoring an old install cannot steal focus in Trabajo/Personal.
+    var focusedWindowId by remember(workspace) {
         mutableStateOf(
             infinityResolveRestoredWindowFocus(
-                prefs.getString("focused_window_id", null),
+                prefs.getString(
+                    "focused_window_id_workspace_$workspace",
+                    if (workspace == 1) prefs.getString("focused_window_id", null) else null
+                ),
                 windows.map { it.id },
                 windows.associate { it.id to it.workspace },
                 windows.filter { it.minimized }.map { it.id }.toSet(),
@@ -739,10 +744,11 @@ private fun Infinity08App(resumeSignal: Int) {
             )
         )
     }
-    LaunchedEffect(focusedWindowId) {
+    LaunchedEffect(focusedWindowId, workspace) {
         val id = focusedWindowId
-        if (id == null) prefs.edit().remove("focused_window_id").apply()
-        else prefs.edit().putString("focused_window_id", id).apply()
+        val key = "focused_window_id_workspace_$workspace"
+        if (id == null) prefs.edit().remove(key).apply()
+        else prefs.edit().putString(key, id).apply()
     }
 
     // Every activation path must update both logical focus and visual z-order.
