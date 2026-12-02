@@ -177,8 +177,12 @@ internal fun infinityDesktopIconLayoutMetrics(
     val adaptive = infinityDesktopAdaptiveMetrics(width / safeDensity, fullHeight / safeDensity)
     val gapX = adaptive.horizontalGapDp * safeDensity
     val gapY = adaptive.verticalGapDp * safeDensity
+    // Keep the metric strictly positive even when the incoming viewport is invalid.
+    // For a valid viewport, preserve the adaptive inset unless the safe area is shorter.
     val top = (adaptive.topInsetDp * safeDensity)
         .coerceAtMost((safeHeight - 1f).coerceAtLeast(0f))
+        .takeIf { it.isFinite() && it > 0f }
+        ?: minOf(1f, safeHeight)
     val preferredWidth = adaptive.itemWidthDp * safeDensity
     val preferredHeight = adaptive.itemHeightDp * safeDensity
     val columns = (((width + gapX) / (preferredWidth + gapX)).toInt())
