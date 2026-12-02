@@ -218,6 +218,8 @@ class InfinityWorkspaceRulesTest {
         assertEquals(240f, infinityNormalizeWindowDimension(10f, 370f, 240f, 900f), 0f)
         assertEquals(900f, infinityNormalizeWindowDimension(1200f, 370f, 240f, 900f), 0f)
         assertEquals(330f, infinityNormalizeWindowDimension(Float.POSITIVE_INFINITY, 330f, 180f, 900f), 0f)
+        assertEquals(900f, infinityNormalizeWindowDimension(Float.NaN, 2000f, 240f, 900f), 0f)
+        assertEquals(240f, infinityNormalizeWindowDimension(Float.NaN, -50f, 240f, 900f), 0f)
     }
 
     @Test fun closingFocusedWindowMovesFocusToMostRecentVisibleWindowInSameWorkspace() {
