@@ -24,8 +24,14 @@ internal fun infinityDesktopAdaptiveMetrics(
     viewportWidthDp: Float,
     viewportHeightDp: Float
 ): InfinityDesktopAdaptiveMetrics {
-    val compactPhone = viewportWidthDp.isFinite() && viewportWidthDp >= 1f && viewportWidthDp < 600f
-    val largeDesktop = viewportWidthDp.isFinite() && viewportWidthDp >= 1200f
+    val hasValidViewport = viewportWidthDp.isFinite() && viewportHeightDp.isFinite() &&
+        viewportWidthDp >= 1f && viewportHeightDp >= 1f
+    // A phone in landscape can be wider than 600dp; use its short height as
+    // an additional signal so the desktop shell does not switch to tablet sizing.
+    val compactPhone = hasValidViewport && (
+        viewportWidthDp < 600f || (viewportHeightDp < 420f && viewportWidthDp < 900f)
+    )
+    val largeDesktop = hasValidViewport && viewportWidthDp >= 1200f
     return if (compactPhone) {
         InfinityDesktopAdaptiveMetrics(
             isCompactPhone = true,
