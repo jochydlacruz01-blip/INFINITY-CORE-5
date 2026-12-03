@@ -144,4 +144,17 @@ class InfinityAuroraWindowManagerTest {
         assertTrue(backing.first { it.id == "files-w1" }.minimized)
         assertFalse(backing.first { it.id == "notes-w2" }.minimized)
     }
+
+    @Test fun focusRaisesOnlyTheMatchingWorkspaceWhenLegacyIdsAreDuplicated() {
+        val firstWorkspace = DeskWindow("legacy-notes", "Notes one", "notes", 10f, 20f, workspace = 1)
+        val secondWorkspace = DeskWindow("legacy-notes", "Notes two", "notes", 50f, 60f, workspace = 2)
+        val backing = mutableListOf(firstWorkspace, secondWorkspace, DeskWindow("files-w1", "Files", "files", 0f, 0f))
+        val manager = InfinityAuroraWindowManager(backing)
+
+        assertTrue(manager.focus("legacy-notes", workspace = 1))
+
+        assertEquals(listOf(secondWorkspace, DeskWindow("files-w1", "Files", "files", 0f, 0f), firstWorkspace), backing)
+        assertEquals(1, backing.count { it.workspace == 1 && it.id == "legacy-notes" })
+        assertEquals(1, backing.count { it.workspace == 2 && it.id == "legacy-notes" })
+    }
 }
