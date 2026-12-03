@@ -86,3 +86,13 @@ internal fun infinityNotificationFeedUpdate(current: List<InfinityNotification>,
 /** Derives a truthful notification-listener state from Android permission and service connection. */
 internal fun infinityNotificationAccessEnabled(granted: Boolean, connected: Boolean): Boolean =
     granted && connected
+
+
+/** Marks one notification read without changing feed order or other entries. */
+internal fun infinityNotificationMarkRead(
+    current: List<InfinityNotification>,
+    key: String
+): List<InfinityNotification> =
+    if (key.isBlank()) current else current.map { item ->
+        if (item.key == key) item.copy(isRead = true) else item
+    }
