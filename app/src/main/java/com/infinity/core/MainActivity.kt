@@ -1168,45 +1168,31 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                 )
                 Spacer(Modifier.height(9.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    (1..3).forEach { targetWorkspace ->
-                        val selected = workspace == targetWorkspace
-                        Box(
-                            Modifier
-                                .widthIn(min = 48.dp)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (selected) accent.copy(alpha = .20f)
-                                    else Color(0x55101D30)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (selected) accent.copy(alpha = .72f)
-                                    else Color.White.copy(alpha = .14f),
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .selectable(selected = selected, role = Role.RadioButton) {
-                                    switchWorkspace(targetWorkspace)
-                                }
-                                .semantics { contentDescription = infinityWorkspaceAccessibilityLabel(targetWorkspace) }
-                                .padding(horizontal = 11.dp, vertical = 7.dp)
-                        ) {
-                            Text(
-                                "0$targetWorkspace",
-                                color = if (selected) accent else Color.White.copy(alpha = .76f),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accent.copy(alpha = .16f))
+                            .border(1.dp, accent.copy(alpha = .48f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            infinityWorkspaceDisplayName(workspace).uppercase(Locale.ROOT),
+                            color = accent,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            maxLines = 1
+                        )
                     }
                     Text(
-                        "ESPACIOS",
+                        "DESLIZA PARA CAMBIAR DE ESPACIO",
                         color = InfinityMuted,
                         fontSize = 8.sp,
-                        letterSpacing = 1.sp
+                        letterSpacing = .7.sp,
+                        maxLines = 1
                     )
                 }
             }
