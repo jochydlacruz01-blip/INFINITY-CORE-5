@@ -291,7 +291,7 @@ private fun GlassLargeDashboardLayout(
             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(15.dp)
         ) {
-            GlassTopHeader(workspace, onWorkspaceChange, compact = false, is24HourClock, themeAccent)
+            GlassTopHeader(workspace, onWorkspaceChange, compact = false, is24HourClock = is24HourClock, accent = themeAccent)
             GlassThemePicker(themeChoice, themeAccent, onThemeChange, compact = false)
             GlassHero(compact = false, onOpenDesktop = onShowDesktop, accent = themeAccent, expanded = true)
             Text("APLICACIONES Y ESPACIOS", color = themeAccent, fontSize = 10.sp,
