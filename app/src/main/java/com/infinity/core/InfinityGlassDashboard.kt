@@ -334,8 +334,8 @@ private fun GlassSidebar(
     onSettings: () -> Unit, onAbout: () -> Unit, onPower: () -> Unit
 ) {
     Column(
-        Modifier.width(sidebarWidth).fillMaxHeight().background(Color(0xD9081830))
-            .border(1.dp, accent.copy(alpha = .34f)).padding(13.dp),
+        Modifier.width(sidebarWidth).fillMaxHeight().verticalScroll(rememberScrollState())
+            .background(Color(0xD9081830)).border(1.dp, accent.copy(alpha = .34f)).padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text("∞", color = accent, fontSize = 38.sp, fontWeight = FontWeight.Black)
@@ -351,7 +351,7 @@ private fun GlassSidebar(
         GlassSideAssetItem(R.drawable.aplicaciones, "Todas las Apps", false, accent, onAllApps)
         GlassSideAssetItem(R.drawable.configuracion, "Configuración", false, accent, onSettings)
         GlassSideItem("ⓘ", "Acerca de", false, accent, onAbout)
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
             .background(Color(0x442A76B8)).border(1.dp, GlassLine, RoundedCornerShape(14.dp)).padding(10.dp)) {
             Text("PROJECT INFINITY", color = GlassText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
