@@ -90,6 +90,64 @@ public sealed class LocalEnrollmentCertificateAuthority
         return authority.Export(X509ContentType.Cert);
     }
 
+    /// <summary>Creates a short-lived challenge signed by the machine-stored CA key.</summary>
+    public static (PairingChallengeV1.Challenge Challenge, byte[] CaCertificateDer) CreatePairingChallenge(
+        Guid companionDeviceId,
+        long? issuedAtUnixMs = null)
+    {
+        EnsureElevatedAdministrator();
+        if (companionDeviceId == Guid.Empty)
+            throw new ArgumentException("Companion device ID must be a non-empty UUID.", nameof(companionDeviceId));
+        using var authority = LoadAuthority();
+        ValidateAuthority(authority, requirePrivateKey: true);
+        var caDer = authority.Export(X509ContentType.Cert);
+        using var signingKey = authority.GetECDsaPrivateKey()
+            ?? throw new CryptographicException("The local enrollment CA signing key is unavailable.");
+        var challenge = PairingChallengeV1.Create(
+            signingKey,
+            companionDeviceId,
+            caDer,
+            issuedAtUnixMs ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        return (challenge, caDer);
+    }
+
+    /// <summary>
+    /// Creates a locator signed by the same local CA and cryptographically bound to a live V1 challenge.
+    /// The Tailscale DNS name is only a locator; the TLS certificate pin and client certificate remain
+    /// the authentication identities. No secret or private key is encoded in the descriptor.
+    /// </summary>
+    public static byte[] CreatePairingConnectionDescriptor(
+        PairingChallengeV1.Challenge challenge,
+        string tailscaleDnsName,
+        int port,
+        X509Certificate2 serverCertificate)
+    {
+        EnsureElevatedAdministrator();
+        ArgumentNullException.ThrowIfNull(challenge);
+        ArgumentNullException.ThrowIfNull(serverCertificate);
+        using var authority = LoadAuthority();
+        ValidateAuthority(authority, requirePrivateKey: true);
+        using var authorityPublicKey = authority.GetECDsaPublicKey()
+            ?? throw new CryptographicException("The local enrollment CA public key is unavailable.");
+        var authorityDer = authority.Export(X509ContentType.Cert);
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (!Guid.TryParseExact(challenge.CompanionDeviceId, "D", out var companionId) ||
+            !PairingChallengeV1.Verify(challenge, authorityPublicKey, authorityDer, companionId, now))
+            throw new CryptographicException("The pairing challenge is invalid, expired or not signed by this local CA.");
+        if (!CertificatePinning.IsUsableServerCertificate(serverCertificate))
+            throw new CryptographicException("The configured TLS server certificate is invalid or lacks server-authentication usage.");
+        var normalizedHost = PairingConnectionDescriptorV2.NormalizeDnsHost(tailscaleDnsName)
+            ?? throw new CryptographicException("A valid Tailscale MagicDNS hostname ending in .ts.net is required.");
+        using var signingKey = authority.GetECDsaPrivateKey()
+            ?? throw new CryptographicException("The local enrollment CA signing key is unavailable.");
+        return PairingConnectionDescriptorV2.Create(
+            signingKey,
+            challenge,
+            normalizedHost,
+            port,
+            CertificatePinning.ComputeSha256Pin(serverCertificate));
+    }
+
     public static IssuedClientCertificate IssueClientCertificate(
         ReadOnlyMemory<byte> encodedCsr,
         string deviceId)
@@ -219,6 +277,7 @@ public sealed class LocalEnrollmentCertificateAuthority
         {
             using var signingKey = certificate.GetECDsaPrivateKey()
                 ?? throw new CryptographicException("The enrollment CA private key is unavailable.");
+            ValidateNonExportablePrivateKey(signingKey);
             var challenge = RandomNumberGenerator.GetBytes(32);
             var signature = signingKey.SignData(challenge, HashAlgorithmName.SHA384);
             try
@@ -232,6 +291,16 @@ public sealed class LocalEnrollmentCertificateAuthority
                 CryptographicOperations.ZeroMemory(signature);
             }
         }
+    }
+
+    internal static void ValidateNonExportablePrivateKey(ECDsa privateKey)
+    {
+        // Windows Companion must never accept a software key whose export policy permits
+        // private-key extraction. The CA is machine-scoped and used only for local signing.
+        if (privateKey is not ECDsaCng cngKey ||
+            cngKey.Key.ExportPolicy != CngExportPolicies.None)
+            throw new CryptographicException(
+                "The INFINITY enrollment CA private key must be a non-exportable Windows CNG key.");
     }
 
     private static X509Store OpenMachinePersonalStore(OpenFlags flags)
