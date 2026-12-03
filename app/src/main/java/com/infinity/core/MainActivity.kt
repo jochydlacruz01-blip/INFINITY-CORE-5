@@ -390,6 +390,30 @@ private fun Infinity08App(resumeSignal: Int) {
     var selectedFolder by remember {
         mutableStateOf(prefs.getString("selected_folder_uri", null)?.let(Uri::parse))
     }
+    var selectedFolderPersisted by remember { mutableStateOf(selectedFolder != null) }
+
+    // Preferences may outlive Android's URI grant. Reconcile saved access on
+    // startup and whenever the app resumes from system settings.
+    LaunchedEffect(resumeSignal, selectedFolder, selectedFolderPersisted) {
+        val savedRoot = selectedFolder
+        if (savedRoot != null && selectedFolderPersisted) {
+            val hasReadGrant = runCatching {
+                context.contentResolver.persistedUriPermissions.any {
+                    it.uri == savedRoot && it.isReadPermission
+                }
+            }.getOrDefault(false)
+            if (!hasReadGrant) {
+                prefs.edit().remove("selected_folder_uri").apply()
+                selectedFolder = null
+                selectedFolderPersisted = false
+                Toast.makeText(
+                    context,
+                    "El permiso de la carpeta fue revocado. Selecciona de nuevo una ubicación.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
     // Custom wallpapers are isolated by workspace. Preserve the legacy image
     // only for Principal; never leak it into Trabajo or Personal.
     var wallpaperUri by remember(workspace) {
@@ -591,19 +615,23 @@ private fun Infinity08App(resumeSignal: Int) {
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
+            val previousRoot = selectedFolder
             val persisted = try {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or
                         Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
-                true
+                context.contentResolver.persistedUriPermissions.any {
+                    it.uri == uri && it.isReadPermission
+                }
             } catch (_: SecurityException) {
                 false
             }
-            // Keep the grant usable for this session, but never store a URI
-            // that Android did not allow the app to persist across restarts.
+
+            // Persist the new root before releasing the previous grant.
             selectedFolder = uri
+            selectedFolderPersisted = persisted
             if (persisted) {
                 prefs.edit().putString("selected_folder_uri", uri.toString()).apply()
             } else {
@@ -613,6 +641,33 @@ private fun Infinity08App(resumeSignal: Int) {
                     "Acceso temporal: Android no permitió guardar el permiso. Selecciona la carpeta de nuevo al reiniciar.",
                     Toast.LENGTH_LONG
                 ).show()
+            }
+
+            // Do not release an old URI if a wallpaper preference still uses it.
+            if (previousRoot != null && previousRoot != uri) {
+                val wallpaperUris = buildSet {
+                    prefs.getString("wallpaper_uri", null)?.let { add(it) }
+                    (1..3).forEach { id ->
+                        prefs.getString("wallpaper_uri_workspace_$id", null)?.let { add(it) }
+                    }
+                }
+                if (previousRoot.toString() !in wallpaperUris) {
+                    val oldGrant = runCatching {
+                        context.contentResolver.persistedUriPermissions.firstOrNull {
+                            it.uri == previousRoot
+                        }
+                    }.getOrNull()
+                    if (oldGrant != null) {
+                        val flags =
+                            (if (oldGrant.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                                (if (oldGrant.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+                        if (flags != 0) {
+                            runCatching {
+                                context.contentResolver.releasePersistableUriPermission(previousRoot, flags)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
