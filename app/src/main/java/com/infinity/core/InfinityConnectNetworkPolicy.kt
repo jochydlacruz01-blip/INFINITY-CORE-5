@@ -63,10 +63,9 @@ internal fun infinityActiveVpnRoute(context: Context): InfinityConnectVpnRoute? 
     return try {
         val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return null
-        val vpnNetwork = manager.allNetworks.firstOrNull { network ->
-            manager.getNetworkCapabilities(network)
-                ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-        } ?: return null
+        val vpnNetwork = manager.activeNetwork ?: return null
+        val capabilities = manager.getNetworkCapabilities(vpnNetwork)
+        if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true) return null
         InfinityConnectVpnRoute(
             resolve = { host -> vpnNetwork.getByName(host) },
             bindSocket = { socket -> vpnNetwork.bindSocket(socket) }
