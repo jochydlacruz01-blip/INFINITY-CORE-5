@@ -34,7 +34,9 @@ import java.util.Locale
 import java.util.Date
 import java.text.SimpleDateFormat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -106,6 +108,8 @@ internal fun InfinityGlassDashboard(
         val displayMetrics = infinityDesktopAdaptiveMetrics(maxWidth.value, maxHeight.value)
         val dashboardLayout = infinityDashboardLayoutClass(maxWidth.value, maxHeight.value)
         val compact = dashboardLayout == InfinityDashboardLayoutClass.COMPACT_PHONE
+        val dashboardScrollState = rememberScrollState()
+        val dashboardScope = rememberCoroutineScope()
         // Match the dashboard's tested 900dp desktop breakpoint: mid-size tablets
         // keep the compact navigation instead of receiving a desktop sidebar.
         val wide = dashboardLayout == InfinityDashboardLayoutClass.DESKTOP
@@ -147,7 +151,12 @@ internal fun InfinityGlassDashboard(
                     onAllApps = { onOpenWindow("apps") },
                     onSettings = onOpenControl,
                     onAbout = { onOpenWindow("about") },
-                    onPower = onShowDesktop
+                    onPower = onShowDesktop,
+                    onConnect = { onOpenWindow("connect") },
+                    onRemote = { onOpenWindow("connect") },
+                    onSpaces = { onWorkspaceChange(if (workspace >= 3) 1 else workspace + 1) },
+                    onSecurity = onOpenAdvanced,
+                    onAi = { dashboardScope.launch { dashboardScrollState.animateScrollTo(dashboardScrollState.maxValue) } }
                 )
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -159,6 +168,13 @@ internal fun InfinityGlassDashboard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         GlassNavChip("⌂", "Inicio", true, themeAccent) { onWorkspaceChange(workspace) }
+                        GlassNavChip("▣", "Escritorios", false, themeAccent, onShowDesktop)
+                        GlassNavChip("⌁", "Conectar", false, themeAccent) { onOpenWindow("connect") }
+                        GlassNavChip("◉", "Remoto", false, themeAccent) { onOpenWindow("connect") }
+                        GlassNavChip("▤", "Archivos", false, themeAccent) { onOpenWindow("files") }
+                        GlassNavChip("▦", "Espacios", false, themeAccent) { onWorkspaceChange(if (workspace >= 3) 1 else workspace + 1) }
+                        GlassNavChip("⬡", "Seguridad", false, themeAccent, onOpenAdvanced)
+                        GlassNavChip("✧", "INFINITY AI", false, themeAccent) { dashboardScope.launch { dashboardScrollState.animateScrollTo(dashboardScrollState.maxValue) } }
                         GlassNavChip("▣", "Trabajo", false, themeAccent) { onOpenWindow("files") }
                         GlassNavChip("✎", "Creación", false, themeAccent) { onOpenWindow("notes") }
                         GlassNavChip("🎮", "Juegos", false, themeAccent) { onOpenWindow("apps") }
@@ -168,7 +184,7 @@ internal fun InfinityGlassDashboard(
                     }
                 }
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    Modifier.fillMaxSize().verticalScroll(dashboardScrollState)
                         .padding(horizontal = when { compact -> 12.dp; large -> 28.dp; else -> 20.dp })
                         .padding(top = when { large -> 22.dp; wide -> 16.dp; else -> 10.dp }, bottom = if (large) 112.dp else 104.dp),
                     verticalArrangement = Arrangement.spacedBy(if (large) 16.dp else 13.dp)
@@ -335,7 +351,9 @@ private fun GlassSidebar(
     accent: Color,
     onHome: () -> Unit, onWork: () -> Unit, onCreate: () -> Unit,
     onGames: () -> Unit, onAllApps: () -> Unit,
-    onSettings: () -> Unit, onAbout: () -> Unit, onPower: () -> Unit
+    onSettings: () -> Unit, onAbout: () -> Unit, onPower: () -> Unit,
+    onConnect: () -> Unit, onRemote: () -> Unit, onSpaces: () -> Unit,
+    onSecurity: () -> Unit, onAi: () -> Unit
 ) {
     Column(
         Modifier.width(sidebarWidth).fillMaxHeight().verticalScroll(rememberScrollState())
@@ -350,6 +368,13 @@ private fun GlassSidebar(
         GlassSideAssetItem(R.drawable.inicio, "Inicio", true, accent, onHome)
         GlassSideAssetItem(R.drawable.archivos, "Trabajo", false, accent, onWork)
         GlassSideAssetItem(R.drawable.notas, "Creación", false, accent, onCreate)
+        GlassSideItem("▣", "Escritorios", false, accent, onPower)
+        GlassSideItem("⌁", "Conectar", false, accent, onConnect)
+        GlassSideItem("◉", "Remoto · desactivado", false, accent, onRemote)
+        GlassSideAssetItem(R.drawable.archivos, "Archivos", false, accent, onWork)
+        GlassSideItem("▦", "Espacios", false, accent, onSpaces)
+        GlassSideItem("⬡", "Seguridad", false, accent, onSecurity)
+        GlassSideItem("✧", "INFINITY AI", false, accent, onAi)
         GlassSideItem("🎮", "Juegos", false, accent, onGames)
         Spacer(Modifier.height(8.dp))
         GlassSideAssetItem(R.drawable.aplicaciones, "Todas las Apps", false, accent, onAllApps)
