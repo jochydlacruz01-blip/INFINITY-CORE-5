@@ -774,7 +774,8 @@ private fun Infinity08App(resumeSignal: Int) {
     // Windows are drawn in list order, so changing only focusedWindowId can leave
     // an ORBIT/Dock-restored window visually underneath a later overlapping window.
     fun focusWindowToFront(windowId: String) {
-        if (auroraWindowManager.focus(windowId)) focusedWindowId = windowId
+        // A stale callback from another workspace must never reorder or steal its focus.
+        if (auroraWindowManager.focus(windowId, workspace)) focusedWindowId = windowId
     }
 
     fun closeDesktopWindow(windowId: String) {
