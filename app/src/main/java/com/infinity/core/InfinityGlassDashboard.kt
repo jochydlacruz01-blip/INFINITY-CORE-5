@@ -451,7 +451,12 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
             Text("Tu centro de operaciones", color = GlassText, fontSize = if (compact) 17.sp else 22.sp,
                 fontWeight = FontWeight.Bold)
             Text("Un entorno. Todos tus dispositivos.", color = GlassMuted, fontSize = 9.sp)
-            Text("CLIMA LOCAL · DATOS METEOROLÓGICOS NO CONFIGURADOS", color = GlassMuted, fontSize = 7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val weather = rememberInfinityWeatherSnapshot()
+            Text(
+                weather?.let { "SANTO DOMINGO · ${it.temperatureC}°C · ${it.condition}" }
+                    ?: "SANTO DOMINGO · CLIMA NO DISPONIBLE",
+                color = GlassMuted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
         }
         val clockNow = produceState(initialValue = Date()) {
             while (true) {
@@ -708,10 +713,14 @@ private fun GlassConnectionsPanel(modifier: Modifier, onOpenConnect: (String) ->
         Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("CONEXIONES Y TRANSFERENCIAS", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Black)
             Text("Conexión privada", color = GlassText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text("Consulta el emparejamiento desde INFINITY CONNECT.", color = GlassMuted, fontSize = 8.sp)
+            val network = rememberInfinityNetworkSnapshot()
+            Text(network.summary, color = GlassMuted, fontSize = 8.sp)
+            GlassConnectionStatusRow("Internet", network.internetLabel, if (network.validated) GlassGreen else GlassGold)
+            GlassConnectionStatusRow("Wi-Fi", network.wifiLabel, if (network.wifiConnected) GlassGreen else GlassMuted)
+            GlassConnectionStatusRow("VPN privada", network.vpnLabel, if (network.vpnActive) GlassGreen else GlassMuted)
             GlassConnectionStatusRow("Escritorio remoto", "DESACTIVADO", GlassGold)
             GlassConnectionStatusRow("Transferencias remotas", "DESACTIVADAS", GlassGold)
-            Text("No se habilitan funciones remotas sin validación de seguridad.", color = GlassMuted, fontSize = 8.sp)
+            Text("El estado remoto requiere sesión CONNECT validada; la red activa no implica emparejamiento.", color = GlassMuted, fontSize = 8.sp)
             OutlinedButton(onClick = { onOpenConnect("connect") }, modifier = Modifier.fillMaxWidth()) {
                 Text("ABRIR INFINITY CONNECT →", fontSize = 9.sp)
             }
