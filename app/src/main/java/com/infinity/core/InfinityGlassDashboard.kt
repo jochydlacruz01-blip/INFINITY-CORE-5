@@ -100,8 +100,11 @@ internal fun InfinityGlassDashboard(
         // Keep the dashboard breakpoints aligned with the desktop shell:
         // landscape phones must remain compact even when their width exceeds 760dp.
         val displayMetrics = infinityDesktopAdaptiveMetrics(maxWidth.value, maxHeight.value)
-        val compact = displayMetrics.isCompactPhone
-        val wide = maxWidth >= 760.dp && !compact
+        val dashboardLayout = infinityDashboardLayoutClass(maxWidth.value, maxHeight.value)
+        val compact = dashboardLayout == InfinityDashboardLayoutClass.COMPACT_PHONE
+        // Match the dashboard's tested 900dp desktop breakpoint: mid-size tablets
+        // keep the compact navigation instead of receiving a desktop sidebar.
+        val wide = dashboardLayout == InfinityDashboardLayoutClass.DESKTOP
         val large = displayMetrics.isLargeDesktop
         // Capa de estrellas determinista y ligera: añade profundidad al fondo
         // sin cargar bitmaps grandes ni penalizar dispositivos Android modestos.
