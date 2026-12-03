@@ -224,11 +224,7 @@ internal class InfinityConnectSessionSupervisorService : Service() {
     }
 
     private fun buildNotification(message: String): Notification {
-        val builder = if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION") Notification.Builder(this)
-        }
+        val builder = Notification.Builder(this, CHANNEL_ID)
         return builder.setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle("INFINITY CONNECT")
             .setContentText(message)
@@ -238,12 +234,10 @@ internal class InfinityConnectSessionSupervisorService : Service() {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Sesión remota INFINITY", NotificationManager.IMPORTANCE_LOW)
-            )
-        }
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Sesión remota INFINITY", NotificationManager.IMPORTANCE_LOW)
+        )
     }
 
     override fun onDestroy() {
@@ -308,7 +302,7 @@ internal object InfinityConnectSessionSupervisorRuntime {
             }
             val intent = Intent(context, InfinityConnectSessionSupervisorService::class.java)
             try {
-                if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent) else context.startService(intent)
+                context.startForegroundService(intent)
             } catch (failure: RuntimeException) {
                 if (active == null) {
                     current.compareAndSet(config, null)
@@ -356,7 +350,7 @@ internal object InfinityConnectSessionSupervisorRuntime {
             val intent = Intent(context, InfinityConnectSessionSupervisorService::class.java)
                 .setAction(InfinityConnectSessionSupervisorService.ACTION_REVOKE)
             try {
-                if (active == null && Build.VERSION.SDK_INT >= 26) {
+                if (active == null) {
                     context.startForegroundService(intent)
                 } else {
                     context.startService(intent)

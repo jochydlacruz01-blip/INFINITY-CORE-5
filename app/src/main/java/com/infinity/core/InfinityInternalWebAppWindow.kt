@@ -29,12 +29,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 internal fun InfinityInternalWebAppWindow(
     packageName: String,
     url: String,
-    modifier: Modifier = Modifier.fillMaxSize()
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val safeUrl = remember(url) { infinityValidateInternalAppWebUrl(url) }
+    val contentModifier = modifier.fillMaxSize()
     if (safeUrl == null) {
-        Box(modifier, contentAlignment = Alignment.Center) {
+        Box(contentModifier, contentAlignment = Alignment.Center) {
             Text("Esta aplicación ya no ofrece una superficie interna segura.", color = MaterialTheme.colorScheme.onSurface)
         }
         return
@@ -77,6 +78,6 @@ internal fun InfinityInternalWebAppWindow(
     }
     AndroidView(
         factory = { webView },
-        modifier = modifier
+        modifier = contentModifier
     )
 }

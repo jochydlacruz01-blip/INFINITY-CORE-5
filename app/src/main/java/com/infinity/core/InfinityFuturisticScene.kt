@@ -20,8 +20,8 @@ import kotlin.math.min
  */
 @Composable
 internal fun InfinityFuturisticScene(
-    backgroundPreset: String = "interstellar",
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    backgroundPreset: String = "interstellar"
 ) {
     Box(modifier = modifier) {
         Canvas(Modifier.fillMaxSize()) {

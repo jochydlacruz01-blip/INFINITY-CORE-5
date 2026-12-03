@@ -1,5 +1,6 @@
 package com.infinity.core
 
+import android.annotation.SuppressLint
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
 import android.content.Context
@@ -37,6 +38,7 @@ private const val CONNECT_ENROLLMENT_PREFS = "infinity_connect_enrollment"
 private const val CONNECT_CLIENT_KEY_ALIAS = "infinity-connect-client-v1"
 
 /** User-mediated CSR export, certificate-chain installation and real mTLS identity verification. */
+@SuppressLint("ApplySharedPref") // Revocation markers must be durable before reporting their state.
 @Composable
 internal fun InfinityConnectEnrollmentPanel(
     onRemoteAuthorizationChanged: (InfinityConnectRemoteAuthorization?) -> Unit = {}
