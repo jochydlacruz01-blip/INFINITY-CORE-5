@@ -1,6 +1,8 @@
 package com.infinity.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class InfinityWindowSnapshotRecoveryRulesTest {
@@ -17,5 +19,40 @@ class InfinityWindowSnapshotRecoveryRulesTest {
         assertEquals(true, infinityCanPersistWindowRecovery(null, null))
         assertEquals(true, infinityCanPersistWindowRecovery("", null))
         assertEquals(true, infinityCanPersistWindowRecovery("   ", null))
+    }
+
+    private fun snapshot(kind: String, extra: String = ""): String =
+        """[{"id":"window_1","title":"Browser","kind":"$kind","x":24,"y":100,"width":370,"height":330,"minimized":false,"workspace":2,"maximized":false$extra}]"""
+
+    @Test fun validInternalAppWindowRequiresItsMatchingPackageIdentity() {
+        val packageName = "com.example.browser"
+        val kind = infinityInternalAppWindowKind(packageName)
+        assertTrue(
+            infinityIsValidWindowSnapshot(
+                snapshot(kind, ""","appPackageName":"$packageName"""")
+            )
+        )
+    }
+
+    @Test fun internalAppWindowWithoutPackageIdentityIsRejected() {
+        val kind = infinityInternalAppWindowKind("com.example.browser")
+        assertFalse(infinityIsValidWindowSnapshot(snapshot(kind)))
+    }
+
+    @Test fun internalAppWindowWithMismatchedPackageIdentityIsRejected() {
+        val kind = infinityInternalAppWindowKind("com.example.browser")
+        assertFalse(
+            infinityIsValidWindowSnapshot(
+                snapshot(kind, ""","appPackageName":"com.example.other"""")
+            )
+        )
+    }
+
+    @Test fun ordinaryWindowCannotSmuggleAnAppPackageIdentity() {
+        assertFalse(
+            infinityIsValidWindowSnapshot(
+                snapshot("notes", ""","appPackageName":"com.example.browser"""")
+            )
+        )
     }
 }
