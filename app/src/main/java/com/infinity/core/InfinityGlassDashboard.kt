@@ -319,6 +319,7 @@ private fun GlassLargeDashboardLayout(
             Modifier.width(292.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            InfinityReferenceSystemTray(Modifier.fillMaxWidth())
             GlassSystemCard(Modifier.fillMaxWidth(), onOpenOrbit, themeAccent)
             GlassQuickPanel(Modifier.fillMaxWidth(), onOpenWindow, themeAccent)
             GlassNoticePanel(Modifier.fillMaxWidth(), onOpenAdvanced, themeAccent)
