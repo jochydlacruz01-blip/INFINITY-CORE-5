@@ -941,7 +941,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
         else darkColorScheme(primary = accent)
     ) {
         BoxWithConstraints(
-            Modifier.fillMaxSize().pointerInput(workspace) {
+            Modifier.fillMaxSize().testTag("infinity-desktop-root").pointerInput(workspace) {
                 var horizontalTravel = 0f
                 var switched = false
                 val switchThreshold = 72.dp.toPx()
@@ -1210,6 +1210,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                                     switchWorkspace(targetWorkspace)
                                 }
                                 .semantics { contentDescription = infinityWorkspaceAccessibilityLabel(targetWorkspace) }
+                                .testTag("infinity-workspace-selector-$targetWorkspace")
                                 .padding(horizontal = 11.dp, vertical = 7.dp)
                         ) {
                             Text(
@@ -4056,6 +4057,7 @@ private fun Infinity08Window(
             .width(win.width.dp)
             .height(win.height.dp)
             .testTag("infinity-window-${win.kind}")
+            .testTag("infinity-window-${win.kind}-${win.workspace}")
             .animateContentSize()
              .shadow(26.dp, RoundedCornerShape(windowRadius))
             .background(windowSurface, RoundedCornerShape(windowRadius))
