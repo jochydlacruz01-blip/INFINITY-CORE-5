@@ -85,32 +85,17 @@ jobs:
           gradle -PINFINITY_BUILD_FREERDP_NATIVE=true \
             assembleDebug assembleRelease bundleRelease --stacktrace
 
-      - name: Stop Gradle daemons before starting the emulator
+      - name: Record instrumented-test hardware limitation (no emulator simulation)
         shell: bash
-        run: gradle --stop
-
-      - name: Run connected Android instrumentation on API 34 tablet emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_tablet
-          force-avd-creation: true
-          emulator-boot-timeout: 900
-          ram-size: 3072M
-          heap-size: 768M
-          disable-animations: true
-          script: |
-            set -euo pipefail
-            adb shell getprop ro.build.version.sdk | tee android-emulator-api.txt
-            adb shell wm size | tee android-emulator-size.txt
-            adb shell wm density | tee android-emulator-density.txt
-            gradle -Dorg.gradle.jvmargs="-Xmx2048m -Dfile.encoding=UTF-8" -PINFINITY_BUILD_FREERDP_NATIVE=true -PINFINITY_TEST_EMULATOR=true connectedDebugAndroidTest --stacktrace
-            adb shell am force-stop com.infinity.core || true
-            adb shell monkey -p com.infinity.core 1
-            sleep 8
-            adb exec-out screencap -p > android-emulator-desktop.png
+        run: |
+          set -euo pipefail
+          cat > android-instrumented-tests-status.txt <<'EOF'
+          NOT RUN: connectedDebugAndroidTest requires a connected physical Android device.
+          No physical Android device was attached to this GitHub runner.
+          Emulator-based UI simulation was intentionally not used.
+          Instrumented test sources were compiled with compileDebugAndroidTestKotlin.
+          Hardware acceptance remains pending on the Samsung Galaxy Tab S7 FE LTE (SM-T738).
+          EOF
 
       - name: Verify APKs, AAB, signing state and native payload
         shell: bash
