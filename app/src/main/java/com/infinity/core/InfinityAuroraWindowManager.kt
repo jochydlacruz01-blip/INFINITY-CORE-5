@@ -21,8 +21,11 @@ internal data class DeskWindow(
 internal class InfinityAuroraWindowManager(
     private val windows: MutableList<DeskWindow>
 ) {
-    fun focus(windowId: String): Boolean {
-        val target = windows.firstOrNull { it.id == windowId && !it.minimized } ?: return false
+    fun focus(windowId: String, workspace: Int? = null): Boolean {
+        val target = windows.firstOrNull {
+            it.id == windowId && !it.minimized &&
+                (workspace == null || it.workspace == infinityNormalizeWorkspace(workspace))
+        } ?: return false
         val ordered = infinityRaiseWindowAfterManipulation(windows.toList(), target) { it.id }
         if (ordered.map { it.id } != windows.map { it.id }) {
             windows.clear()
