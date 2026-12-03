@@ -126,7 +126,7 @@ internal fun InfinityGlassDashboard(
                 GlassSidebar(
                     sidebarWidth = if (large) 224.dp else 194.dp,
                     accent = themeAccent,
-                    onHome = { onWorkspaceChange(workspace) },
+                    onHome = { dashboardScope.launch { dashboardScrollState.animateScrollTo(0) } },
                     onWork = { onWorkspaceChange(2) },
                     onCreate = { onOpenWindow("notes") },
                     onGames = { onOpenWindow("apps") },
@@ -149,7 +149,7 @@ internal fun InfinityGlassDashboard(
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GlassNavChip("⌂", "Inicio", true, themeAccent) { onWorkspaceChange(workspace) }
+                        GlassNavChip("⌂", "Inicio", true, themeAccent) { dashboardScope.launch { dashboardScrollState.animateScrollTo(0) } }
                         GlassNavChip("▣", "Escritorios", false, themeAccent, onShowDesktop)
                         GlassNavChip("⌁", "Conectar", false, themeAccent) { onOpenWindow("connect") }
                         GlassNavChip("◉", "Remoto", false, themeAccent) { onOpenWindow("connect") }
