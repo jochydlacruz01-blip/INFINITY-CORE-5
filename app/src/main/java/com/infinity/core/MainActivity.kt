@@ -1656,7 +1656,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         onMinimize = {
                             // Roll back any in-flight gesture before minimizing.
                             cancelWindowGeometryTransaction(win.id)
-                            auroraWindowManager.minimize(win.id)
+                            auroraWindowManager.minimize(win.id, workspace = workspace)
                             focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
                                 win.id,
                                 focusedWindowId,
@@ -1668,7 +1668,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         },
                         onMaximize = {
                             cancelWindowGeometryTransaction(win.id)
-                            if (auroraWindowManager.toggleMaximized(win.id)) focusWindowToFront(win.id)
+                            if (auroraWindowManager.toggleMaximized(win.id, workspace = workspace)) focusWindowToFront(win.id)
                         },
                         
                         // INFINITY 0.11 — MOVIMIENTO CON LÍMITES
@@ -1989,9 +1989,9 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                     // Match ORBIT/window-chrome lifecycle: never leave a geometry
                                     // preview alive after its window is minimized from the Dock.
                                     cancelWindowGeometryTransaction(tappedTask.id)
-                                    auroraWindowManager.minimize(tappedTask.id)
+                                    auroraWindowManager.minimize(tappedTask.id, workspace = workspace)
                                 } else {
-                                    auroraWindowManager.restore(tappedTask.id)
+                                    auroraWindowManager.restore(tappedTask.id, workspace = workspace)
                                 }
                                 if (minimizeTask) {
                                     focusedWindowId = infinityResolveWorkspaceFocus(
@@ -2688,7 +2688,7 @@ Spacer(Modifier.height(14.dp))
                                     // before the manager changes window state; otherwise the
                                     // persistence effect can remain suspended on stale transactions.
                                     minimizeTargets.forEach(::cancelWindowGeometryTransaction)
-                                    auroraWindowManager.minimizeAll(minimizeTargets)
+                                    auroraWindowManager.minimizeAll(minimizeTargets, workspace = workspace)
                                     focusedWindowId = infinityResolveWorkspaceFocus(
                                         focusedWindowId,
                                         windows.map { it.id },
@@ -2795,7 +2795,7 @@ Spacer(Modifier.height(14.dp))
                                                         it.id == win.id
                                                     }
                                                     if (index >= 0) {
-                                                        auroraWindowManager.restore(win.id)
+                                                        auroraWindowManager.restore(win.id, workspace = workspace)
                                                         focusWindowToFront(win.id)
                                                     }
                                                     orbitOpen = false
@@ -2825,12 +2825,12 @@ Spacer(Modifier.height(14.dp))
                                                 }
                                                 if (index >= 0) {
                                                     if (win.minimized) {
-                                                        auroraWindowManager.restore(win.id)
+                                                        auroraWindowManager.restore(win.id, workspace = workspace)
                                                         focusWindowToFront(win.id)
                                                         orbitOpen = false
                                                     } else {
                                                         cancelWindowGeometryTransaction(win.id)
-                                                        auroraWindowManager.minimize(win.id)
+                                                        auroraWindowManager.minimize(win.id, workspace = workspace)
                                                         focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
                                                             win.id,
                                                             focusedWindowId,
