@@ -27,10 +27,10 @@ internal fun inspectInfinityConnectDeviceNetwork(context: Context): InfinityConn
             ?: return InfinityConnectDeviceNetwork(false, false, false, false, "desconocido")
         val active = manager.activeNetwork
         val capabilities = active?.let(manager::getNetworkCapabilities)
-        val vpn = manager.allNetworks.any { network ->
-            manager.getNetworkCapabilities(network)
-                ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-        }
+        // The active network is the OS-selected default route. Avoid the
+        // deprecated allNetworks enumeration; a VPN must be the active route
+        // before CONNECT reports it as protecting ordinary traffic.
+        val vpn = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
         val transport = when {
             capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true -> "VPN"
             capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "Wi-Fi"
