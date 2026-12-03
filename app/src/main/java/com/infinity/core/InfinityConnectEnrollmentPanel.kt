@@ -675,11 +675,11 @@ internal fun InfinityConnectEnrollmentPanel(
                                 }.getOrDefault(false)
                                 busy = false
                                 if (revoked) {
-                                    val credentialDeleted = vault.delete(
+                                    vault.delete(
                                         "windows-device:$expectedServerId",
                                         "remote-session:$expectedServerId"
                                     )
-                                    val metadataDeleted = credentialDeleted && prefs.edit()
+                                    val metadataDeleted = prefs.edit()
                                         .remove("remote_session_id")
                                         .remove("remote_session_expiry")
                                         .remove("remote_revocation_pending_session_id")
@@ -687,7 +687,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                     remoteSessionActive = false
                                     remoteSessionToken = ""
                                     onRemoteAuthorizationChanged(null)
-                                    if (credentialDeleted && metadataDeleted) {
+                                    if (metadataDeleted) {
                                         remoteRevocationPending = false
                                         remoteSessionId = ""
                                         remoteSessionExpiry = ""
