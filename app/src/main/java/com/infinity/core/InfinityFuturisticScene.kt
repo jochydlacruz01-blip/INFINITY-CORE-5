@@ -52,6 +52,51 @@ internal fun InfinityFuturisticScene(
                     center = Offset(w * .79f, h * .34f), radius = s * .54f
                 ), s * .54f, Offset(w * .79f, h * .34f)
             )
+
+            // Aurora ribbons and orbital traces turn the upper sky into a layered
+            // sci-fi environment instead of a flat gradient behind the desktop.
+            val auroraBands = listOf(
+                Triple(Offset(-w * .08f, h * .31f), Offset(w * .38f, h * .02f), Offset(w * .83f, h * .22f)),
+                Triple(Offset(w * .12f, h * .48f), Offset(w * .56f, h * .16f), Offset(w * 1.08f, h * .34f)),
+                Triple(Offset(w * .38f, h * .12f), Offset(w * .72f, h * .02f), Offset(w * 1.12f, h * .16f))
+            )
+            auroraBands.forEachIndexed { index, band ->
+                val ribbon = Path().apply {
+                    moveTo(band.first.x, band.first.y)
+                    cubicTo(
+                        band.second.x - w * .12f, band.second.y - h * .08f,
+                        band.second.x + w * .12f, band.second.y + h * .12f,
+                        band.third.x, band.third.y
+                    )
+                }
+                drawPath(
+                    ribbon,
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            if (index == 1) Color(0x553EBAFF) else Color(0x334E8DFF),
+                            if (index == 2) Color(0x447F6DFF) else Color(0x3355D9F4),
+                            Color.Transparent
+                        )
+                    ),
+                    style = Stroke((s * if (index == 1) .018f else .009f).coerceAtLeast(1.5f))
+                )
+            }
+            for (ring in 0 until 3) {
+                val ringPath = Path().apply {
+                    moveTo(w * (.27f + ring * .035f), h * (.20f + ring * .025f))
+                    cubicTo(
+                        w * (.48f), h * (.04f + ring * .018f),
+                        w * (.78f), h * (.08f + ring * .025f),
+                        w * (.98f), h * (.25f + ring * .035f)
+                    )
+                }
+                drawPath(
+                    ringPath,
+                    Color(0x334FCBFF).copy(alpha = .75f - ring * .16f),
+                    style = Stroke((s * .0018f).coerceAtLeast(1f))
+                )
+            }
             for (i in 0 until 145) {
                 val x = ((i * 73 + 19) % 997) / 997f * w
                 val y = ((i * 193 + 41) % 991) / 991f * h * .78f
