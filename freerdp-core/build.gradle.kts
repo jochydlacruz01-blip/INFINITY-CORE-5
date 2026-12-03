@@ -77,7 +77,7 @@ android {
             if (buildFreeRdpNative) {
                 // CMake and the pinned prebuilt package both contribute this client library.
                 // Keep one copy while retaining prebuilt OpenSSL/URI runtime dependencies.
-                pickFirsts += "**/libfreerdp-client3.so"
+                pickFirsts += setOf("**/libfreerdp-client3.so", "**/libfreerdp3.so", "**/libwinpr3.so")
             }
         }
     }
