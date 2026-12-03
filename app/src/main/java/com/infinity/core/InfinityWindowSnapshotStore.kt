@@ -100,15 +100,20 @@ internal fun infinityRecoverWindowSnapshot(prefs: SharedPreferences): InfinityWi
 
     val backup = prefs.getString(INFINITY_VALID_WINDOWS_BACKUP_KEY, null)
     if (infinityIsValidWindowSnapshot(backup)) {
-        val editor = prefs.edit().putString(INFINITY_SAVED_WINDOWS_KEY, backup)
-        var preserved = false
-        if (!primary.isNullOrBlank()) {
-            val evidenceKey = infinityNextCorruptWindowEvidenceKey(prefs.all.keys)
-            if (evidenceKey != null) {
-                editor.putString(evidenceKey, primary)
-                preserved = true
-            }
+        val evidenceKey = if (primary.isNullOrBlank()) null
+        else infinityNextCorruptWindowEvidenceKey(prefs.all.keys)
+
+        // If every evidence slot is occupied, do not overwrite the only corrupt
+        // primary snapshot. Use the valid backup in memory for this session only.
+        if (!primary.isNullOrBlank() && evidenceKey == null) {
+            return InfinityWindowRecoveryResult(backup!!, true, false)
         }
+
+        val editor = prefs.edit().putString(INFINITY_SAVED_WINDOWS_KEY, backup)
+        val preserved = if (!primary.isNullOrBlank() && evidenceKey != null) {
+            editor.putString(evidenceKey, primary)
+            true
+        } else false
         editor.commit()
         return InfinityWindowRecoveryResult(backup!!, true, preserved)
     }
