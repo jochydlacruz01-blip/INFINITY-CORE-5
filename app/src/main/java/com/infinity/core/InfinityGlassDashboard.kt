@@ -114,31 +114,23 @@ internal fun InfinityGlassDashboard(
         // keep the compact navigation instead of receiving a desktop sidebar.
         val wide = dashboardLayout == InfinityDashboardLayoutClass.DESKTOP
         val large = displayMetrics.isLargeDesktop
-        // Capa de estrellas determinista y ligera: añade profundidad al fondo
-        // sin cargar bitmaps grandes ni penalizar dispositivos Android modestos.
-        Canvas(Modifier.fillMaxSize()) {
-            repeat(58) { index ->
-                val x = ((index * 73 + 19) % 997) / 997f * size.width
-                val y = ((index * 137 + 41) % 991) / 991f * size.height
-                val radius = if (index % 9 == 0) 1.8.dp.toPx() else 0.9.dp.toPx()
-                val alpha = if (index % 4 == 0) 0.72f else 0.34f
-                drawCircle(
-                    color = Color(0xFFD9EDFF).copy(alpha = alpha),
-                    radius = radius,
-                    center = Offset(x, y)
-                )
+        // Reutiliza la escena espacial oficial del escritorio BEYOND LIMITS.
+        // El preset acompaña al espacio activo y no reemplaza fondos personales:
+        // el dashboard es una capa de inicio independiente del wallpaper del escritorio.
+        val dashboardScenePreset = when (workspace) {
+            2 -> "aurora"
+            3 -> "punk"
+            else -> when (themeChoice) {
+                "ocean", "emerald" -> "aurora"
+                "violet" -> "nebula"
+                "sunset" -> "punk"
+                else -> "interstellar"
             }
-            val glowCenter = Offset(size.width * 0.78f, size.height * 0.18f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0x334A8DFF), Color.Transparent),
-                    center = glowCenter,
-                    radius = size.width * 0.42f
-                ),
-                radius = size.width * 0.42f,
-                center = glowCenter
-            )
         }
+        InfinityFuturisticScene(
+            backgroundPreset = dashboardScenePreset,
+            modifier = Modifier.fillMaxSize()
+        )
         Row(Modifier.fillMaxSize()) {
             if (wide) {
                 GlassSidebar(
