@@ -267,10 +267,13 @@ internal fun InfinityFileManager(
                             // Fail closed if the provider cannot answer the ancestry query.
                             val destinationIsDescendant = if (isDirectory) {
                                 runCatching {
-                                    check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                        "Android anterior a 10 no permite verificar de forma segura la relación entre carpetas; se bloqueó la operación."
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                        DocumentsContract.isChildDocument(resolver, source, targetParent)
+                                    } else {
+                                        throw IllegalStateException(
+                                            "Android anterior a 10 no permite verificar de forma segura la relación entre carpetas; se bloqueó la operación."
+                                        )
                                     }
-                                    DocumentsContract.isChildDocument(resolver, source, targetParent)
                                 }.getOrElse {
                                     throw IllegalStateException(
                                         "No se pudo comprobar si el destino está dentro de la carpeta origen; se bloqueó la operación."
