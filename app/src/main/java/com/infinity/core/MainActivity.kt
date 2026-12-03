@@ -677,8 +677,10 @@ private fun Infinity08App(resumeSignal: Int) {
     val geometryTransactions = remember { mutableStateMapOf<String, InfinityDeskWindowGeometryTransaction>() }
     val geometryTransactionRegistry = remember { InfinityWindowGeometryTransactionRegistry(geometryTransactions) }
 
-    fun beginWindowGeometryTransaction(windowId: String) {
-        val window = windows.firstOrNull { it.id == windowId } ?: return
+    fun beginWindowGeometryTransaction(windowId: String, ownerWorkspace: Int) {
+        val normalizedWorkspace = infinityNormalizeWorkspace(ownerWorkspace)
+        if (normalizedWorkspace != workspace) return
+        val window = windows.firstOrNull { it.id == windowId && it.workspace == normalizedWorkspace } ?: return
         geometryTransactions[windowId] = infinityStartDeskWindowGeometryTransaction(
             windowId,
             InfinityDeskWindowGeometry(window.x, window.y, window.width, window.height)
@@ -686,10 +688,12 @@ private fun Infinity08App(resumeSignal: Int) {
     }
 
     fun commitWindowGeometryTransaction(
-        windowId: String, viewportWidth: Float, viewportHeight: Float, safeBottom: Float, safeTop: Float
+        windowId: String, ownerWorkspace: Int, viewportWidth: Float, viewportHeight: Float, safeBottom: Float, safeTop: Float
     ) {
+        val normalizedWorkspace = infinityNormalizeWorkspace(ownerWorkspace)
+        if (normalizedWorkspace != workspace) return
         val transaction = geometryTransactionRegistry.remove(windowId) ?: return
-        val index = windows.indexOfFirst { it.id == windowId }
+        val index = windows.indexOfFirst { it.id == windowId && it.workspace == normalizedWorkspace }
         if (index < 0) return
         val current = windows[index]
         val committed = infinityCommitDeskWindowGeometryTransaction(
@@ -702,9 +706,11 @@ private fun Infinity08App(resumeSignal: Int) {
         )
     }
 
-    fun cancelWindowGeometryTransaction(windowId: String) {
+    fun cancelWindowGeometryTransaction(windowId: String, ownerWorkspace: Int = workspace) {
+        val normalizedWorkspace = infinityNormalizeWorkspace(ownerWorkspace)
+        if (normalizedWorkspace != workspace) return
         val transaction = geometryTransactionRegistry.remove(windowId) ?: return
-        val index = windows.indexOfFirst { it.id == windowId }
+        val index = windows.indexOfFirst { it.id == windowId && it.workspace == normalizedWorkspace }
         if (index < 0) return
         val restored = infinityCancelDeskWindowGeometryTransaction(transaction)
         windows[index] = windows[index].copy(
@@ -1080,7 +1086,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             LaunchedEffect(maxW, maxH, dockSafeBottom, dockSafeTop) {
                 // A viewport/orientation change invalidates active pointer geometry.
                 // Roll back before normalizing the saved desktop geometry to the new area.
-                geometryTransactions.keys.toList().forEach(::cancelWindowGeometryTransaction)
+                geometryTransactions.keys.toList().forEach { id -> cancelWindowGeometryTransaction(id, workspace) }
                 // Phone rendering adapts windows visually; never persist phone-sized bounds
                 // over the desktop geometry that must be restored on tablet/desktop.
                 if (!infinityWindowGeometryNormalizationEnabled(maxW.value)) return@LaunchedEffect
@@ -1663,7 +1669,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         onClose = { closeDesktopWindow(win.id) },
                         onMinimize = {
                             // Roll back any in-flight gesture before minimizing.
-                            cancelWindowGeometryTransaction(win.id)
+                            cancelWindowGeometryTransaction(win.id, win.workspace)
                             auroraWindowManager.minimize(win.id, workspace = workspace)
                             focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
                                 win.id,
@@ -1675,16 +1681,16 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                             )
                         },
                         onMaximize = {
-                            cancelWindowGeometryTransaction(win.id)
+                            cancelWindowGeometryTransaction(win.id, win.workspace)
                             if (auroraWindowManager.toggleMaximized(win.id, workspace = workspace)) focusWindowToFront(win.id)
                         },
                         
                         // INFINITY 0.11 — MOVIMIENTO CON LÍMITES
-                        onGeometryStart = { beginWindowGeometryTransaction(win.id) },
+                        onGeometryStart = { beginWindowGeometryTransaction(win.id, win.workspace) },
                         onGeometryCommit = {
-                            commitWindowGeometryTransaction(win.id, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
+                            commitWindowGeometryTransaction(win.id, win.workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
                         },
-                        onGeometryCancel = { cancelWindowGeometryTransaction(win.id) },
+                        onGeometryCancel = { cancelWindowGeometryTransaction(win.id, win.workspace) }
                         onMove = { dx, dy ->
                             val index = windows.indexOfFirst { it.id == win.id }
                             if (index >= 0 && infinityWindowCanManipulateGeometry(windows[index].maximized, maxW.value)) {
@@ -1996,7 +2002,7 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                 if (minimizeTask) {
                                     // Match ORBIT/window-chrome lifecycle: never leave a geometry
                                     // preview alive after its window is minimized from the Dock.
-                                    cancelWindowGeometryTransaction(tappedTask.id)
+                                    cancelWindowGeometryTransaction(tappedTask.id, tappedTask.workspace)
                                     auroraWindowManager.minimize(tappedTask.id, workspace = workspace)
                                 } else {
                                     auroraWindowManager.restore(tappedTask.id, workspace = workspace)
@@ -2695,7 +2701,7 @@ Spacer(Modifier.height(14.dp))
                                     // A bulk minimize must finish any in-flight drag/resize
                                     // before the manager changes window state; otherwise the
                                     // persistence effect can remain suspended on stale transactions.
-                                    minimizeTargets.forEach(::cancelWindowGeometryTransaction)
+                                    minimizeTargets.forEach { id -> cancelWindowGeometryTransaction(id, workspace) }
                                     auroraWindowManager.minimizeAll(minimizeTargets, workspace = workspace)
                                     focusedWindowId = infinityResolveWorkspaceFocus(
                                         focusedWindowId,
@@ -2837,7 +2843,7 @@ Spacer(Modifier.height(14.dp))
                                                         focusWindowToFront(win.id)
                                                         orbitOpen = false
                                                     } else {
-                                                        cancelWindowGeometryTransaction(win.id)
+                                                        cancelWindowGeometryTransaction(win.id, win.workspace)
                                                         auroraWindowManager.minimize(win.id, workspace = workspace)
                                                         focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
                                                             win.id,
