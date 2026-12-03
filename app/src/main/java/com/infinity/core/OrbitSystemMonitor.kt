@@ -19,7 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -28,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import androidx.compose.runtime.produceState
 
 private const val ORBIT_REFRESH_INTERVAL_MS = 15_000L
 
@@ -118,7 +120,8 @@ internal fun readOrbitSystemSnapshot(context: Context): OrbitSystemSnapshot {
 @Composable
 internal fun rememberOrbitSystemSnapshot(): OrbitSystemSnapshot? {
     val context = LocalContext.current.applicationContext
-    val snapshot by produceState<OrbitSystemSnapshot?>(initialValue = null, context) {
+    val snapshot = remember(context) { mutableStateOf<OrbitSystemSnapshot?>(null) }
+    LaunchedEffect(context) {
         while (true) {
             val nextSnapshot = try {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -129,13 +132,11 @@ internal fun rememberOrbitSystemSnapshot(): OrbitSystemSnapshot? {
             } catch (_: Exception) {
                 null
             }
-            // Keep the state write on the producer scope's direct path so
-            // Compose lint can verify that this producer publishes a value.
-            value = nextSnapshot
+            snapshot.value = nextSnapshot
             delay(ORBIT_REFRESH_INTERVAL_MS)
         }
     }
-    return snapshot
+    return snapshot.value
 }
 
 @Composable
