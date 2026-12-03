@@ -48,11 +48,12 @@ android {
             manifest.srcFile("src/main/AndroidManifest.xml")
             res.srcDir("$freeRdpRoot/src/main/res")
             assets.srcDir("$freeRdpRoot/src/main/assets")
-            // When native FreeRDP is built from CMake, do not also package the
-            // upstream prebuilt jniLibs directory: both contain the same ABI
-            // libraries and AGP correctly rejects the duplicate relative paths.
-            if (!buildFreeRdpNative) {
-                jniLibs.srcDir("$freeRdpRoot/src/main/jniLibs")
+            // Keep upstream runtime dependencies (OpenSSL and URI parser) in every AAR.
+            // CMake replaces only libfreerdp-client3.so during a native build, so exclude
+            // that one duplicate while retaining the other prebuilt JNI dependencies.
+            jniLibs.srcDir("$freeRdpRoot/src/main/jniLibs")
+            if (buildFreeRdpNative) {
+                jniLibs.exclude("**/libfreerdp-client3.so")
             }
         }
     }
