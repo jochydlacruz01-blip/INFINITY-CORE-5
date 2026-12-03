@@ -18,6 +18,9 @@ internal data class InfinityWindowRecoveryResult(
     val preservedCorruptSnapshot: Boolean
 )
 
+// Compatibility name retained for recovery callers from the earlier implementation.
+internal typealias InfinityWindowSnapshotRecovery = InfinityWindowRecoveryResult
+
 /**
  * Strictly validates the complete AURORA snapshot before it is allowed to replace
  * either the live state or the last-known-good recovery copy.
@@ -164,34 +167,5 @@ internal fun infinityTakePersistableWallpaperReadPermission(context: Context, ur
         false
     } catch (_: IllegalArgumentException) {
         false
-    }
-}
-
-/** Decodes only a fully validated AURORA snapshot into canonical workspace-owned records. */
-internal fun infinityParseWindowSnapshot(raw: String): List<DeskWindow> {
-    require(infinityIsValidWindowSnapshot(raw)) { "Window snapshot is not valid." }
-    val array = JSONArray(raw)
-    return buildList {
-        for (index in 0 until array.length()) {
-            val item = array.getJSONObject(index)
-            val kind = item.getString("kind")
-            val restoredWorkspace = item.getInt("workspace")
-            add(
-                DeskWindow(
-                    id = infinityNormalizeRestoredWindowId(item.getString("id"), kind, restoredWorkspace),
-                    title = item.getString("title"),
-                    kind = kind,
-                    x = infinityNormalizeWindowCoordinate(item.getDouble("x").toFloat(), 24f),
-                    y = infinityNormalizeWindowCoordinate(item.getDouble("y").toFloat(), 100f),
-                    width = infinityNormalizeWindowDimension(item.getDouble("width").toFloat(), 370f, 240f, 900f),
-                    height = infinityNormalizeWindowDimension(item.getDouble("height").toFloat(), 330f, 180f, 900f),
-                    minimized = item.getBoolean("minimized"),
-                    workspace = restoredWorkspace,
-                    maximized = item.getBoolean("maximized"),
-                    appPackageName = item.optString("appPackageName")
-                        .takeIf { it.isNotBlank() && it != "null" }
-                )
-            )
-        }
     }
 }
