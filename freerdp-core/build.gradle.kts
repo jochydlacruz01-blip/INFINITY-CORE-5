@@ -53,7 +53,11 @@ android {
             // that one duplicate while retaining the other prebuilt JNI dependencies.
             jniLibs.srcDir("$freeRdpRoot/src/main/jniLibs")
             if (buildFreeRdpNative) {
-                jniLibs.exclude("**/libfreerdp-client3.so")
+                // CMake and the pinned prebuilt package both contribute this client library.
+                // Keep one deterministic copy while retaining prebuilt OpenSSL/URI dependencies.
+                packaging.jniLibs.pickFirsts += "**/libfreerdp-client3.so"
+            }
+            if (buildFreeRdpNative) {
             }
         }
     }
