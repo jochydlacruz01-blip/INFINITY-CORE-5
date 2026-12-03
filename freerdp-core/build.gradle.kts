@@ -48,7 +48,12 @@ android {
             manifest.srcFile("src/main/AndroidManifest.xml")
             res.srcDir("$freeRdpRoot/src/main/res")
             assets.srcDir("$freeRdpRoot/src/main/assets")
-            jniLibs.srcDir("$freeRdpRoot/src/main/jniLibs")
+            // When native FreeRDP is built from CMake, do not also package the
+            // upstream prebuilt jniLibs directory: both contain the same ABI
+            // libraries and AGP correctly rejects the duplicate relative paths.
+            if (!buildFreeRdpNative) {
+                jniLibs.srcDir("$freeRdpRoot/src/main/jniLibs")
+            }
         }
     }
 
