@@ -64,15 +64,25 @@ jobs:
           set -euo pipefail
           sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
 
-      - name: Run unit tests, Android lint and all requested package builds
+      - name: Run Android unit tests, source compilation and lint
         shell: bash
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: 2
         run: |
           set -euo pipefail
           gradle -PINFINITY_BUILD_FREERDP_NATIVE=true \
             :freerdpCore:externalNativeBuildDebug \
             :freerdpCore:externalNativeBuildRelease \
             compileDebugKotlin compileReleaseKotlin compileDebugAndroidTestKotlin \
-            testDebugUnitTest testReleaseUnitTest lint \
+            testDebugUnitTest testReleaseUnitTest lint --stacktrace
+
+      - name: Assemble DEBUG APK, unsigned RELEASE APK and RELEASE AAB
+        shell: bash
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: 2
+        run: |
+          set -euo pipefail
+          gradle -PINFINITY_BUILD_FREERDP_NATIVE=true \
             assembleDebug assembleRelease bundleRelease --stacktrace
 
       - name: Verify APKs, AAB, signing state and native payload
