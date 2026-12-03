@@ -303,15 +303,37 @@ private fun GlassLargeDashboardLayout(
             GlassHero(compact = false, onOpenDesktop = onShowDesktop, accent = themeAccent, expanded = true)
             Text("APLICACIONES Y ESPACIOS", color = themeAccent, fontSize = 10.sp,
                 fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassModuleCard("ESCRITORIO INFINITY", "Abrir el entorno de trabajo", "▣", themeAccent,
-                    Modifier.weight(1f), expanded = true, onClick = onShowDesktop)
-                GlassModuleCard("INFINITY ORBIT", "Rendimiento y diagnósticos", "◉", GlassViolet,
-                    Modifier.weight(1f), expanded = true, onClick = onOpenOrbit)
-                GlassModuleCard("INFINITY CONNECT", "Vinculación segura de dispositivos", "⌁", GlassCyan,
-                    Modifier.weight(1f), expanded = true, onClick = { onOpenWindow("connect") })
-                GlassModuleCard("INFINITY ADVANCED", "Privacidad y controles", "⬡", GlassGold,
-                    Modifier.weight(1f), expanded = true, onClick = onOpenAdvanced)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val moduleCards: @Composable RowScope.() -> Unit = {
+                    GlassModuleCard("ESCRITORIO INFINITY", "Abrir el entorno de trabajo", "▣", themeAccent,
+                        Modifier.weight(1f), expanded = true, onClick = onShowDesktop)
+                    GlassModuleCard("INFINITY ORBIT", "Rendimiento y diagnósticos", "◉", GlassViolet,
+                        Modifier.weight(1f), expanded = true, onClick = onOpenOrbit)
+                    GlassModuleCard("INFINITY CONNECT", "Vinculación segura de dispositivos", "⌁", GlassCyan,
+                        Modifier.weight(1f), expanded = true, onClick = { onOpenWindow("connect") })
+                    GlassModuleCard("INFINITY ADVANCED", "Privacidad y controles", "⬡", GlassGold,
+                        Modifier.weight(1f), expanded = true, onClick = onOpenAdvanced)
+                }
+                if (maxWidth < 1450.dp) {
+                    // Tablet-width desktop: 2×2 cards keep titles readable beside
+                    // the fixed telemetry rail instead of squeezing four cards.
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            GlassModuleCard("ESCRITORIO INFINITY", "Abrir el entorno de trabajo", "▣", themeAccent,
+                                Modifier.weight(1f), expanded = true, onClick = onShowDesktop)
+                            GlassModuleCard("INFINITY ORBIT", "Rendimiento y diagnósticos", "◉", GlassViolet,
+                                Modifier.weight(1f), expanded = true, onClick = onOpenOrbit)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            GlassModuleCard("INFINITY CONNECT", "Vinculación segura de dispositivos", "⌁", GlassCyan,
+                                Modifier.weight(1f), expanded = true, onClick = { onOpenWindow("connect") })
+                            GlassModuleCard("INFINITY ADVANCED", "Privacidad y controles", "⬡", GlassGold,
+                                Modifier.weight(1f), expanded = true, onClick = onOpenAdvanced)
+                        }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), content = moduleCards)
+                }
             }
             Text("ESPACIOS DE TRABAJO", color = themeAccent, fontSize = 10.sp,
                 fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
