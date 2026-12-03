@@ -106,7 +106,7 @@ jobs:
             adb shell getprop ro.build.version.sdk | tee android-emulator-api.txt
             adb shell wm size | tee android-emulator-size.txt
             adb shell wm density | tee android-emulator-density.txt
-            gradle -Dorg.gradle.jvmargs="-Xmx2048m -Dfile.encoding=UTF-8" -PINFINITY_TEST_EMULATOR=true connectedDebugAndroidTest --stacktrace
+            gradle -Dorg.gradle.jvmargs="-Xmx2048m -Dfile.encoding=UTF-8" -PINFINITY_BUILD_FREERDP_NATIVE=true -PINFINITY_TEST_EMULATOR=true connectedDebugAndroidTest --stacktrace
             adb shell am force-stop com.infinity.core || true
             adb shell monkey -p com.infinity.core 1
             sleep 8
