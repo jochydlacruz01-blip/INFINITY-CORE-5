@@ -1082,14 +1082,22 @@ private fun companionBaseUrl(hostValue: String, port: String): String {
 
 /** Produces user-safe enrollment errors without exposing endpoints, pins, tokens or key material. */
 internal fun infinityConnectSafeFailure(operation: String, error: Throwable?): String {
-    val reason = when (error) {
+    // Emit a stable category, never exception text, hostnames, paths, pins or credentials.
+    val (category, reason) = when (error) {
+        is kotlinx.coroutines.CancellationException ->
+            "operación_cancelada" to "La operación fue cancelada."
+        is SecurityException ->
+            "permiso_denegado" to "Android no concedió el permiso necesario."
+        is javax.net.ssl.SSLException,
+        is java.security.cert.CertificateException ->
+            "validación_de_certificado_o_tls" to "La identidad segura de Windows no pudo verificarse."
         is java.net.UnknownHostException,
         is java.net.ConnectException,
-        is java.net.SocketTimeoutException -> "No se pudo localizar o alcanzar el PC. Comprueba que INFINITY Companion esté conectado."
-        is javax.net.ssl.SSLException,
-        is java.security.cert.CertificateException -> "La identidad segura de Windows no pudo verificarse. No se estableció la conexión."
-        is java.io.IOException -> "No se pudo completar la comunicación. Puedes intentarlo de nuevo."
-        else -> "La operación no pudo completarse. Puedes intentarlo de nuevo."
+        is java.net.SocketTimeoutException,
+        is java.io.IOException ->
+            "problema_de_red_o_archivo" to "No se pudo completar la comunicación. Puedes intentarlo de nuevo."
+        else ->
+            "error_interno" to "La operación no pudo completarse. Puedes intentarlo de nuevo."
     }
-    return "$operation: $reason"
+    return "$operation [$category]: $reason"
 }
