@@ -443,13 +443,13 @@ jobs:
 
     def test_android_closeout_workflow_cannot_publish_or_use_production_secrets(self):
         content = self._authorized_android_closeout_workflow_fixture().replace(
-            "permissions:\\n  contents: read",
-            "permissions:\\n  contents: write",
+            "permissions:\n  contents: read",
+            "permissions:\n  contents: write",
         )
         self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
         content = self._authorized_android_closeout_workflow_fixture().replace(
             "test -s \"${APK_DEBUG}\"",
-            "echo \"${{ secrets.PRODUCTION_KEY }}\"\\n          test -s \"${APK_DEBUG}\"",
+            "echo \"${{ secrets.PRODUCTION_KEY }}\"\n          test -s \"${APK_DEBUG}\"",
         )
         self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
 
