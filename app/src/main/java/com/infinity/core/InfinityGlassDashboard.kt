@@ -1,5 +1,6 @@
 package com.infinity.core
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,6 +41,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -523,10 +526,26 @@ private fun GlassModuleCard(title: String, subtitle: String, icon: String, tint:
         .semantics { contentDescription = "$title. $subtitle" }, shape = RoundedCornerShape(17.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Row(Modifier.fillMaxWidth().padding(if (expanded) 17.dp else 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            val iconResource = when (title) {
+                "ESCRITORIO INFINITY" -> R.drawable.inicio
+                "INFINITY ORBIT" -> R.drawable.estadisticas
+                "INFINITY CONNECT" -> R.drawable.infinity_connect
+                "INFINITY ADVANCED" -> R.drawable.configuracion
+                else -> null
+            }
             Box(Modifier.size(if (expanded) 54.dp else 42.dp).clip(RoundedCornerShape(13.dp))
                 .background(tint.copy(alpha = .16f)).border(1.dp, tint.copy(alpha = .6f), RoundedCornerShape(13.dp)),
                 contentAlignment = Alignment.Center) {
-                Text(icon, color = tint, fontSize = if (expanded) 27.sp else 22.sp, fontWeight = FontWeight.Bold)
+                if (iconResource != null) {
+                    Image(
+                        painter = painterResource(iconResource),
+                        contentDescription = null,
+                        modifier = Modifier.size(if (expanded) 42.dp else 32.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                } else {
+                    Text(icon, color = tint, fontSize = if (expanded) 27.sp else 22.sp, fontWeight = FontWeight.Bold)
+                }
             }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(title, color = GlassText, fontSize = if (expanded) 12.sp else 10.sp, fontWeight = FontWeight.Black)
