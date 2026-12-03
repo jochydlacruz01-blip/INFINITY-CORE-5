@@ -577,7 +577,7 @@ private fun GlassSystemCard(
                         color = GlassText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("DATOS APP", color = GlassMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text("FS DATOS APP", color = GlassMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     Text(snapshot?.storagePercent?.let { "$it%" } ?: "--",
                         color = GlassText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
