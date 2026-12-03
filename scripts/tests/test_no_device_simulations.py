@@ -22,58 +22,34 @@ def run_guard(filename: str, content: str) -> int:
         return result.returncode
 
 
-def authorized_closeout_workflow() -> str:
-    return """name: Android closeout
-on:
-  push:
-    branches:
-      - INFINITY-CONNECT-RECOVERY-INTEGRATION
-  pull_request:
-    branches:
-      - INFINITY-BEYOND-LIMITS-0.11-RECOVERY
-  workflow_dispatch:
-permissions:
-  contents: read
+class DeviceSimulationPolicyTest(unittest.TestCase):
+    def test_emulator_runner_is_rejected(self):
+        content = """name: no emulators
 jobs:
-  android-closeout:
-    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'INFINITY-CONNECT-RECOVERY-INTEGRATION') || (github.event_name == 'push' && github.ref == 'refs/heads/INFINITY-CONNECT-RECOVERY-INTEGRATION') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-CONNECT-RECOVERY-INTEGRATION') }}
+  test:
     steps:
       - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_tablet
-          emulator-boot-timeout: 900
-          ram-size: 3072M
-          heap-size: 768M
-          disable-animations: true
-          script: gradle -PINFINITY_TEST_EMULATOR=true connectedDebugAndroidTest
 """
+        self.assertEqual(run_guard("android-validation-release.yml", content), 1)
 
+    def test_connected_instrumentation_task_is_rejected(self):
+        content = """name: no connected instrumentation
+jobs:
+  test:
+    steps:
+      - run: gradle connectedDebugAndroidTest
+"""
+        self.assertEqual(run_guard("android-pr.yml", content), 1)
 
-class DeviceSimulationPolicyTest(unittest.TestCase):
-    def test_branch_scoped_closeout_emulator_is_allowed(self):
-        self.assertEqual(
-            run_guard("android-validation-release.yml", authorized_closeout_workflow()),
-            0,
-        )
-
-    def test_emulator_in_any_other_workflow_is_rejected(self):
-        self.assertEqual(
-            run_guard("android-pr.yml", authorized_closeout_workflow()),
-            1,
-        )
-
-    def test_closeout_on_wrong_branch_is_rejected(self):
-        content = authorized_closeout_workflow().replace(
-            "INFINITY-CONNECT-RECOVERY-INTEGRATION",
-            "UNTRUSTED-BRANCH",
-        )
-        self.assertEqual(
-            run_guard("android-validation-release.yml", content),
-            1,
-        )
+    def test_physical_hardware_pending_note_is_allowed(self):
+        content = """name: Android closeout
+jobs:
+  closeout:
+    steps:
+      - run: echo "Instrumented execution awaits a connected physical device."
+      - run: gradle compileDebugAndroidTestKotlin
+"""
+        self.assertEqual(run_guard("android-validation-release.yml", content), 0)
 
 
 if __name__ == "__main__":
