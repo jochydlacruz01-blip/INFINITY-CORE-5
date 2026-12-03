@@ -291,6 +291,11 @@ private fun GlassLargeDashboardLayout(
             Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(15.dp)
         ) {
+            // Brand artwork from the desktop reference: Compose-rendered, transparent,
+            // and bounded so it remains proportionate on ultrawide displays.
+            InfinityReferenceMasthead(
+                Modifier.fillMaxWidth().height(174.dp)
+            )
             GlassTopHeader(workspace, onWorkspaceChange, compact = false, is24HourClock = is24HourClock, accent = themeAccent)
             GlassThemePicker(themeChoice, themeAccent, onThemeChange, compact = false)
             GlassHero(compact = false, onOpenDesktop = onShowDesktop, accent = themeAccent, expanded = true)
