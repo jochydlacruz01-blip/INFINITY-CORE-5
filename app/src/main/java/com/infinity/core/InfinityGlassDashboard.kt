@@ -396,13 +396,30 @@ private fun GlassSideItem(icon: String, label: String, selected: Boolean, accent
 
 @Composable
 private fun GlassNavChip(icon: String, label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
+    val assetIcon = when (label) {
+        "Inicio" -> R.drawable.inicio
+        "Trabajo" -> R.drawable.archivos
+        "Creación" -> R.drawable.notas
+        "Todas las Apps" -> R.drawable.aplicaciones
+        "Configuración" -> R.drawable.configuracion
+        else -> null
+    }
     Row(Modifier.clip(RoundedCornerShape(10.dp))
         .background(if (selected) accent.copy(alpha = .28f) else Color(0x44233D5F))
         .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(icon, color = accent, fontSize = 14.sp)
+        if (assetIcon != null) {
+            Image(
+                painter = painterResource(assetIcon),
+                contentDescription = null,
+                modifier = Modifier.size(17.dp),
+                contentScale = ContentScale.Fit
+            )
+        } else {
+            Text(icon, color = accent, fontSize = 14.sp)
+        }
         Text(label, color = GlassText, fontSize = 9.sp, modifier = Modifier.padding(start = 5.dp), maxLines = 1)
     }
 }
