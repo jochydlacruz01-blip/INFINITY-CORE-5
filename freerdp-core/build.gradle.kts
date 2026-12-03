@@ -49,16 +49,7 @@ android {
             res.srcDir("$freeRdpRoot/src/main/res")
             assets.srcDir("$freeRdpRoot/src/main/assets")
             // Keep upstream runtime dependencies (OpenSSL and URI parser) in every AAR.
-            // CMake replaces only libfreerdp-client3.so during a native build, so exclude
-            // that one duplicate while retaining the other prebuilt JNI dependencies.
             jniLibs.srcDir("$freeRdpRoot/src/main/jniLibs")
-            if (buildFreeRdpNative) {
-                // CMake and the pinned prebuilt package both contribute this client library.
-                // Keep one deterministic copy while retaining prebuilt OpenSSL/URI dependencies.
-                packaging.jniLibs.pickFirsts += "**/libfreerdp-client3.so"
-            }
-            if (buildFreeRdpNative) {
-            }
         }
     }
 
@@ -83,6 +74,11 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = false
+            if (buildFreeRdpNative) {
+                // CMake and the pinned prebuilt package both contribute this client library.
+                // Keep one copy while retaining prebuilt OpenSSL/URI runtime dependencies.
+                pickFirsts += "**/libfreerdp-client3.so"
+            }
         }
     }
 }
