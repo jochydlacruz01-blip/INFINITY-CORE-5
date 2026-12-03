@@ -46,16 +46,11 @@ internal fun infinityIsValidWindowSnapshot(raw: String?): Boolean {
             val workspace = workspaceValue.toInt()
             if (savedId.isBlank() || savedId.length > 128 || savedId.any { it.isISOControl() }) return false
             if (workspaceValue.toDouble() != workspace.toDouble() || workspace !in 1..3) return false
-            val appPackageName = item.optString("appPackageName")
-                .takeIf { it.isNotBlank() && it != "null" }
-            val isInternalAppWindow = infinityIsInternalAppWindowKind(kind)
-            if (kind !in INFINITY_ALLOWED_WINDOW_KINDS && !isInternalAppWindow) return false
-            if (isInternalAppWindow) {
-                if (appPackageName == null || !infinityIsValidAndroidPackageName(appPackageName) ||
-                    kind != infinityInternalAppWindowKind(appPackageName)) return false
-            } else if (appPackageName != null) {
-                return false
-            }
+            // Internal app windows are not yet part of DeskWindow/MainActivity's
+            // durable model. Reject them here rather than accepting snapshots that
+            // the desktop restore path would silently discard after process death.
+            if (kind !in INFINITY_ALLOWED_WINDOW_KINDS) return false
+            if (item.has("appPackageName") && !item.isNull("appPackageName")) return false
             // Legacy IDs are migrated to the canonical kind/workspace identity.
             // Reject collisions after normalization rather than dropping windows silently.
             val canonicalId = infinityNormalizeRestoredWindowId(savedId, kind, workspace)
