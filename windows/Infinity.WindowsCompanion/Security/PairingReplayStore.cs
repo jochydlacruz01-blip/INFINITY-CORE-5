@@ -28,7 +28,21 @@ public sealed class PairingReplayStore
             throw new ArgumentException("Replay registry path must remain under the INFINITY software key.", nameof(registryPathOverride));
     }
 
-    public bool TryConsume(Guid requestId, ReadOnlySpan<byte> nonce, long expiresAtUnixMs, long nowUnixMs)
+    public bool TryConsume(Guid requestId, ReadOnlySpan<byte> nonce, long expiresAtUnixMs, long nowUnixMs) =>
+        TryConsume(requestId, nonce, expiresAtUnixMs, nowUnixMs, beforeReplayCommit: null);
+
+    /// <summary>
+    /// Checks replay state and runs the durable request-persistence callback while holding
+    /// the machine-wide replay mutex, before committing nonce consumption. If the process
+    /// stops after the callback, the pending request remains recoverable; retrying the same
+    /// signed request is rejected by its durable request ID rather than losing the enrollment.
+    /// </summary>
+    public bool TryConsume(
+        Guid requestId,
+        ReadOnlySpan<byte> nonce,
+        long expiresAtUnixMs,
+        long nowUnixMs,
+        Action? beforeReplayCommit)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Pairing replay protection requires Windows.");
         if (requestId == Guid.Empty || nonce.Length != 32 || nowUnixMs < 0 ||
@@ -68,6 +82,13 @@ public sealed class PairingReplayStore
 
             var names = root.GetSubKeyNames();
             if (names.Length >= MaximumEntries) return false;
+
+            // Persist the verified enrollment before consuming its challenge. The callback
+            // runs only after replay checks while this mutex excludes competing submissions.
+            // If a crash occurs after the callback, the request queue itself prevents replay
+            // from creating a second identity and Windows can resume the saved request.
+            beforeReplayCommit?.Invoke();
+
             using var entry = root.CreateSubKey(requestId.ToString("N"), writable: true)
                 ?? throw new InvalidOperationException("Could not persist the consumed pairing challenge.");
             entry.SetValue("nonceSha256", nonceHashText, RegistryValueKind.String);
