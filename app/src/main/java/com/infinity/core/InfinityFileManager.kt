@@ -1,6 +1,7 @@
 package com.infinity.core
 
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +30,21 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+private fun readInfinityDocumentFlags(resolver: android.content.ContentResolver, uri: Uri): Long? {
+    val cursor = resolver.query(
+        uri,
+        arrayOf(DocumentsContract.Document.COLUMN_FLAGS),
+        null,
+        null,
+        null
+    ) ?: throw IllegalStateException("El proveedor no permitió verificar las capacidades del elemento.")
+    return cursor.use {
+        check(it.moveToFirst()) { "El proveedor no devolvió los permisos del elemento." }
+        val flagsColumn = it.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS)
+        if (flagsColumn < 0 || it.isNull(flagsColumn)) null else it.getLong(flagsColumn)
+    }
+}
 
 internal data class InfinityFileEntry(
     val id: String,
@@ -251,6 +267,9 @@ internal fun InfinityFileManager(
                             // Fail closed if the provider cannot answer the ancestry query.
                             val destinationIsDescendant = if (isDirectory) {
                                 runCatching {
+                                    check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                        "Android anterior a 10 no permite verificar de forma segura la relación entre carpetas; se bloqueó la operación."
+                                    }
                                     DocumentsContract.isChildDocument(resolver, source, targetParent)
                                 }.getOrElse {
                                     throw IllegalStateException(
@@ -328,6 +347,10 @@ internal fun InfinityFileManager(
                     targets.forEach { id ->
                         try {
                             val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                            val flags = readInfinityDocumentFlags(resolver, uri)
+                            check(infinitySupportsDocumentFlag(flags, DocumentsContract.Document.FLAG_SUPPORTS_DELETE.toLong())) {
+                                "El proveedor no permite eliminar este elemento."
+                            }
                             check(DocumentsContract.deleteDocument(resolver, uri)) {
                                 "El proveedor no confirmó la eliminación."
                             }
@@ -646,6 +669,10 @@ internal fun InfinityFileManager(
                         scope.launch {
                             try {
                                 val created = withContext(Dispatchers.IO) {
+                                    val parentFlags = readInfinityDocumentFlags(resolver, parent)
+                                    check(infinitySupportsDocumentFlag(parentFlags, DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE.toLong())) {
+                                        "El proveedor no permite crear carpetas en esta ubicación."
+                                    }
                                     val result = DocumentsContract.createDocument(
                                         resolver, parent,
                                         DocumentsContract.Document.MIME_TYPE_DIR,
@@ -688,6 +715,10 @@ internal fun InfinityFileManager(
                         scope.launch {
                             try {
                                 val renamed = withContext(Dispatchers.IO) {
+                                    val flags = readInfinityDocumentFlags(resolver, target)
+                                    check(infinitySupportsDocumentFlag(flags, DocumentsContract.Document.FLAG_SUPPORTS_RENAME.toLong())) {
+                                        "El proveedor no permite renombrar este elemento."
+                                    }
                                     val result = DocumentsContract.renameDocument(resolver, target, requestedName)
                                     checkNotNull(result) { "El proveedor no confirmó el cambio de nombre." }
                                 }
