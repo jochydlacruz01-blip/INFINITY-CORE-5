@@ -1771,17 +1771,17 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         horizontal = if (fluentTaskbar) 12.dp else if (maxW >= 600.dp && futuristicDesktop) 14.dp else 0.dp,
                         vertical = if (fluentTaskbar) 12.dp else if (maxW >= 600.dp && futuristicDesktop) 12.dp else 0.dp
                     )
-                    // Todos los formatos conservan el mismo viewport desplazable.
-                    // Esto evita que los accesos fijos, las ventanas y la bandeja se pisen
-                    // cuando la tablet cambia de orientación o hay varias ventanas abiertas.
-                    .fillMaxWidth()
-                    .horizontalScroll(dockScrollState, enabled = infinityDockScrollEnabled(dockScrollEnabled, dockContentWidthPx, with(density) { maxW.toPx() }, maxW.value, maxH.value))
-                    .graphicsLayer { scaleX = dockScale; scaleY = dockScale }
+                    // Cap the viewport before enabling scrolling. On wide tablets this
+                    // keeps the floating Dock centered; the scrollable content can still
+                    // grow beyond the viewport so no actions are clipped.
                     .then(
                         if (fluentTaskbar) Modifier.widthIn(max = 720.dp)
                         else if (maxW >= 600.dp && futuristicDesktop) Modifier.widthIn(max = 1500.dp)
                         else Modifier
                     )
+                    .fillMaxWidth()
+                    .horizontalScroll(dockScrollState, enabled = infinityDockScrollEnabled(dockScrollEnabled, dockContentWidthPx, with(density) { maxW.toPx() }, maxW.value, maxH.value))
+                    .graphicsLayer { scaleX = dockScale; scaleY = dockScale }
                     .padding(
                         horizontal = if (fluentTaskbar || iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) 0.dp else 12.dp,
                         vertical = if (fluentTaskbar || iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) 0.dp else 12.dp
