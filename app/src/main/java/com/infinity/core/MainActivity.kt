@@ -871,8 +871,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             dockFavorites = normalized
             prefs.edit().putString(
                 "dock_favorites_workspace_$workspace",
-                normalized.joinToString("
-")
+                normalized.joinToString("\n")
             ).apply()
         }
     }
@@ -884,8 +883,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
         dockFavorites = normalized
         prefs.edit().putString(
             "dock_favorites_workspace_$workspace",
-            normalized.joinToString("
-")
+            normalized.joinToString("\n")
         ).apply()
     }
 
@@ -1746,7 +1744,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             // El viewport ocupa el ancho disponible; el contenido interno puede desplazarse
             // sin recortar accesos primarios ni depender de un umbral de pantalla.
             val dockScrollState = rememberScrollState()
-            // Measure the natural content width so tablets also scroll only when the Dock truly overflows.
+            // Measure natural content width so the Dock scrolls only when actions overflow.
             var dockContentWidthPx by remember(workspace) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
             if (dockVisible) {
             Row(
@@ -1777,9 +1775,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     // Esto evita que los accesos fijos, las ventanas y la bandeja se pisen
                     // cuando la tablet cambia de orientación o hay varias ventanas abiertas.
                     .fillMaxWidth()
-                    .horizontalScroll(dockScrollState, enabled = infinityDockScrollEnabled(
-                        dockScrollEnabled, dockContentWidthPx, with(density) { maxW.toPx() }, maxW.value, maxH.value
-                    ))
+                    .horizontalScroll(dockScrollState, enabled = infinityDockScrollEnabled(dockScrollEnabled, dockContentWidthPx, with(density) { maxW.toPx() }, maxW.value, maxH.value))
                     .graphicsLayer { scaleX = dockScale; scaleY = dockScale }
                     .then(
                         if (fluentTaskbar) Modifier.widthIn(max = 720.dp)
@@ -4329,11 +4325,8 @@ private fun Infinity08Window(
                 else -> Column(Modifier.padding(14.dp)) {
                    Text("INFINITY BEYOND LIMITS 0.11", color = accent, fontWeight = FontWeight.Bold)
                     Text(
-                        "BEYOND LIMITS
-Escritorio Android nativo • Kotlin • Jetpack Compose
-" +
-                            "Dock sin accesos duplicados • Orbit de acciones • Control Center
-" +
+                        "BEYOND LIMITS\nEscritorio Android nativo • Kotlin • Jetpack Compose\n" +
+                            "Dock sin accesos duplicados • Orbit de acciones • Control Center\n" +
                             "Explorador SAF • Notas • Lanzador Android • Espacios de trabajo",
                         color = foreground,
                         fontSize = 12.sp
