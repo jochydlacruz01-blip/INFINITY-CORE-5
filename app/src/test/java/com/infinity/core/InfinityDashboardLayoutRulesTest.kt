@@ -17,8 +17,16 @@ class InfinityDashboardLayoutRulesTest {
     }
 
     @Test
-    fun desktopUsesFourModuleDashboardRow() {
-        assertEquals(InfinityDashboardLayoutClass.DESKTOP, infinityDashboardLayoutClass(900f))
+    fun tabletPortraitAndMidSizeDisplaysKeepTabletNavigation() {
+        assertEquals(InfinityDashboardLayoutClass.TABLET, infinityDashboardLayoutClass(900f))
+        // Galaxy Tab S7 FE portrait is approximately 1067dp wide at 240dpi.
+        assertEquals(InfinityDashboardLayoutClass.TABLET, infinityDashboardLayoutClass(1067f, 1600f))
+        assertEquals(InfinityDashboardLayoutClass.TABLET, infinityDashboardLayoutClass(1199f))
+    }
+
+    @Test
+    fun desktopUsesFourModuleDashboardRowOnlyAtWideDesktopBreakpoint() {
+        assertEquals(InfinityDashboardLayoutClass.DESKTOP, infinityDashboardLayoutClass(1200f))
         assertEquals(InfinityDashboardLayoutClass.DESKTOP, infinityDashboardLayoutClass(1440f))
     }
 
@@ -26,8 +34,8 @@ class InfinityDashboardLayoutRulesTest {
     fun shortLandscapePhonesKeepTheCompactDashboardUntilTabletWidth() {
         assertEquals(InfinityDashboardLayoutClass.COMPACT_PHONE, infinityDashboardLayoutClass(915f, 412f))
         assertEquals(InfinityDashboardLayoutClass.COMPACT_PHONE, infinityDashboardLayoutClass(1099f, 419f))
-        assertEquals(InfinityDashboardLayoutClass.DESKTOP, infinityDashboardLayoutClass(1100f, 419f))
-        assertEquals(InfinityDashboardLayoutClass.DESKTOP, infinityDashboardLayoutClass(915f, 420f))
+        assertEquals(InfinityDashboardLayoutClass.TABLET, infinityDashboardLayoutClass(1100f, 419f))
+        assertEquals(InfinityDashboardLayoutClass.TABLET, infinityDashboardLayoutClass(915f, 420f))
     }
 
     @Test
