@@ -145,6 +145,7 @@ internal fun InfinityGlassDashboard(
             }
             if (large) {
                 GlassLargeDashboardLayout(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                     workspace = workspace,
                     themeChoice = themeChoice,
                     themeAccent = themeAccent,
@@ -270,6 +271,7 @@ internal fun InfinityGlassDashboard(
 
 @Composable
 private fun GlassLargeDashboardLayout(
+    modifier: Modifier = Modifier,
     workspace: Int,
     themeChoice: String,
     themeAccent: Color,
@@ -283,7 +285,7 @@ private fun GlassLargeDashboardLayout(
     onShowDesktop: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 104.dp),
+        modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 104.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
         verticalAlignment = Alignment.Top
     ) {
