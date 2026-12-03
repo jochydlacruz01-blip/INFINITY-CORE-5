@@ -1,7 +1,6 @@
 package com.infinity.core
 
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -30,8 +29,7 @@ class InfinityBeyondLimitsDesktopUiInstrumentedTest {
 
     private fun activeWorkspace(): Int {
         val description = composeRule.onNodeWithTag("infinity-desktop-root")
-            .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
-            ?: error("The desktop root must expose its active workspace")
+            .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
         return description.substringAfter("workspace:").toInt()
     }
 
@@ -84,7 +82,7 @@ class InfinityBeyondLimitsDesktopUiInstrumentedTest {
             .performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
         assertTrue(activeWorkspace() == 2)
-        composeRule.onNodeWithTag("infinity-window-notes-1").assertDoesNotExist()
+        assertTrue("Notes window from workspace 1 must be hidden", composeRule.onAllNodesWithTag("infinity-window-notes-1").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("infinity-dock-notes").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("infinity-window-notes-2").assertIsDisplayed()
@@ -94,7 +92,7 @@ class InfinityBeyondLimitsDesktopUiInstrumentedTest {
         composeRule.waitForIdle()
         assertTrue(activeWorkspace() == 3)
         composeRule.onNodeWithTag("infinity-window-notes-1").assertDoesNotExist()
-        composeRule.onNodeWithTag("infinity-window-notes-2").assertDoesNotExist()
+        assertTrue("Notes window from workspace 2 must be hidden", composeRule.onAllNodesWithTag("infinity-window-notes-2").fetchSemanticsNodes().isEmpty())
 
         composeRule.onNodeWithTag("infinity-desktop-root")
             .performTouchInput { swipeRight() }
