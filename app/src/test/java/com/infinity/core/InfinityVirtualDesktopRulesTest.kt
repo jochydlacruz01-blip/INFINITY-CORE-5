@@ -79,7 +79,8 @@ class InfinityVirtualDesktopRulesTest {
 
     @Test fun allThreeWorkspacesUseDifferentIconPacksAndNormalizeSafely() {
         assertEquals(listOf("infinity", "windows11", "aurora"), (1..3).map(::infinityVirtualDesktopDefaultIconPack))
-        assertEquals("aurora", infinityNormalizeDesktopTheme(" AURORA "))
+        assertEquals("infinity", infinityNormalizeDesktopTheme(" AURORA "))
+        assertEquals("windows11", infinityNormalizeDesktopTheme(" WINDOWS11 "))
         assertEquals("infinity", infinityNormalizeDesktopTheme("unsupported"))
     }
 
