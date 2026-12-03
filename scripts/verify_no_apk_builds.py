@@ -264,7 +264,7 @@ def _is_safe_android_closeout_workflow(path: Path, content: str) -> bool:
         "testDebugUnitTest" in content and "testReleaseUnitTest" in content,
         "compileDebugAndroidTestKotlin" in content,
         "assembleDebug" in content and "assembleRelease" in content and "bundleRelease" in content,
-        re.search(r"(?m)^\s*gradle .*\blint\b", content),
+        re.search(r"testDebugUnitTest\s+testReleaseUnitTest\s+lint", content),
         "CN=Android Debug" in content,
         "RELEASE_APK_SIGNING=UNSIGNED" in content,
         "libfreerdp-android.so" in content,
