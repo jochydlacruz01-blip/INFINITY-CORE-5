@@ -746,7 +746,13 @@ private fun Infinity08App(resumeSignal: Int) {
                     .put("maximized", win.maximized)
             )
         }
-        infinityCommitWindowSnapshot(prefs, array.toString())
+        if (!infinityCommitWindowSnapshot(prefs, array.toString())) {
+            Toast.makeText(
+                context,
+                "No se pudo guardar el escritorio: se protegieron los datos de recuperación existentes.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     // Window focus is local to each workspace. Keep legacy focus only for
