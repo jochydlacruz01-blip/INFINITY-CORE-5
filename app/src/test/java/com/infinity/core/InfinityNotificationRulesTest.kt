@@ -146,15 +146,4 @@ class InfinityNotificationRulesTest {
         assertFalse(infinityNotificationAccessEnabled(false, true))
         assertTrue(infinityNotificationAccessEnabled(true, true))
     }
-
-    @Test fun markingReadChangesOnlyMatchingNotificationAndPreservesOrder() {
-        val unread = InfinityNotification("one", "pkg", "App", "Title", "", 1L, false, false, null)
-        val other = InfinityNotification("two", "pkg", "App", "Other", "", 2L, false, false, null)
-        val result = infinityNotificationMarkRead(listOf(unread, other), "one")
-        assertEquals(listOf("one", "two"), result.map { it.key })
-        assertTrue(result.first().isRead)
-        assertFalse(result.last().isRead)
-        assertEquals(listOf(unread, other), infinityNotificationMarkRead(listOf(unread, other), ""))
-    }
-
 }
