@@ -8,10 +8,10 @@ from pathlib import Path
 
 FORBIDDEN = (
     re.compile(r"reactivecircus/android-emulator-runner", re.IGNORECASE),
-    re.compile(r"\bconnected(?:Debug|Release)AndroidTest\\b", re.IGNORECASE),
-    re.compile(r"\bavdmanager\\b", re.IGNORECASE),
-    re.compile(r"\bemulator\\s+-avd\\b", re.IGNORECASE),
-    re.compile(r"\badb\\s+shell\\s+am\\s+instrument\\b", re.IGNORECASE),
+    re.compile(r"\bconnected(?:Debug|Release)AndroidTest\b", re.IGNORECASE),
+    re.compile(r"\bavdmanager\b", re.IGNORECASE),
+    re.compile(r"\bemulator\s+-avd\b", re.IGNORECASE),
+    re.compile(r"\badb\s+shell\s+am\s+instrument\b", re.IGNORECASE),
 )
 AUTHORIZED_CLOSEOUT_WORKFLOW = "android-validation-release.yml"
 AUTHORIZED_BRANCH = "INFINITY-CONNECT-RECOVERY-INTEGRATION"
