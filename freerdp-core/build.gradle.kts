@@ -53,7 +53,7 @@ android {
             // that one duplicate while retaining the other prebuilt JNI dependencies.
             jniLibs.srcDir("$freeRdpRoot/src/main/jniLibs")
             if (buildFreeRdpNative) {
-                jniLibs.exclude("**/libfreerdp-client3.so")
+                jniLibs.excludes.add("**/libfreerdp-client3.so")
             }
         }
     }
