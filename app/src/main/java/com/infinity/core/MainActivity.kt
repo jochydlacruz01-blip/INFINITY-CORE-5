@@ -4194,7 +4194,7 @@ private fun Infinity08Window(
                     )
                 }
 
-                "files" -> FileExplorer08(
+                "files" -> InfinityFileManager(
                     rootUri = selectedFolder,
                     accent = accent,
                     onChooseFolder = onChooseFolder
