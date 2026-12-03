@@ -1925,12 +1925,14 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                 DockAction(if (futuristicDesktop && maxW >= 600.dp) "⬡" else "☷", "CONTROL", Color(0xFFFFC27A), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = controlOpen) {
                     controlOpen = !controlOpen
                     if (controlOpen) controlMode = "personalization"
+                    dashboardOpen = false
                     startOpen = false
                     orbitOpen = false
                     advancedOpen = false
                 }
 DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED", accent, iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = advancedOpen) {
     advancedOpen = !advancedOpen
+    dashboardOpen = false
     startOpen = false
     orbitOpen = false
     controlOpen = false
