@@ -88,6 +88,10 @@ internal fun infinityNextCorruptWindowEvidenceKey(existingKeys: Set<String>): St
     return null
 }
 
+/** A non-empty corrupt primary may be replaced only when an evidence slot exists. */
+internal fun infinityCanPersistWindowRecovery(primarySnapshot: String?, evidenceKey: String?): Boolean =
+    primarySnapshot.isNullOrBlank() || !evidenceKey.isNullOrBlank()
+
 /**
  * Restores only a fully validated last-known-good snapshot. Corrupt inputs are
  * preserved as bounded evidence and are never promoted to the valid backup.
@@ -105,7 +109,7 @@ internal fun infinityRecoverWindowSnapshot(prefs: SharedPreferences): InfinityWi
 
         // If every evidence slot is occupied, do not overwrite the only corrupt
         // primary snapshot. Use the valid backup in memory for this session only.
-        if (!primary.isNullOrBlank() && evidenceKey == null) {
+        if (!infinityCanPersistWindowRecovery(primary, evidenceKey)) {
             return InfinityWindowRecoveryResult(backup!!, true, false)
         }
 
