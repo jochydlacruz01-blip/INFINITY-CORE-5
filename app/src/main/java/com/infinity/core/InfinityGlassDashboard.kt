@@ -454,10 +454,10 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("PROJECT INFINITY  /  BEYOND LIMITS", color = accent, fontSize = if (compact) 9.sp else 11.sp,
-                fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                fontWeight = FontWeight.Black, letterSpacing = 1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("Tu centro de operaciones", color = GlassText, fontSize = if (compact) 17.sp else 22.sp,
-                fontWeight = FontWeight.Bold)
-            Text("Un entorno. Todos tus dispositivos.", color = GlassMuted, fontSize = 9.sp)
+                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Un entorno. Todos tus dispositivos.", color = GlassMuted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val weather = rememberInfinityWeatherSnapshot()
             Text(
                 weather?.let { "SANTO DOMINGO · ${it.temperatureC}°C · ${it.condition}" }
@@ -471,7 +471,10 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
                 delay(1_000)
             }
         }.value
-        Column(horizontalAlignment = Alignment.End) {
+        Column(
+            modifier = Modifier.widthIn(max = if (compact) 148.dp else 320.dp),
+            horizontalAlignment = Alignment.End
+        ) {
             Text(
                 SimpleDateFormat(if (is24HourClock) "HH:mm:ss" else "hh:mm:ss a", Locale("es", "DO")).format(clockNow),
                 color = GlassText,
@@ -483,7 +486,8 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
                     .format(clockNow).replaceFirstChar { it.uppercase(Locale("es", "DO")) },
                 color = GlassMuted,
                 fontSize = 8.sp,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             val workspaceLabel = when (workspace) {
                 2 -> "TRABAJO"
@@ -511,7 +515,11 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
                 )
                 Text("↻", color = GlassMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 listOf("Wi-Fi", "Bluetooth", "Sonido", "Pantalla").forEach { control ->
                     Box(Modifier.clip(RoundedCornerShape(7.dp))
                         .background(accent.copy(alpha = .12f))
