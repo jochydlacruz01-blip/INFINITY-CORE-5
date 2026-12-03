@@ -74,6 +74,7 @@ private val GlassGold = Color(0xFFFFC875)
 @Composable
 internal fun InfinityGlassDashboard(
     workspace: Int,
+    scenePreset: String,
     is24HourClock: Boolean,
     themeChoice: String,
     onThemeChange: (String) -> Unit,
@@ -114,21 +115,10 @@ internal fun InfinityGlassDashboard(
         // keep the compact navigation instead of receiving a desktop sidebar.
         val wide = dashboardLayout == InfinityDashboardLayoutClass.DESKTOP
         val large = displayMetrics.isLargeDesktop
-        // Reutiliza la escena espacial oficial del escritorio BEYOND LIMITS.
-        // El preset acompaña al espacio activo y no reemplaza fondos personales:
-        // el dashboard es una capa de inicio independiente del wallpaper del escritorio.
-        val dashboardScenePreset = when (workspace) {
-            2 -> "aurora"
-            3 -> "punk"
-            else -> when (themeChoice) {
-                "ocean", "emerald" -> "aurora"
-                "violet" -> "nebula"
-                "sunset" -> "punk"
-                else -> "interstellar"
-            }
-        }
+        // Usa el preset persistido del espacio activo; el wallpaper personal
+        // continúa siendo independiente y no se reemplaza desde el dashboard.
         InfinityFuturisticScene(
-            backgroundPreset = dashboardScenePreset,
+            backgroundPreset = scenePreset,
             modifier = Modifier.fillMaxSize()
         )
         Row(Modifier.fillMaxSize()) {

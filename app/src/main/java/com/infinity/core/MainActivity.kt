@@ -1335,6 +1335,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             if (dashboardOpen) {
                 InfinityGlassDashboard(
                     workspace = workspace,
+                    scenePreset = backgroundPreset,
                     is24HourClock = clock24h,
                     themeChoice = themeChoice,
                     onThemeChange = { id ->
