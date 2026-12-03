@@ -23,10 +23,14 @@ public static class EnrollmentRequestIntake
             throw new CryptographicException("The expected Companion identity or clock is invalid.");
 
         var verified = PairingRequestV1.VerifyAndConsume(
-            encodedRequest, caCertificateDer, expectedCompanionId, replayStore, nowUnixMs);
+            encodedRequest,
+            caCertificateDer,
+            expectedCompanionId,
+            replayStore,
+            nowUnixMs,
+            persistBeforeReplayCommit: request => requestStore.SavePending(request, nowUnixMs));
         try
         {
-            requestStore.SavePending(verified, nowUnixMs);
             return new AcceptedRequest(verified.RequestId, verified.AndroidDeviceId,
                 verified.CsrSha256, nowUnixMs);
         }
