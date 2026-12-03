@@ -19,12 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -32,14 +27,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
+import androidx.compose.runtime.produceState
 
 private const val ORBIT_REFRESH_INTERVAL_MS = 15_000L
 
-private data class OrbitSystemSnapshot(
+internal data class OrbitSystemSnapshot(
     val batteryPercent: Int,
     val ramPercent: Int?,
     val storagePercent: Int?,
@@ -53,7 +46,7 @@ private data class OrbitSystemSnapshot(
  * Reads system telemetry away from the main thread so periodic polling
  * cannot stall Compose rendering or user interaction.
  */
-private fun readOrbitSystemSnapshot(context: Context): OrbitSystemSnapshot {
+internal fun readOrbitSystemSnapshot(context: Context): OrbitSystemSnapshot {
     val batteryManager = context.getSystemService(
         Context.BATTERY_SERVICE
     ) as? BatteryManager
@@ -123,53 +116,39 @@ private fun readOrbitSystemSnapshot(context: Context): OrbitSystemSnapshot {
 }
 
 @Composable
+internal fun rememberOrbitSystemSnapshot(): OrbitSystemSnapshot? {
+    val context = LocalContext.current.applicationContext
+    val snapshot by produceState<OrbitSystemSnapshot?>(initialValue = null, context) {
+        while (true) {
+            try {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    readOrbitSystemSnapshot(context)
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                value = null
+            }
+            delay(ORBIT_REFRESH_INTERVAL_MS)
+        }
+    }
+    return snapshot
+}
+
+@Composable
 fun OrbitSystemMonitor(
     accent: Color,
     activeWindows: Int,
     totalWindows: Int
 ) {
-    val context = LocalContext.current.applicationContext
-
-    var batteryPercent by remember { mutableIntStateOf(-1) }
-    var ramPercent by remember { mutableStateOf<Int?>(null) }
-    var storagePercent by remember { mutableStateOf<Int?>(null) }
-    var batteryTemperature by remember { mutableStateOf("--") }
-    var chargingState by remember { mutableStateOf("CONSULTANDO") }
-    var thermalState by remember { mutableStateOf("NO DISPONIBLE") }
-    var storageDetail by remember { mutableStateOf("--") }
-
-    LaunchedEffect(context) {
-        while (true) {
-            try {
-                // Keep framework and filesystem reads off Compose's main thread.
-                val snapshot = withContext(Dispatchers.IO) {
-                    readOrbitSystemSnapshot(context)
-                }
-
-                batteryPercent = snapshot.batteryPercent
-                ramPercent = snapshot.ramPercent
-                storagePercent = snapshot.storagePercent
-                batteryTemperature = snapshot.batteryTemperature
-                chargingState = snapshot.chargingState
-                thermalState = snapshot.thermalState
-                storageDetail = snapshot.storageDetail
-            } catch (cancelled: CancellationException) {
-                // Respeta la cancelación de LaunchedEffect al salir de la pantalla.
-                throw cancelled
-            } catch (_: Exception) {
-                // Evita mostrar métricas antiguas como si fueran datos actuales.
-                batteryPercent = -1
-                batteryTemperature = "--"
-                chargingState = "NO DISPONIBLE"
-                ramPercent = null
-                storagePercent = null
-                storageDetail = "--"
-                thermalState = "NO DISPONIBLE"
-            }
-
-            // Polling interval is centralized for tuning and predictable resource use.\n            delay(ORBIT_REFRESH_INTERVAL_MS)
-        }
-    }
+    val snapshot = rememberOrbitSystemSnapshot()
+    val batteryPercent = snapshot?.batteryPercent ?: -1
+    val ramPercent = snapshot?.ramPercent
+    val storagePercent = snapshot?.storagePercent
+    val batteryTemperature = snapshot?.batteryTemperature ?: "--"
+    val chargingState = snapshot?.chargingState ?: "CONSULTANDO"
+    val thermalState = snapshot?.thermalState ?: "NO DISPONIBLE"
+    val storageDetail = snapshot?.storageDetail ?: "--"
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val compactLayout = maxWidth < 420.dp

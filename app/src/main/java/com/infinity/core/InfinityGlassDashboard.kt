@@ -82,6 +82,7 @@ internal fun InfinityGlassDashboard(
     onOpenControl: () -> Unit,
     onShowDesktop: () -> Unit
 ) {
+    val systemSnapshot = rememberOrbitSystemSnapshot()
     val themeAccent = when (themeChoice) {
         "ocean" -> Color(0xFF38BDF8)
         "violet" -> Color(0xFFA78BFA)
@@ -178,11 +179,11 @@ internal fun InfinityGlassDashboard(
                     if (wide) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             GlassActivityGraph(Modifier.weight(1.45f), themeAccent, expanded = large)
-                            GlassSystemCard(Modifier.weight(1f), onOpenOrbit, themeAccent)
+                            GlassSystemCard(Modifier.weight(1f), onOpenOrbit, themeAccent, systemSnapshot)
                         }
                     } else {
                         GlassActivityGraph(Modifier.fillMaxWidth(), themeAccent, expanded = large)
-                        GlassSystemCard(Modifier.fillMaxWidth(), onOpenOrbit, themeAccent)
+                        GlassSystemCard(Modifier.fillMaxWidth(), onOpenOrbit, themeAccent, systemSnapshot)
                     }
                     Text("MÓDULOS PRINCIPALES", color = themeAccent, fontSize = 10.sp,
                         fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
@@ -506,15 +507,40 @@ private fun GlassActivityGraph(modifier: Modifier, accent: Color, expanded: Bool
 }
 
 @Composable
-private fun GlassSystemCard(modifier: Modifier, onOpenOrbit: () -> Unit, accent: Color) {
+private fun GlassSystemCard(
+    modifier: Modifier,
+    onOpenOrbit: () -> Unit,
+    accent: Color,
+    snapshot: OrbitSystemSnapshot?
+) {
     Card(modifier.clickable(role = Role.Button, onClick = onOpenOrbit)
-        .semantics { contentDescription = "Estado del sistema. Abrir ORBIT para consultar métricas reales" }, shape = RoundedCornerShape(18.dp),
+        .semantics { contentDescription = "Estado real del sistema. Abrir ORBIT para más detalles" }, shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
-        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("ESTADO DEL SISTEMA", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
-            Text("Consulta el estado real", color = GlassText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("CPU • RAM • almacenamiento • batería", color = GlassMuted, fontSize = 9.sp)
-            Text("ABRIR ORBIT  →", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("Telemetría del dispositivo", color = GlassText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("BATERÍA", color = GlassMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text(snapshot?.batteryPercent?.takeIf { it >= 0 }?.let { "$it%" } ?: "--",
+                        color = GlassText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("RAM EN USO", color = GlassMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text(snapshot?.ramPercent?.let { "$it%" } ?: "--",
+                        color = GlassText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("DATOS APP", color = GlassMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text(snapshot?.storagePercent?.let { "$it%" } ?: "--",
+                        color = GlassText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(
+                "Almacenamiento mostrado: filesystem de datos de la aplicación.",
+                color = GlassMuted, fontSize = 8.sp
+            )
+            Text("ABRIR ORBIT PARA DETALLES  →", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
