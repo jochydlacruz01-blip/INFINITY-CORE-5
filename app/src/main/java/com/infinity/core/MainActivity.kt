@@ -1692,7 +1692,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         },
                         onGeometryCancel = { cancelWindowGeometryTransaction(win.id, win.workspace) }
                         onMove = { dx, dy ->
-                            val index = windows.indexOfFirst { it.id == win.id }
+                            val index = windows.indexOfFirst { it.id == win.id && it.workspace == win.workspace }
                             if (index >= 0 && infinityWindowCanManipulateGeometry(windows[index].maximized, maxW.value)) {
                                 val current = windows[index]
                                 // Compose drag deltas are pixels; persisted window geometry is dp.
@@ -1723,7 +1723,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         },
                         // INFINITY 0.11 — REDIMENSIONAMIENTO ADAPTABLE
                         onResize = { dx, dy ->
-                            val index = windows.indexOfFirst { it.id == win.id }
+                            val index = windows.indexOfFirst { it.id == win.id && it.workspace == win.workspace }
                             if (index >= 0 && infinityWindowCanManipulateGeometry(windows[index].maximized, maxW.value)) {
                                 val current = windows[index]
                                 // Resize gestures also report pixels; dimensions and viewport are dp.
@@ -1992,7 +1992,7 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                     visibleTaskIds.forEach { taskId ->
                         val task = workspaceWindows.firstOrNull { it.id == taskId } ?: return@forEach
                         DockAction(if (task.minimized) "□" else "▣", infinityDockLabel(task.title), accent, iconPack, iconScale = dockIconScale, showRunningIndicator = dockIndicatorsEnabled, running = !task.minimized, compact = maxW < 390.dp, fluentStyle = fluentTaskbar, active = !task.minimized && focusedWindowId == task.id) {
-                            val idx = windows.indexOfFirst { it.id == task.id }
+                            val idx = windows.indexOfFirst { it.id == task.id && it.workspace == task.workspace }
                             if (idx >= 0) {
                                 val tappedTask = windows[idx]
                                 val activation = infinityDockResolveActivation(
@@ -2806,7 +2806,7 @@ Spacer(Modifier.height(14.dp))
                                             Modifier.weight(1f)
                                                 .clickable {
                                                     val index = windows.indexOfFirst {
-                                                        it.id == win.id
+                                                        it.id == win.id && it.workspace == win.workspace
                                                     }
                                                     if (index >= 0) {
                                                         auroraWindowManager.restore(win.id, workspace = workspace)
@@ -2835,7 +2835,7 @@ Spacer(Modifier.height(14.dp))
                                         TextButton(
                                             onClick = {
                                                 val index = windows.indexOfFirst {
-                                                    it.id == win.id
+                                                    it.id == win.id && it.workspace == win.workspace
                                                 }
                                                 if (index >= 0) {
                                                     if (win.minimized) {
