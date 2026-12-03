@@ -74,8 +74,16 @@ public static class TailscalePreflightEvaluator
         var bytes = address.GetAddressBytes();
         if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
             return bytes[0] == 100 && bytes[1] is >= 64 and <= 127;
+
+        // Tailscale's IPv6 allocation is fd7a:115c:a1e0::/48, not the
+        // entire IPv6 Unique Local Address range (fc00::/7).
         return address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 &&
-               bytes[0] == 0xFD;
+               bytes[0] == 0xFD &&
+               bytes[1] == 0x7A &&
+               bytes[2] == 0x11 &&
+               bytes[3] == 0x5C &&
+               bytes[4] == 0xA1 &&
+               bytes[5] == 0xE0;
     }
 
     private static TailscalePreflightStatus NotReady(string detail) => new(false, detail);
