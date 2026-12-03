@@ -4,7 +4,11 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -21,12 +25,15 @@ internal data class InfinityWeatherSnapshot(
 @Composable
 internal fun rememberInfinityWeatherSnapshot(): InfinityWeatherSnapshot? {
     val context = LocalContext.current.applicationContext
-    return produceState<InfinityWeatherSnapshot?>(initialValue = null, context) {
+    var snapshot by remember(context) { mutableStateOf<InfinityWeatherSnapshot?>(null) }
+    LaunchedEffect(context) {
         while (true) {
-            value = withContext(Dispatchers.IO) { fetchInfinityWeather() } ?: value
+            val fresh = withContext(Dispatchers.IO) { fetchInfinityWeather() }
+            if (fresh != null) snapshot = fresh
             delay(30 * 60 * 1000L)
         }
-    }.value
+    }
+    return snapshot
 }
 
 private fun fetchInfinityWeather(): InfinityWeatherSnapshot? {
@@ -82,15 +89,14 @@ internal data class InfinityNetworkSnapshot(
 @Composable
 internal fun rememberInfinityNetworkSnapshot(): InfinityNetworkSnapshot {
     val context = LocalContext.current.applicationContext
-    return produceState(
-        initialValue = InfinityNetworkSnapshot(false, false, false),
-        context
-    ) {
+    var snapshot by remember(context) { mutableStateOf(InfinityNetworkSnapshot(false, false, false)) }
+    LaunchedEffect(context) {
         while (true) {
-            value = readInfinityNetworkSnapshot(context)
+            snapshot = readInfinityNetworkSnapshot(context)
             delay(3000)
         }
-    }.value
+    }
+    return snapshot
 }
 
 @Suppress("DEPRECATION")
