@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="INFINITY CONNECT"
+    Manufacturer="INFINITY"
+    Version="0.11.0"
+    UpgradeCode="{D7D1D7F1-72E6-4B25-9D0A-2C8F8B4A11C3}"
+    Scope="perMachine"
+    InstallerVersion="500">
+
+    <MajorUpgrade DowngradeErrorMessage="Ya existe una versión más reciente de INFINITY CONNECT en este equipo." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INFINITYROOT" Name="INFINITY">
+        <Directory Id="COMPANIONDIR" Name="Windows Companion" />
+        <Directory Id="DESKTOPDIR" Name="Windows Companion Desktop" />
+        <Directory Id="WIZARDDIR" Name="Connect Installer" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="INFINITYMICROSOFTDIR" Name="Microsoft">
+        <Directory Id="INFINITYWINDOWSDIR" Name="Windows">
+          <Directory Id="INFINITYSTARTMENUDIR" Name="Start Menu">
+            <Directory Id="INFINITYPROGRAMSDIR" Name="Programs">
+              <Directory Id="INFINITYMENUDIR" Name="INFINITY CONNECT" />
+            </Directory>
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="MainFeature" Title="INFINITY CONNECT" Level="1">
+      <ComponentGroupRef Id="CompanionPayload" />
+      <ComponentGroupRef Id="DesktopPayload" />
+      <ComponentGroupRef Id="WizardPayload" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="CompanionPayload" Directory="COMPANIONDIR">
+      <Files Include="$(var.CompanionPublishDir)\**" />
+    </ComponentGroup>
+
+    <ComponentGroup Id="DesktopPayload" Directory="DESKTOPDIR">
+      <Files Include="$(var.DesktopPublishDir)\**" />
+    </ComponentGroup>
+
+    <ComponentGroup Id="WizardPayload" Directory="WIZARDDIR">
+      <Files Include="$(var.WizardPublishDir)\**" />
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <Component Id="StartMenuShortcut" Directory="INFINITYMENUDIR" Guid="*">
+      <Shortcut
+        Id="INFINITYConnectSetupShortcut"
+        Name="INFINITY CONNECT"
+        Description="Abrir el asistente gráfico de INFINITY CONNECT"
+        Target="[WIZARDDIR]INFINITY-Connect-Installer.exe"
+        WorkingDirectory="WIZARDDIR" />
+      <RemoveFolder Id="RemoveINFINITYConnectMenu" On="uninstall" />
+      <RegistryValue
+        Root="HKLM"
+        Key="Software\INFINITY\CONNECT"
+        Name="PayloadInstalled"
+        Type="integer"
+        Value="1"
+        KeyPath="yes" />
+    </Component>
+  </Fragment>
+</Wix>
