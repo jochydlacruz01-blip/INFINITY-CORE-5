@@ -1081,7 +1081,7 @@ private fun companionBaseUrl(hostValue: String, port: String): String {
 
 
 /** Produces user-safe enrollment errors without exposing endpoints, pins, tokens or key material. */
-private fun infinityConnectSafeFailure(operation: String, error: Throwable?): String {
+internal fun infinityConnectSafeFailure(operation: String, error: Throwable?): String {
     val reason = when (error) {
         is java.net.UnknownHostException,
         is java.net.ConnectException,
