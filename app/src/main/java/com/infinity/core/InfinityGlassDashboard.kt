@@ -330,7 +330,7 @@ private fun GlassSidebar(
         Text("BEYOND LIMITS", color = accent, fontSize = 8.sp, letterSpacing = 1.3.sp)
         Spacer(Modifier.height(16.dp))
         GlassSideAssetItem(R.drawable.inicio, "Inicio", true, accent, onHome)
-        GlassSideItem("▣", "Trabajo", false, accent, onWork)
+        GlassSideAssetItem(R.drawable.archivos, "Trabajo", false, accent, onWork)
         GlassSideAssetItem(R.drawable.notas, "Creación", false, accent, onCreate)
         GlassSideItem("🎮", "Juegos", false, accent, onGames)
         Spacer(Modifier.height(8.dp))
@@ -630,9 +630,22 @@ private fun GlassQuickPanel(modifier: Modifier, onOpenWindow: (String) -> Unit, 
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text("ACCESO RÁPIDO", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf("Archivos" to "files", "Notas" to "notes", "Apps" to "apps", "Ajustes" to "settings").forEach { (name, id) ->
+                listOf(
+                    Triple("Archivos", "files", R.drawable.archivos),
+                    Triple("Notas", "notes", R.drawable.notas),
+                    Triple("Apps", "apps", R.drawable.aplicaciones),
+                    Triple("Ajustes", "settings", R.drawable.configuracion)
+                ).forEach { (name, id, iconRes) ->
                     OutlinedButton(onClick = { onOpenWindow(id) }, modifier = Modifier.widthIn(min = 76.dp)) {
-                        Text(name, fontSize = 8.sp, maxLines = 1)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Image(
+                                painter = painterResource(iconRes),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                            Text(name, fontSize = 8.sp, maxLines = 1)
+                        }
                     }
                 }
             }
