@@ -632,7 +632,20 @@ private fun Infinity08App(resumeSignal: Int) {
 
             selectedFolder = uri
             selectedFolderPersisted = persisted
-            if (persisted) {
+            val wallpaperUris = buildSet {
+                prefs.getString("wallpaper_uri", null)?.let { add(it) }
+                (1..3).forEach { id ->
+                    prefs.getString("wallpaper_uri_workspace_$id", null)?.let { add(it) }
+                }
+            }
+            val grantDecision = InfinitySafRootGrantPolicy.evaluate(
+                previousPersistedRoot = previousPersistedRoot?.toString(),
+                selectedRoot = uri.toString(),
+                newGrantPersisted = persisted,
+                wallpaperUris = wallpaperUris
+            )
+
+            if (grantDecision.persistSelectedRoot) {
                 // Commit the new durable root before releasing the old grant.
                 prefs.edit().putString("selected_folder_uri", uri.toString()).apply()
             } else {
@@ -645,29 +658,20 @@ private fun Infinity08App(resumeSignal: Int) {
                 ).show()
             }
 
-            // Release only the previously persisted root, and never if a wallpaper
-            // preference still references that same URI.
-            if (persisted && previousPersistedRoot != null && previousPersistedRoot != uri) {
-                val wallpaperUris = buildSet {
-                    prefs.getString("wallpaper_uri", null)?.let { add(it) }
-                    (1..3).forEach { id ->
-                        prefs.getString("wallpaper_uri_workspace_$id", null)?.let { add(it) }
+            // A URI still used by any workspace wallpaper must retain its grant.
+            if (grantDecision.releasePreviousRoot && previousPersistedRoot != null) {
+                val oldGrant = runCatching {
+                    context.contentResolver.persistedUriPermissions.firstOrNull {
+                        it.uri == previousPersistedRoot
                     }
-                }
-                if (previousPersistedRoot.toString() !in wallpaperUris) {
-                    val oldGrant = runCatching {
-                        context.contentResolver.persistedUriPermissions.firstOrNull {
-                            it.uri == previousPersistedRoot
-                        }
-                    }.getOrNull()
-                    if (oldGrant != null) {
-                        val flags =
-                            (if (oldGrant.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
-                                (if (oldGrant.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
-                        if (flags != 0) {
-                            runCatching {
-                                context.contentResolver.releasePersistableUriPermission(previousPersistedRoot, flags)
-                            }
+                }.getOrNull()
+                if (oldGrant != null) {
+                    val flags =
+                        (if (oldGrant.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                            (if (oldGrant.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+                    if (flags != 0) {
+                        runCatching {
+                            context.contentResolver.releasePersistableUriPermission(previousPersistedRoot, flags)
                         }
                     }
                 }
