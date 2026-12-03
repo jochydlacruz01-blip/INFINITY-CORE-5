@@ -114,12 +114,16 @@ internal fun infinityRecoverWindowSnapshot(prefs: SharedPreferences): InfinityWi
         }
 
         val editor = prefs.edit().putString(INFINITY_SAVED_WINDOWS_KEY, backup)
-        val preserved = if (!primary.isNullOrBlank() && evidenceKey != null) {
+        val attemptedEvidencePreservation = if (!primary.isNullOrBlank() && evidenceKey != null) {
             editor.putString(evidenceKey, primary)
             true
         } else false
-        editor.commit()
-        return InfinityWindowRecoveryResult(backup!!, true, preserved)
+        val committed = editor.commit()
+        // Report evidence as preserved only after SharedPreferences confirms the
+        // atomic repair. If disk commit fails, the backup is still usable in memory.
+        return InfinityWindowRecoveryResult(
+            backup!!, true, attemptedEvidencePreservation && committed
+        )
     }
 
     // Neither source is valid. Keep the invalid backup untouched, preserve the
@@ -129,11 +133,10 @@ internal fun infinityRecoverWindowSnapshot(prefs: SharedPreferences): InfinityWi
     if (!primary.isNullOrBlank()) {
         val evidenceKey = infinityNextCorruptWindowEvidenceKey(prefs.all.keys)
         if (evidenceKey != null) {
-            prefs.edit()
+            preserved = prefs.edit()
                 .putString(evidenceKey, primary)
                 .putString(INFINITY_SAVED_WINDOWS_KEY, "[]")
                 .commit()
-            preserved = true
         }
     }
     return InfinityWindowRecoveryResult("[]", false, preserved)
