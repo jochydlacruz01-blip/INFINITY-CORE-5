@@ -122,6 +122,47 @@ public sealed class PairingRequestV1Tests : IDisposable
             fixture.CompanionId, new PairingReplayStore(registryPath), fixture.Now));
     }
 
+    [Fact]
+    public void DurableQueueSurvivesInterruptionBeforeReplayCommitAndCanBeResumed()
+    {
+        using var fixture = new Fixture();
+        var payload = fixture.CreateRequest();
+        var replay = new PairingReplayStore(registryPath);
+        var queue = new PersistentEnrollmentRequestStore(enrollmentRegistryPath);
+
+        // Simulate the process stopping immediately after the durable queue write but
+        // before the replay nonce is committed.
+        Assert.Throws<InvalidOperationException>(() => PairingRequestV1.VerifyAndConsume(
+            payload, fixture.CaCertificate.RawData, fixture.CompanionId, replay, fixture.Now,
+            persistBeforeReplayCommit: request =>
+            {
+                queue.SavePending(request, fixture.Now);
+                throw new InvalidOperationException("Simulated interruption after durable persistence.");
+            }));
+
+        var reopenedQueue = new PersistentEnrollmentRequestStore(enrollmentRegistryPath);
+        var saved = Assert.Single(reopenedQueue.List());
+        try
+        {
+            Assert.Equal(fixture.AndroidDeviceId, saved.AndroidDeviceId);
+            Assert.Equal(PersistentEnrollmentRequestStore.RequestState.Pending, saved.State);
+        }
+        finally { CryptographicOperations.ZeroMemory(saved.CsrDer); }
+
+        // Replaying the same signed request cannot create a second record; Windows can
+        // resume the already-persisted request from its local approval panel.
+        Assert.Throws<EnrollmentRequestConflictException>(() => EnrollmentRequestIntake.Accept(
+            payload, fixture.CaCertificate.RawData, fixture.CompanionId,
+            new PairingReplayStore(registryPath), reopenedQueue, fixture.Now));
+        var rows = reopenedQueue.List();
+        try
+        {
+            var only = Assert.Single(rows);
+            Assert.Equal(PersistentEnrollmentRequestStore.RequestState.Pending, only.State);
+        }
+        finally { foreach (var row in rows) CryptographicOperations.ZeroMemory(row.CsrDer); }
+    }
+
     public void Dispose()
     {
         try { Registry.LocalMachine.DeleteSubKeyTree(registryPath, throwOnMissingSubKey: false); }
