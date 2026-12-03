@@ -70,4 +70,38 @@ class InfinityDashboardLayoutRulesTest {
         assertEquals(InfinityDashboardLayoutClass.COMPACT_PHONE, infinityDashboardLayoutClass(Float.POSITIVE_INFINITY))
         assertEquals(InfinityDashboardLayoutClass.COMPACT_PHONE, infinityDashboardLayoutClass(0f))
     }
+    @Test
+    fun dashboardAndDesktopShellUseMatchingResponsiveClasses() {
+        val viewports = listOf(
+            320f to 640f,
+            599f to 900f,
+            600f to 900f,
+            899f to 419f,
+            900f to 420f,
+            1024f to 768f,
+            1067f to 1600f,
+            1099f to 419f,
+            1100f to 419f,
+            1199f to 800f,
+            1200f to 800f,
+            1600f to 1067f
+        )
+
+        viewports.forEach { (width, height) ->
+            val dashboardClass = infinityDashboardLayoutClass(width, height)
+            val desktopMetrics = infinityDesktopAdaptiveMetrics(width, height)
+
+            assertEquals(
+                "Compact layout mismatch at $width x $height dp",
+                dashboardClass == InfinityDashboardLayoutClass.COMPACT_PHONE,
+                desktopMetrics.isCompactPhone
+            )
+            assertEquals(
+                "Desktop layout mismatch at $width x $height dp",
+                dashboardClass == InfinityDashboardLayoutClass.DESKTOP,
+                desktopMetrics.isLargeDesktop
+            )
+        }
+    }
+
 }
