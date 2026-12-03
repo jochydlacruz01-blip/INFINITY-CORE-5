@@ -56,3 +56,21 @@ internal fun infinityDesktopBrandBottomPaddingDp(
     val gap = gapDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 16f
     return (viewport - dockTop + gap).coerceIn(gap, viewport)
 }
+
+
+/**
+ * User preference controls unnecessary scrolling, but never hides Dock actions:
+ * overflow and compact phone layouts always keep horizontal navigation available.
+ */
+internal fun infinityDockScrollEnabled(
+    userPreference: Boolean,
+    contentWidthPx: Float,
+    viewportWidthPx: Float,
+    viewportWidthDp: Float,
+    viewportHeightDp: Float
+): Boolean {
+    if (userPreference) return true
+    if (!contentWidthPx.isFinite() || !viewportWidthPx.isFinite()) return true
+    if (contentWidthPx > viewportWidthPx + 1f) return true
+    return infinityDockMustScroll(viewportWidthDp, viewportHeightDp)
+}
