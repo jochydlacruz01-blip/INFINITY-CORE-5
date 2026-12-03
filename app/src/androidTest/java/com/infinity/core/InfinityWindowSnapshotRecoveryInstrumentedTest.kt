@@ -133,6 +133,27 @@ class InfinityWindowSnapshotRecoveryInstrumentedTest {
         assertEquals(primary, prefs.getString(INFINITY_SAVED_WINDOWS_KEY, null))
         assertEquals(backup, prefs.getString(INFINITY_VALID_WINDOWS_BACKUP_KEY, null))
     }
+    @Test fun snapshotCommitRefusesToOverwriteCorruptPrimaryWhenEvidenceSlotsAreFull() {
+        val corruptPrimary = """[{"unreadable":true"""
+        val lastGoodBackup = snapshot(id = "files_2", kind = "files", workspace = 2)
+        val evidenceKeys = (1..5).map { index ->
+            if (index == 1) "saved_windows_recovery_backup"
+            else "saved_windows_recovery_backup_$index"
+        }
+        val editor = prefs.edit()
+            .putString(INFINITY_SAVED_WINDOWS_KEY, corruptPrimary)
+            .putString(INFINITY_VALID_WINDOWS_BACKUP_KEY, lastGoodBackup)
+        evidenceKeys.forEachIndexed { index, key -> editor.putString(key, "evidence-$index") }
+        assertTrue(editor.commit())
+
+        assertFalse(infinityCommitWindowSnapshot(prefs, snapshot(id = "notes_3", workspace = 3)))
+        assertEquals(corruptPrimary, prefs.getString(INFINITY_SAVED_WINDOWS_KEY, null))
+        assertEquals(lastGoodBackup, prefs.getString(INFINITY_VALID_WINDOWS_BACKUP_KEY, null))
+        evidenceKeys.forEachIndexed { index, key ->
+            assertEquals("evidence-$index", prefs.getString(key, null))
+        }
+    }
+
     @Test fun wallpaperUriStringWithoutPersistedReadGrantIsNotTreatedAsAccessible() {
         val uri = android.net.Uri.parse("content://invalid.infinity.test/not-granted")
         assertFalse(infinityHasPersistedWallpaperReadPermission(context, uri))
