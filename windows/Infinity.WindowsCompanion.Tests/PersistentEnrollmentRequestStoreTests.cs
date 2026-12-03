@@ -49,7 +49,7 @@ public sealed class PersistentEnrollmentRequestStoreTests : IDisposable
             Guid.NewGuid(), Guid.NewGuid(), csr, Convert.ToHexString(SHA256.HashData(csr)),
             new string('B', 64), DateTimeOffset.UtcNow.AddMinutes(3).ToUnixTimeMilliseconds());
         store.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-        Assert.Throws<CryptographicException>(() =>
+        Assert.Throws<EnrollmentRequestConflictException>(() =>
             store.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
         var invalid = request with { CsrSha256 = new string('0', 64) };
         Assert.Throws<CryptographicException>(() =>
