@@ -54,6 +54,19 @@ class InfinityDockResponsivePolicyTest {
         assertFalse(infinityDockMustScroll(1200f, 380f))
     }
 
+    @Test fun dockPreferenceNeverHidesActionsWhenContentOverflows() {
+        assertTrue(infinityDockScrollEnabled(false, 1200f, 900f, 900f, 600f))
+        assertTrue(infinityDockScrollEnabled(false, 901f, 900f, 900f, 600f))
+        assertFalse(infinityDockScrollEnabled(false, 900f, 900f, 900f, 600f))
+        assertTrue(infinityDockScrollEnabled(true, 900f, 900f, 900f, 600f))
+    }
+
+    @Test fun dockOverflowMeasurementFailsSafeAndCompactLayoutsRemainScrollable() {
+        assertTrue(infinityDockScrollEnabled(false, Float.NaN, 900f, 900f, 600f))
+        assertTrue(infinityDockScrollEnabled(false, 900f, Float.NaN, 900f, 600f))
+        assertTrue(infinityDockScrollEnabled(false, 500f, 900f, 390f, 800f))
+    }
+
     @Test fun invalidDockViewportForcesScrollingToAvoidClippedActions() {
         assertTrue(infinityDockMustScroll(Float.NaN, 500f))
         assertTrue(infinityDockMustScroll(900f, Float.POSITIVE_INFINITY))
