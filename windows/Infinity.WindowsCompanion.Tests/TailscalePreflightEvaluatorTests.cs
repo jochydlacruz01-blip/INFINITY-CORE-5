@@ -24,12 +24,30 @@ public sealed class TailscalePreflightEvaluatorTests
         Assert.Contains("infinity-pc.tailnet-example.ts.net", result.Detail);
     }
 
+    [Fact]
+    public void AcceptsTailscaleAllocatedIpv6Prefix()
+    {
+        const string json = """
+        {
+          "BackendState": "Running",
+          "Self": {
+            "DNSName": "infinity-pc.tailnet-example.ts.net",
+            "TailscaleIPs": ["fd7a:115c:a1e0::1234"]
+          }
+        }
+        """;
+
+        Assert.True(TailscalePreflightEvaluator.EvaluateJson(json).IsReady);
+    }
+
     [Theory]
     [InlineData("Stopped", "infinity-pc.tailnet.ts.net", "100.101.22.33")]
     [InlineData("NeedsLogin", "infinity-pc.tailnet.ts.net", "100.101.22.33")]
     [InlineData("Running", "", "100.101.22.33")]
     [InlineData("Running", "infinity-pc.tailnet.ts.net", "8.8.8.8")]
     [InlineData("Running", "infinity-pc.tailnet.ts.net", "169.254.1.2")]
+    [InlineData("Running", "infinity-pc.tailnet.ts.net", "192.168.1.5")]
+    [InlineData("Running", "infinity-pc.tailnet.ts.net", "fd12:3456:789a::1")]
     [InlineData("Running", "infinity-pc.tailnet.ts.net", "")]
     public void RejectsIncompleteOrUnsafeTailnetState(string state, string dnsName, string address)
     {
