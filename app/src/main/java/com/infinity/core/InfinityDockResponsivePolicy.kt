@@ -71,6 +71,6 @@ internal fun infinityDockScrollEnabled(
 ): Boolean {
     if (userPreference) return true
     if (!contentWidthPx.isFinite() || !viewportWidthPx.isFinite()) return true
-    if (contentWidthPx > viewportWidthPx + 1f) return true
+    if (contentWidthPx > viewportWidthPx) return true
     return infinityDockMustScroll(viewportWidthDp, viewportHeightDp)
 }
