@@ -200,3 +200,8 @@ internal fun infinityCanMoveAuroraWindow(
     if (source.workspace == infinityNormalizeWorkspace(targetWorkspace)) return false
     return windows.none { it.id == targetId && it.id != windowId }
 }
+
+
+/** Stable preference key for the last focused AURORA window in each workspace. */
+internal fun infinityWorkspaceFocusedWindowKey(workspace: Int): String =
+    "workspace_${infinityNormalizeWorkspace(workspace)}_focused_window_id"
