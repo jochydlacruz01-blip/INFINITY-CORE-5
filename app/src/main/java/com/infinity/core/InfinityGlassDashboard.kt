@@ -145,11 +145,11 @@ internal fun InfinityGlassDashboard(
                     sidebarWidth = if (large) 224.dp else 194.dp,
                     accent = themeAccent,
                     onHome = { onWorkspaceChange(workspace) },
-                    onWork = { onOpenWindow("files") },
+                    onWork = { onWorkspaceChange(2) },
                     onCreate = { onOpenWindow("notes") },
                     onGames = { onOpenWindow("apps") },
                     onAllApps = { onOpenWindow("apps") },
-                    onSettings = onOpenControl,
+                    onSettings = { onOpenWindow("settings") },
                     onAbout = { onOpenWindow("about") },
                     onPower = onShowDesktop,
                     onConnect = { onOpenWindow("connect") },
@@ -175,11 +175,11 @@ internal fun InfinityGlassDashboard(
                         GlassNavChip("▦", "Espacios", false, themeAccent) { onWorkspaceChange(if (workspace >= 3) 1 else workspace + 1) }
                         GlassNavChip("⬡", "Seguridad", false, themeAccent, onOpenAdvanced)
                         GlassNavChip("✧", "INFINITY AI", false, themeAccent) { dashboardScope.launch { dashboardScrollState.animateScrollTo(dashboardScrollState.maxValue) } }
-                        GlassNavChip("▣", "Trabajo", false, themeAccent) { onOpenWindow("files") }
+                        GlassNavChip("▣", "Trabajo", false, themeAccent) { onWorkspaceChange(2) }
                         GlassNavChip("✎", "Creación", false, themeAccent) { onOpenWindow("notes") }
                         GlassNavChip("🎮", "Juegos", false, themeAccent) { onOpenWindow("apps") }
                         GlassNavChip("▦", "Todas las Apps", false, themeAccent) { onOpenWindow("apps") }
-                        GlassNavChip("⚙", "Configuración", false, themeAccent, onOpenControl)
+                        GlassNavChip("⚙", "Configuración", false, themeAccent) { onOpenWindow("settings") }
                         GlassNavChip("ⓘ", "Acerca de", false, themeAccent) { onOpenWindow("about") }
                     }
                 }
