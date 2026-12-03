@@ -1367,6 +1367,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     },
                     onOpenControl = {
                         controlOpen = true
+                        controlMode = "device"
                         dashboardOpen = false
                         startOpen = false
                         orbitOpen = false
