@@ -941,7 +941,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
         else darkColorScheme(primary = accent)
     ) {
         BoxWithConstraints(
-            Modifier.fillMaxSize().testTag("infinity-desktop-root").pointerInput(workspace) {
+            Modifier.fillMaxSize().testTag("infinity-desktop-root").semantics { stateDescription = "workspace:$workspace" }.pointerInput(workspace) {
                 var horizontalTravel = 0f
                 var switched = false
                 val switchThreshold = 72.dp.toPx()
