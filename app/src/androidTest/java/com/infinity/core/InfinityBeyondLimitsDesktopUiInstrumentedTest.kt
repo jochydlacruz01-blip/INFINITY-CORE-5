@@ -52,30 +52,25 @@ class InfinityBeyondLimitsDesktopUiInstrumentedTest {
         moveToWorkspaceOne()
 
         composeRule.onNodeWithTag("infinity-desktop-root")
-            
             .performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("infinity-desktop-root")
-            
+        assertTrue("Swipe left must activate workspace 2", activeWorkspace() == 2)
 
         composeRule.onNodeWithTag("infinity-desktop-root")
             .performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("infinity-desktop-root")
-            
+        assertTrue("Second swipe left must activate workspace 3", activeWorkspace() == 3)
 
         // A further swipe cannot create a fourth workspace.
         composeRule.onNodeWithTag("infinity-desktop-root")
             .performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("infinity-desktop-root")
-            .assert(hasStateDescription("workspace:3"))
+        assertTrue("Workspace navigation must stop at workspace 3", activeWorkspace() == 3)
 
         composeRule.onNodeWithTag("infinity-desktop-root")
             .performTouchInput { swipeRight() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("infinity-desktop-root")
-            .assert(hasStateDescription("workspace:2"))
+        assertTrue("Swipe right must return to workspace 2", activeWorkspace() == 2)
     }
 
     @Test
@@ -88,6 +83,7 @@ class InfinityBeyondLimitsDesktopUiInstrumentedTest {
         composeRule.onNodeWithTag("infinity-desktop-root")
             .performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
+        assertTrue(activeWorkspace() == 2)
         composeRule.onNodeWithTag("infinity-window-notes-1").assertDoesNotExist()
         composeRule.onNodeWithTag("infinity-dock-notes").performClick()
         composeRule.waitForIdle()
@@ -96,18 +92,21 @@ class InfinityBeyondLimitsDesktopUiInstrumentedTest {
         composeRule.onNodeWithTag("infinity-desktop-root")
             .performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
+        assertTrue(activeWorkspace() == 3)
         composeRule.onNodeWithTag("infinity-window-notes-1").assertDoesNotExist()
         composeRule.onNodeWithTag("infinity-window-notes-2").assertDoesNotExist()
 
         composeRule.onNodeWithTag("infinity-desktop-root")
             .performTouchInput { swipeRight() }
         composeRule.waitForIdle()
+        assertTrue(activeWorkspace() == 2)
         composeRule.onNodeWithTag("infinity-window-notes-2").assertIsDisplayed()
         composeRule.onNodeWithTag("infinity-window-notes-1").assertDoesNotExist()
 
         composeRule.onNodeWithTag("infinity-desktop-root")
             .performTouchInput { swipeRight() }
         composeRule.waitForIdle()
+        assertTrue(activeWorkspace() == 1)
         composeRule.onNodeWithTag("infinity-window-notes-1").assertIsDisplayed()
         composeRule.onNodeWithTag("infinity-window-notes-2").assertDoesNotExist()
     }
