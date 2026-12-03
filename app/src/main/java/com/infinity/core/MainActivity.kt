@@ -663,8 +663,10 @@ private fun Infinity08App(resumeSignal: Int) {
                     )
                 }
             } catch (_: Exception) {
+                // Keep the persisted snapshot and recovery evidence intact. The
+                // snapshot store owns corruption repair; deleting this key here
+                // would bypass its last-known-good backup and evidence safeguards.
                 clear()
-                prefs.edit().remove("saved_windows").apply()
             }
         }
     }
