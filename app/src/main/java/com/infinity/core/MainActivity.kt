@@ -781,7 +781,9 @@ private fun Infinity08App(resumeSignal: Int) {
     fun closeDesktopWindow(windowId: String) {
         // A close from the window chrome or ORBIT follows the same atomic cleanup path.
         geometryTransactionRegistry.remove(windowId)
-        if (!auroraWindowManager.close(windowId)) return
+        // A delayed close callback must be scoped to the workspace that owns
+        // this desktop surface; identical legacy IDs in another workspace survive.
+        if (!auroraWindowManager.close(windowId, workspace = workspace)) return
         focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
             windowId,
             focusedWindowId,
