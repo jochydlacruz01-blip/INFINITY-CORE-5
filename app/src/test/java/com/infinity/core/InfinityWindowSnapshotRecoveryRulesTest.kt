@@ -29,7 +29,7 @@ class InfinityWindowSnapshotRecoveryRulesTest {
         val kind = infinityInternalAppWindowKind(packageName)
         assertTrue(
             infinityIsValidWindowSnapshot(
-                snapshot(kind, ""","appPackageName":"$packageName"""")
+                snapshot(kind, ",\"appPackageName\":\"$packageName\"")
             )
         )
     }
@@ -43,7 +43,7 @@ class InfinityWindowSnapshotRecoveryRulesTest {
         val kind = infinityInternalAppWindowKind("com.example.browser")
         assertFalse(
             infinityIsValidWindowSnapshot(
-                snapshot(kind, ""","appPackageName":"com.example.other"""")
+                snapshot(kind, ",\"appPackageName\":\"com.example.other\"")
             )
         )
     }
@@ -51,7 +51,7 @@ class InfinityWindowSnapshotRecoveryRulesTest {
     @Test fun ordinaryWindowCannotSmuggleAnAppPackageIdentity() {
         assertFalse(
             infinityIsValidWindowSnapshot(
-                snapshot("notes", ""","appPackageName":"com.example.browser"""")
+                snapshot("notes", ",\"appPackageName\":\"com.example.browser\"")
             )
         )
     }
