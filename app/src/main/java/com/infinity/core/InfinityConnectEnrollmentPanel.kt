@@ -1078,3 +1078,18 @@ private fun companionBaseUrl(hostValue: String, port: String): String {
     val formattedHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
     return "https://$formattedHost:$port/"
 }
+
+
+/** Produces user-safe enrollment errors without exposing endpoints, pins, tokens or key material. */
+private fun infinityConnectSafeFailure(operation: String, error: Throwable?): String {
+    val reason = when (error) {
+        is java.net.UnknownHostException,
+        is java.net.ConnectException,
+        is java.net.SocketTimeoutException -> "No se pudo localizar o alcanzar el PC. Comprueba que INFINITY Companion esté conectado."
+        is javax.net.ssl.SSLException,
+        is java.security.cert.CertificateException -> "La identidad segura de Windows no pudo verificarse. No se estableció la conexión."
+        is java.io.IOException -> "No se pudo completar la comunicación. Puedes intentarlo de nuevo."
+        else -> "La operación no pudo completarse. Puedes intentarlo de nuevo."
+    }
+    return "$operation: $reason"
+}
