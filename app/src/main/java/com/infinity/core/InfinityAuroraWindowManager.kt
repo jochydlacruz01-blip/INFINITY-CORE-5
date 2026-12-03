@@ -34,35 +34,45 @@ internal class InfinityAuroraWindowManager(
         return true
     }
 
-    fun restore(windowId: String): Boolean {
-        val index = windows.indexOfFirst { it.id == windowId }
+    fun restore(windowId: String, workspace: Int? = null): Boolean {
+        val index = windows.indexOfFirst {
+            it.id == windowId && (workspace == null || it.workspace == infinityNormalizeWorkspace(workspace))
+        }
         if (index < 0) return false
         windows[index] = windows[index].copy(minimized = false)
-        focus(windowId)
+        focus(windowId, workspace)
         return true
     }
 
-    fun minimize(windowId: String): Boolean {
-        val index = windows.indexOfFirst { it.id == windowId }
+    fun minimize(windowId: String, workspace: Int? = null): Boolean {
+        val index = windows.indexOfFirst {
+            it.id == windowId && (workspace == null || it.workspace == infinityNormalizeWorkspace(workspace))
+        }
         if (index < 0) return false
         windows[index] = windows[index].copy(minimized = true)
         return true
     }
 
-    fun toggleMaximized(windowId: String): Boolean {
-        val index = windows.indexOfFirst { it.id == windowId && !it.minimized }
+    fun toggleMaximized(windowId: String, workspace: Int? = null): Boolean {
+        val index = windows.indexOfFirst {
+            it.id == windowId && !it.minimized &&
+                (workspace == null || it.workspace == infinityNormalizeWorkspace(workspace))
+        }
         if (index < 0) return false
         windows[index] = windows[index].copy(maximized = !windows[index].maximized)
-        focus(windowId)
+        focus(windowId, workspace)
         return true
     }
 
-    fun close(windowId: String): Boolean = windows.removeAll { it.id == windowId }
+    fun close(windowId: String, workspace: Int? = null): Boolean = windows.removeAll {
+        it.id == windowId && (workspace == null || it.workspace == infinityNormalizeWorkspace(workspace))
+    }
 
-    fun minimizeAll(windowIds: Set<String>): Int {
+    fun minimizeAll(windowIds: Set<String>, workspace: Int? = null): Int {
         var changed = 0
         windows.indices.forEach { index ->
-            if (windows[index].id in windowIds && !windows[index].minimized) {
+            if (windows[index].id in windowIds && !windows[index].minimized &&
+                (workspace == null || windows[index].workspace == infinityNormalizeWorkspace(workspace))) {
                 windows[index] = windows[index].copy(minimized = true)
                 changed++
             }
