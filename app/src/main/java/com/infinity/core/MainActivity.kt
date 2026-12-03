@@ -1690,7 +1690,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         onGeometryCommit = {
                             commitWindowGeometryTransaction(win.id, win.workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
                         },
-                        onGeometryCancel = { cancelWindowGeometryTransaction(win.id, win.workspace) }
+                        onGeometryCancel = { cancelWindowGeometryTransaction(win.id, win.workspace) },
                         onMove = { dx, dy ->
                             val index = windows.indexOfFirst { it.id == win.id && it.workspace == win.workspace }
                             if (index >= 0 && infinityWindowCanManipulateGeometry(windows[index].maximized, maxW.value)) {
