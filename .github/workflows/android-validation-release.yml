@@ -106,7 +106,7 @@ jobs:
         run: |
           set -euo pipefail
           cat > android-instrumented-tests-status.txt <<'EOF'
-          NOT RUN: connectedDebugAndroidTest requires a connected physical Android device.
+          NOT RUN: instrumented execution requires a connected physical Android device.
           No physical Android device was attached to this GitHub runner.
           Emulator-based UI simulation was intentionally not used.
           Instrumented test sources were compiled with compileDebugAndroidTestKotlin.
