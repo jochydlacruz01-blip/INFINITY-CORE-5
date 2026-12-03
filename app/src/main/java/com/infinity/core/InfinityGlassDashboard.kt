@@ -329,13 +329,13 @@ private fun GlassSidebar(
         Text("INFINITY", color = GlassText, fontSize = 21.sp, fontWeight = FontWeight.Black)
         Text("BEYOND LIMITS", color = accent, fontSize = 8.sp, letterSpacing = 1.3.sp)
         Spacer(Modifier.height(16.dp))
-        GlassSideItem("⌂", "Inicio", true, accent, onHome)
+        GlassSideAssetItem(R.drawable.inicio, "Inicio", true, accent, onHome)
         GlassSideItem("▣", "Trabajo", false, accent, onWork)
-        GlassSideItem("✎", "Creación", false, accent, onCreate)
+        GlassSideAssetItem(R.drawable.notas, "Creación", false, accent, onCreate)
         GlassSideItem("🎮", "Juegos", false, accent, onGames)
         Spacer(Modifier.height(8.dp))
-        GlassSideItem("▦", "Todas las Apps", false, accent, onAllApps)
-        GlassSideItem("⚙", "Configuración", false, accent, onSettings)
+        GlassSideAssetItem(R.drawable.aplicaciones, "Todas las Apps", false, accent, onAllApps)
+        GlassSideAssetItem(R.drawable.configuracion, "Configuración", false, accent, onSettings)
         GlassSideItem("ⓘ", "Acerca de", false, accent, onAbout)
         Spacer(Modifier.weight(1f))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -344,6 +344,35 @@ private fun GlassSidebar(
             Text("Entorno activo", color = GlassGreen, fontSize = 9.sp)
         }
         GlassSideItem("⌂", "Volver al escritorio", false, accent, onPower)
+    }
+}
+
+@Composable
+private fun GlassSideAssetItem(
+    iconRes: Int,
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
+            .background(if (selected) Brush.horizontalGradient(listOf(accent.copy(alpha = .82f), accent.copy(alpha = .28f))) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
+            .border(if (selected) 1.dp else 0.dp, if (selected) accent else Color.Transparent, RoundedCornerShape(11.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(horizontal = 10.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Image(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(19.dp),
+            contentScale = ContentScale.Fit
+        )
+        Text(label, color = if (selected) Color.White else GlassMuted, fontSize = 10.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
