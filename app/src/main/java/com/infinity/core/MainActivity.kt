@@ -871,7 +871,8 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             dockFavorites = normalized
             prefs.edit().putString(
                 "dock_favorites_workspace_$workspace",
-                normalized.joinToString("\n")
+                normalized.joinToString("
+")
             ).apply()
         }
     }
@@ -883,7 +884,8 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
         dockFavorites = normalized
         prefs.edit().putString(
             "dock_favorites_workspace_$workspace",
-            normalized.joinToString("\n")
+            normalized.joinToString("
+")
         ).apply()
     }
 
@@ -1775,7 +1777,9 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     // Esto evita que los accesos fijos, las ventanas y la bandeja se pisen
                     // cuando la tablet cambia de orientación o hay varias ventanas abiertas.
                     .fillMaxWidth()
-                    .horizontalScroll(dockScrollState, enabled = infinityDockScrollEnabled(\n                        dockScrollEnabled, dockContentWidthPx, with(density) { maxW.toPx() }, maxW.value, maxH.value\n                    ))
+                    .horizontalScroll(dockScrollState, enabled = infinityDockScrollEnabled(
+                        dockScrollEnabled, dockContentWidthPx, with(density) { maxW.toPx() }, maxW.value, maxH.value
+                    ))
                     .graphicsLayer { scaleX = dockScale; scaleY = dockScale }
                     .then(
                         if (fluentTaskbar) Modifier.widthIn(max = 720.dp)
@@ -1816,7 +1820,8 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         horizontal = if (fluentTaskbar) 14.dp else if (iconPack == "windows11") 12.dp else if (maxW < 600.dp) 6.dp else 18.dp,
                         vertical = if (fluentTaskbar) 6.dp else if (maxW >= 600.dp && futuristicDesktop) 8.dp else if (iconPack == "windows11") 7.dp else 10.dp
                     )
-                    .heightIn(min = if (fluentTaskbar) 56.dp else if (maxW >= 600.dp && futuristicDesktop) 72.dp else 60.dp)\n                    .onSizeChanged { dockContentWidthPx = it.width.toFloat() },
+                    .heightIn(min = if (fluentTaskbar) 56.dp else if (maxW >= 600.dp && futuristicDesktop) 72.dp else 60.dp)
+                    .onSizeChanged { dockContentWidthPx = it.width.toFloat() },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (fluentTaskbar) Arrangement.SpaceBetween
                 else if (maxW >= 600.dp && futuristicDesktop) Arrangement.SpaceEvenly
@@ -4324,8 +4329,11 @@ private fun Infinity08Window(
                 else -> Column(Modifier.padding(14.dp)) {
                    Text("INFINITY BEYOND LIMITS 0.11", color = accent, fontWeight = FontWeight.Bold)
                     Text(
-                        "BEYOND LIMITS\nEscritorio Android nativo • Kotlin • Jetpack Compose\n" +
-                            "Dock sin accesos duplicados • Orbit de acciones • Control Center\n" +
+                        "BEYOND LIMITS
+Escritorio Android nativo • Kotlin • Jetpack Compose
+" +
+                            "Dock sin accesos duplicados • Orbit de acciones • Control Center
+" +
                             "Explorador SAF • Notas • Lanzador Android • Espacios de trabajo",
                         color = foreground,
                         fontSize = 12.sp
