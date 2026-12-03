@@ -93,6 +93,18 @@ class InfinityAuroraWindowManagerTest {
         assertFalse(manager.close("files-w1"))
     }
 
+    @Test fun focusCannotRaiseAWindowFromAnotherWorkspace() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+        val originalOrder = backing.map { it.id }
+
+        assertFalse(manager.focus("notes-w2", workspace = 1))
+        assertEquals(originalOrder, backing.map { it.id })
+
+        assertTrue(manager.focus("notes-w2", workspace = 2))
+        assertEquals("notes-w2", backing.last().id)
+    }
+
     @Test fun workspaceQueryNeverLeaksWindowsFromAnotherSpace() {
         val manager = InfinityAuroraWindowManager(windows())
         assertEquals(listOf("files-w1", "notes-w1"), manager.windowsInWorkspace(1).map { it.id })
