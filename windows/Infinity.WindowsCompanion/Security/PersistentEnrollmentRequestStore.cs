@@ -6,6 +6,8 @@ using Microsoft.Win32;
 
 namespace Infinity.WindowsCompanion.Security;
 
+public sealed class EnrollmentRequestConflictException(string message) : CryptographicException(message);
+
 /// <summary>
 /// Durable, machine-local store for cryptographically verified enrollment requests.
 /// Only public CSR material and request metadata are persisted; private keys never leave Android.
@@ -52,9 +54,17 @@ public sealed class PersistentEnrollmentRequestStore
 
         WithExclusiveRoot(root =>
         {
-            using var existing = root.OpenSubKey(request.RequestId.ToString("N"), writable: false);
-            if (existing is not null)
-                throw new CryptographicException("Enrollment request ID already exists.");
+            foreach (var existingName in root.GetSubKeyNames())
+            {
+                using var existing = root.OpenSubKey(existingName, writable: false);
+                if (existing is null) continue;
+                var existingDeviceId = existing.GetValue("androidDeviceId") as string;
+                var existingState = existing.GetValue("state") as string;
+                if (string.Equals(existingName, request.RequestId.ToString("N"), StringComparison.OrdinalIgnoreCase) ||
+                    (string.Equals(existingDeviceId, request.AndroidDeviceId.ToString("D"), StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(existingState, RequestState.Pending.ToString(), StringComparison.Ordinal)))
+                    throw new EnrollmentRequestConflictException("This Android device already has a pending enrollment request.");
+            }
             if (root.SubKeyCount >= MaximumEntries)
                 throw new InvalidOperationException("Enrollment request queue is full; remove expired records before accepting more.");
 

@@ -109,6 +109,10 @@ public static class EnrollmentListenerHost
             {
                 return Results.StatusCode(StatusCodes.Status408RequestTimeout);
             }
+            catch (EnrollmentRequestConflictException)
+            {
+                return Results.Conflict(new { state = "pending" });
+            }
             catch (CryptographicException)
             {
                 return Results.BadRequest("The signed enrollment request is invalid, expired, or already consumed.");
