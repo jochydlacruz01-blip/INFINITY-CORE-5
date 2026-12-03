@@ -31,7 +31,7 @@ public sealed record CompanionSettings(
 
         var portText = Environment.GetEnvironmentVariable("INFINITY_PORT") ?? "7443";
         if (!int.TryParse(portText, out var port) || port is < 1024 or > 65534)
-            throw new InvalidOperationException("INFINITY_PORT must be between 1024 and 65535.");
+            throw new InvalidOperationException("INFINITY_PORT must be between 1024 and 65534 so the isolated enrollment listener can use the next port.");
 
         var deviceId = Required("INFINITY_DEVICE_ID");
         if (!Guid.TryParse(deviceId, out var parsedDeviceId) || parsedDeviceId == Guid.Empty)
