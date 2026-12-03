@@ -671,14 +671,14 @@ private fun GlassQuickPanel(modifier: Modifier, onOpenWindow: (String) -> Unit, 
 }
 
 @Composable
-private fun GlassNoticePanel(modifier: Modifier, onOpenSupport: () -> Unit, accent: Color) {
-    Card(modifier.clickable(role = Role.Button, onClick = onOpenSupport)
-        .semantics { contentDescription = "Centro de ayuda. Abrir soporte y diagnóstico" }, shape = RoundedCornerShape(17.dp),
+private fun GlassNoticePanel(modifier: Modifier, onOpenAdvanced: () -> Unit, accent: Color) {
+    Card(modifier.clickable(role = Role.Button, onClick = onOpenAdvanced)
+        .semantics { contentDescription = "INFINITY ADVANCED. Abrir privacidad y controles avanzados" }, shape = RoundedCornerShape(17.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("CENTRO DE AYUDA", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
-            Text("Soporte y diagnóstico", color = GlassText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text("Abre las herramientas de diagnóstico y soporte integradas.", color = GlassMuted, fontSize = 9.sp)
+            Text("INFINITY ADVANCED", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
+            Text("Privacidad y controles", color = GlassText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Abre los controles avanzados de privacidad y configuración.", color = GlassMuted, fontSize = 9.sp)
         }
     }
 }
