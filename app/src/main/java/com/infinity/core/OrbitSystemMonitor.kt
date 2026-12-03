@@ -120,15 +120,18 @@ internal fun rememberOrbitSystemSnapshot(): OrbitSystemSnapshot? {
     val context = LocalContext.current.applicationContext
     val snapshot by produceState<OrbitSystemSnapshot?>(initialValue = null, context) {
         while (true) {
-            try {
-                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val nextSnapshot = try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     readOrbitSystemSnapshot(context)
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                value = null
+                null
             }
+            // Keep the state write on the producer scope's direct path so
+            // Compose lint can verify that this producer publishes a value.
+            value = nextSnapshot
             delay(ORBIT_REFRESH_INTERVAL_MS)
         }
     }
