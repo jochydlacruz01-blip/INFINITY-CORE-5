@@ -111,4 +111,37 @@ class InfinityAuroraWindowManagerTest {
         assertEquals(listOf("notes-w2"), manager.windowsInWorkspace(2).map { it.id })
         assertTrue(manager.windowsInWorkspace(3).isEmpty())
     }
+
+    @Test fun restoreAndMinimizeCannotMutateAnotherWorkspaceWhenScoped() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+        val otherWorkspace = backing.first { it.id == "notes-w2" }
+
+        assertFalse(manager.restore("notes-w2", workspace = 1))
+        assertFalse(manager.minimize("notes-w2", workspace = 1))
+        assertEquals(otherWorkspace, backing.first { it.id == "notes-w2" })
+        assertTrue(manager.restore("notes-w2", workspace = 2))
+        assertTrue(manager.minimize("notes-w2", workspace = 2))
+    }
+
+    @Test fun maximizeAndCloseRespectWorkspaceScope() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+
+        assertFalse(manager.toggleMaximized("notes-w2", workspace = 1))
+        assertFalse(manager.close("notes-w2", workspace = 1))
+        assertTrue(backing.any { it.id == "notes-w2" })
+        assertTrue(manager.toggleMaximized("notes-w2", workspace = 2))
+        assertTrue(manager.close("notes-w2", workspace = 2))
+        assertFalse(backing.any { it.id == "notes-w2" })
+    }
+
+    @Test fun minimizeAllCanBeRestrictedToOneWorkspace() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+
+        assertEquals(1, manager.minimizeAll(setOf("files-w1", "notes-w2"), workspace = 1))
+        assertTrue(backing.first { it.id == "files-w1" }.minimized)
+        assertFalse(backing.first { it.id == "notes-w2" }.minimized)
+    }
 }
