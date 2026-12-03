@@ -810,7 +810,7 @@ private fun Infinity08App(resumeSignal: Int) {
 
     fun switchWorkspace(target: Int) {
         // A workspace transition ends every in-flight gesture atomically.
-        geometryTransactionRegistry.activeWindowIds().forEach(::cancelWindowGeometryTransaction)
+        geometryTransactionRegistry.activeWindowIds().forEach { id -> cancelWindowGeometryTransaction(id, workspace) }
         val normalizedTarget = infinityNormalizeWorkspace(target)
         if (!infinityWorkspaceChangeRequired(workspace, normalizedTarget)) return
         workspace = normalizedTarget
