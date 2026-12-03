@@ -22,15 +22,16 @@ internal class InfinityAuroraWindowManager(
     private val windows: MutableList<DeskWindow>
 ) {
     fun focus(windowId: String, workspace: Int? = null): Boolean {
-        val target = windows.firstOrNull {
+        val index = windows.indexOfFirst {
             it.id == windowId && !it.minimized &&
                 (workspace == null || it.workspace == infinityNormalizeWorkspace(workspace))
-        } ?: return false
-        val ordered = infinityRaiseWindowAfterManipulation(windows.toList(), target) { it.id }
-        if (ordered.map { it.id } != windows.map { it.id }) {
-            windows.clear()
-            windows.addAll(ordered)
         }
+        if (index < 0) return false
+        // Move the exact matching record, not every record sharing its ID. Workspace
+        // is part of window identity, so even malformed/legacy duplicate IDs cannot
+        // reorder a different desktop.
+        val target = windows.removeAt(index)
+        windows.add(target)
         return true
     }
 
