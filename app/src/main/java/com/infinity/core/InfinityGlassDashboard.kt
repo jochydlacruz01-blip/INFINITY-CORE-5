@@ -111,8 +111,8 @@ internal fun InfinityGlassDashboard(
         val compact = dashboardLayout == InfinityDashboardLayoutClass.COMPACT_PHONE
         val dashboardScrollState = rememberScrollState()
         val dashboardScope = rememberCoroutineScope()
-        // Match the dashboard's tested 900dp desktop breakpoint: mid-size tablets
-        // keep the compact navigation instead of receiving a desktop sidebar.
+        // Match the dashboard's tested 1200dp desktop breakpoint: tablets
+        // keep compact navigation until there is room for the desktop sidebar.
         val wide = dashboardLayout == InfinityDashboardLayoutClass.DESKTOP
         val large = displayMetrics.isLargeDesktop
         // Usa el preset persistido del espacio activo; el wallpaper personal
