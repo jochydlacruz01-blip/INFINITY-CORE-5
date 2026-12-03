@@ -3430,7 +3430,7 @@ private fun openInfinityWindow(
     val existing = windows.indexOfFirst { it.kind == id && it.workspace == workspace }
     val windowId = infinityWindowIdentity(id, workspace)
     if (existing >= 0) {
-        windowManager.restore(windowId)
+        windowManager.restore(windowId, workspace = workspace)
     } else {
         val availableHeight = (safeBottom - safeTop).coerceAtLeast(1f)
         val (windowWidth, windowHeight) = infinityInitialWindowSize(
@@ -3477,7 +3477,7 @@ private fun openInfinityWindow(
     // Every entry point (desktop shortcut, START, dashboard and context menu) uses this
     // factory. Restore/open must also raise an existing window in the visual stack;
     // assigning focusedWindowId alone does not change the draw order of AURORA siblings.
-    windowManager.focus(windowId)
+    windowManager.focus(windowId, workspace = workspace)
     return windowId
 }
 
