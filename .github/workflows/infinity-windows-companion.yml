@@ -108,29 +108,6 @@ jobs:
       - name: Publish Windows administration desktop (self-contained)
         run: dotnet publish .\windows\Infinity.WindowsCompanion.Desktop\Infinity.WindowsCompanion.Desktop.csproj --configuration Release --runtime win-x64 --self-contained true --output .\artifacts\infinity-windows-companion-desktop
 
-      - name: Publish Windows graphical CONNECT installer (self-contained)
-        run: dotnet publish .\windows\Infinity.WindowsInstaller\Infinity.WindowsInstaller.csproj --configuration Release --runtime win-x64 --self-contained true --output .\artifacts\infinity-windows-installer
-
-      - name: Build INFINITY CONNECT MSI package
-        run: dotnet build .\windows\Infinity.WindowsInstaller.Package\Infinity.WindowsInstaller.Package.wixproj --configuration Release
-
-      - name: Verify MSI package and install/uninstall payload
-        shell: pwsh
-        run: |
-          $msi = Get-ChildItem .\windows\Infinity.WindowsInstaller.Package\bin\Release -Filter *.msi -File -Recurse | Select-Object -First 1
-          if (-not $msi) { throw "WiX build completed without producing an MSI package." }
-          .\windows\scripts\Test-INFINITYConnectMsi.ps1 -MsiPath $msi.FullName
-
-      - name: Upload graphical installer and MSI package
-        uses: actions/upload-artifact@v7
-        with:
-          name: INFINITY-CONNECT-WINDOWS-INSTALLER-${{ github.sha }}
-          path: |
-            artifacts/infinity-windows-installer/
-            windows/Infinity.WindowsInstaller.Package/bin/Release/**/*.msi
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Include service installation scripts and guide
         shell: pwsh
         run: |
