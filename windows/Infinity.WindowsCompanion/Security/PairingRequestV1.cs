@@ -30,7 +30,8 @@ public static class PairingRequestV1
         ReadOnlyMemory<byte> caCertificateDer,
         Guid expectedCompanionId,
         PairingReplayStore replayStore,
-        long nowUnixMs)
+        long nowUnixMs,
+        Action<VerifiedRequest>? persistBeforeReplayCommit = null)
     {
         ArgumentNullException.ThrowIfNull(replayStore);
         if (encodedRequest.IsEmpty || encodedRequest.Length > MaximumRequestBytes)
@@ -102,22 +103,23 @@ public static class PairingRequestV1
                 var nonce = DecodeBase64Url(challenge.Nonce, 32, 32);
                 try
                 {
-                    if (!replayStore.TryConsume(
+                    var verified = new VerifiedRequest(
                         Guid.ParseExact(challenge.RequestId, "D"),
+                        androidDeviceId,
+                        csrDer,
+                        Convert.ToHexString(SHA256.HashData(csrDer)),
+                        Convert.ToHexString(SHA256.HashData(publicKeyDer)),
+                        challenge.ExpiresAtUnixMs);
+                    if (!replayStore.TryConsume(
+                        verified.RequestId,
                         nonce,
                         challenge.ExpiresAtUnixMs,
-                        nowUnixMs))
+                        nowUnixMs,
+                        () => persistBeforeReplayCommit?.Invoke(verified)))
                         throw new CryptographicException("Pairing challenge was already consumed or replay protection is unavailable.");
+                    return verified;
                 }
                 finally { CryptographicOperations.ZeroMemory(nonce); }
-
-                return new VerifiedRequest(
-                    Guid.ParseExact(challenge.RequestId, "D"),
-                    androidDeviceId,
-                    csrDer,
-                    Convert.ToHexString(SHA256.HashData(csrDer)),
-                    Convert.ToHexString(SHA256.HashData(publicKeyDer)),
-                    challenge.ExpiresAtUnixMs);
             }
             finally { CryptographicOperations.ZeroMemory(publicKeyDer); }
         }
