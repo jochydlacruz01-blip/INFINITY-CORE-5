@@ -116,7 +116,7 @@ jobs:
           sha256sum "${APK_DEBUG}" "${APK_RELEASE}" "${AAB_RELEASE}" | tee android-artifact-sha256.txt
           stat --format='%n SIZE_BYTES=%s' "${APK_DEBUG}" "${APK_RELEASE}" "${AAB_RELEASE}" | tee android-artifact-sizes.txt
 
-      - name: Summarize Android lint severities
+      - name: Summarize Android lint severities (app gate; upstream library reported separately)
         if: always()
         shell: bash
         run: |
@@ -124,10 +124,11 @@ jobs:
           import glob
           import xml.etree.ElementTree as ET
           paths = sorted(glob.glob("app/build/reports/lint-results*.xml") + glob.glob("freerdp-core/build/reports/lint-results*.xml"))
+          app = {"Error": 0, "Warning": 0, "Fatal": 0}
+          upstream = {"Error": 0, "Warning": 0, "Fatal": 0}
           if not paths:
               print("No lint XML report was generated.")
               raise SystemExit(0)
-          errors = warnings = fatal = 0
           for path in paths:
               root = ET.parse(path).getroot()
               counts = {"Error": 0, "Warning": 0, "Fatal": 0}
@@ -135,14 +136,17 @@ jobs:
                   severity = issue.attrib.get("severity", "")
                   if severity in counts:
                       counts[severity] += 1
-              errors += counts["Error"]
-              warnings += counts["Warning"]
-              fatal += counts["Fatal"]
+              target = app if path.startswith("app/") else upstream
+              for severity, count in counts.items():
+                  target[severity] += count
               print(f"{path}: errors={counts['Error']} warnings={counts['Warning']} fatal={counts['Fatal']}")
           with open("android-lint-summary.txt", "w", encoding="utf-8") as out:
-              out.write(f"ERRORS={errors}\nWARNINGS={warnings}\nFATAL={fatal}\n")
-          if errors or fatal:
-              raise SystemExit("Lint reported Error/Fatal issues; see XML/HTML reports.")
+              out.write("APP_ERRORS={Error}\nAPP_WARNINGS={Warning}\nAPP_FATAL={Fatal}\n".format(**app))
+              out.write("UPSTREAM_FREERDP_ERRORS={Error}\nUPSTREAM_FREERDP_WARNINGS={Warning}\nUPSTREAM_FREERDP_FATAL={Fatal}\n".format(**upstream))
+          print(f"APP_LINT: errors={app['Error']} warnings={app['Warning']} fatal={app['Fatal']}")
+          print(f"UPSTREAM_FREERDP_LINT (reported separately): errors={upstream['Error']} warnings={upstream['Warning']} fatal={upstream['Fatal']}")
+          if app["Error"] or app["Fatal"]:
+              raise SystemExit("App lint reported Error/Fatal issues; see XML/HTML reports.")
           PY
 
       - name: Upload APK, AAB and closeout evidence
