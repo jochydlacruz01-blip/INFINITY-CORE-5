@@ -85,6 +85,10 @@ jobs:
           gradle -PINFINITY_BUILD_FREERDP_NATIVE=true \
             assembleDebug assembleRelease bundleRelease --stacktrace
 
+      - name: Stop Gradle daemons before starting the emulator
+        shell: bash
+        run: gradle --stop
+
       - name: Run connected Android instrumentation on API 34 tablet emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -94,15 +98,15 @@ jobs:
           profile: pixel_tablet
           force-avd-creation: true
           emulator-boot-timeout: 900
-          ram-size: 4096M
-          heap-size: 1024M
+          ram-size: 3072M
+          heap-size: 768M
           disable-animations: true
           script: |
             set -euo pipefail
             adb shell getprop ro.build.version.sdk | tee android-emulator-api.txt
             adb shell wm size | tee android-emulator-size.txt
             adb shell wm density | tee android-emulator-density.txt
-            gradle -PINFINITY_TEST_EMULATOR=true connectedDebugAndroidTest --stacktrace
+            gradle -Dorg.gradle.jvmargs="-Xmx2048m -Dfile.encoding=UTF-8" -PINFINITY_TEST_EMULATOR=true connectedDebugAndroidTest --stacktrace
             adb shell am force-stop com.infinity.core || true
             adb shell monkey -p com.infinity.core 1
             sleep 8
