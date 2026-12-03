@@ -8,10 +8,10 @@ from pathlib import Path
 
 FORBIDDEN = (
     re.compile(r"reactivecircus/android-emulator-runner", re.IGNORECASE),
-    re.compile(r"\\bconnected(?:Debug|Release)AndroidTest\\b", re.IGNORECASE),
-    re.compile(r"\\bavdmanager\\b", re.IGNORECASE),
-    re.compile(r"\\bemulator\\s+-avd\\b", re.IGNORECASE),
-    re.compile(r"\\badb\\s+shell\\s+am\\s+instrument\\b", re.IGNORECASE),
+    re.compile(r"\bconnected(?:Debug|Release)AndroidTest\b", re.IGNORECASE),
+    re.compile(r"\bavdmanager\b", re.IGNORECASE),
+    re.compile(r"\bemulator\s+-avd\b", re.IGNORECASE),
+    re.compile(r"\badb\s+shell\s+am\s+instrument\b", re.IGNORECASE),
 )
 
 
@@ -44,6 +44,6 @@ if __name__ == "__main__":
     target = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".github/workflows")
     errors = audit_workflows(target)
     if errors:
-        print("\\n".join("FAIL: " + error for error in errors))
+        print("\n".join("FAIL: " + error for error in errors))
         raise SystemExit(1)
     print("Device policy passed: no emulator or connected-device execution is configured in CI")
