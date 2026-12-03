@@ -244,29 +244,27 @@ def _is_safe_android_closeout_workflow(path: Path, content: str) -> bool:
     """Allow the explicitly authorized, branch-bound Android closeout build without production signing."""
     if path.name != MANUAL_RELEASE_VALIDATION_WORKFLOW:
         return False
-    if _is_safe_android_closeout_workflow(path, content):
-        return True
     required = (
-        re.search(r"(?ms)^on:\\s*\\n(?:(?!^permissions:).)*^  push:\\s*\\n\\s{4}branches:\\s*\\n\\s{6}- "
-                  + re.escape("INFINITY-CONNECT-RECOVERY-INTEGRATION") + r"\\s*$", content),
-        re.search(r"(?ms)^on:\\s*\\n(?:(?!^permissions:).)*^  pull_request:\\s*\\n\\s{4}branches:\\s*\\n\\s{6}- "
-                  + re.escape("INFINITY-BEYOND-LIMITS-0.11-RECOVERY") + r"\\s*$", content),
-        re.search(r"(?m)^  workflow_dispatch:\\s*$", content),
-        re.search(r"(?m)^permissions:\\s*\\n\\s+contents:\\s*read\\s*$", content),
+        re.search(r"(?ms)^on:\n(?:(?!^permissions:).)*^  push:\n\s{4}branches:\n\s{6}- "
+                  + re.escape("INFINITY-CONNECT-RECOVERY-INTEGRATION") + r"\s*$", content),
+        re.search(r"(?ms)^on:\n(?:(?!^permissions:).)*^  pull_request:\n\s{4}branches:\n\s{6}- "
+                  + re.escape("INFINITY-BEYOND-LIMITS-0.11-RECOVERY") + r"\s*$", content),
+        re.search(r"(?m)^  workflow_dispatch:\s*$", content),
+        re.search(r"(?m)^permissions:\n\s+contents:\s*read\s*$", content),
         "github.event.pull_request.head.ref == 'INFINITY-CONNECT-RECOVERY-INTEGRATION'" in content,
         "github.ref == 'refs/heads/INFINITY-CONNECT-RECOVERY-INTEGRATION'" in content,
-        "ref: \${{ github.sha }}" in content,
-        'test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"' in content,
-        "test -s "${APK_DEBUG}"" in content,
-        "test -s "${APK_RELEASE}"" in content,
-        "test -s "${AAB_RELEASE}"" in content,
+        r"ref: \${{ github.sha }}" in content,
+        'test "$(git rev-parse HEAD)" = "\${GITHUB_SHA}"' in content,
+        'test -s "\${APK_DEBUG}"' in content,
+        'test -s "\${APK_RELEASE}"' in content,
+        'test -s "\${AAB_RELEASE}"' in content,
         "app/build/outputs/apk/debug/app-debug.apk" in content,
         "app/build/outputs/apk/release/app-release-unsigned.apk" in content,
         "app/build/outputs/bundle/release/app-release.aab" in content,
         "testDebugUnitTest" in content and "testReleaseUnitTest" in content,
         "compileDebugAndroidTestKotlin" in content,
         "assembleDebug" in content and "assembleRelease" in content and "bundleRelease" in content,
-        re.search(r"(?m)^\\s*gradle .*\\blint\\b", content),
+        re.search(r"(?m)^\s*gradle .*\blint\b", content),
         "CN=Android Debug" in content,
         "RELEASE_APK_SIGNING=UNSIGNED" in content,
         "libfreerdp-android.so" in content,
@@ -275,10 +273,10 @@ def _is_safe_android_closeout_workflow(path: Path, content: str) -> bool:
     if not all(required):
         return False
     forbidden = re.compile(
-        r"(?i)secrets\\.|softprops/action-gh-release|gh\\s+release|"
-        r"actions/upload-release-asset|contents:\\s*write|packages:\\s*write|"
+        r"(?i)secrets\.|softprops/action-gh-release|gh\s+release|"
+        r"actions/upload-release-asset|contents:\s*write|packages:\s*write|"
         r"INFINITY_KEYSTORE_PASSWORD|INFINITY_KEY_ALIAS|INFINITY_KEY_PASSWORD|"
-        r"keytool\\s+-genkeypair|signingConfigs\\.getByName"
+        r"keytool\s+-genkeypair|signingConfigs\.getByName"
     )
     if forbidden.search(content):
         return False
@@ -287,7 +285,7 @@ def _is_safe_android_closeout_workflow(path: Path, content: str) -> bool:
         return False
     block = blocks[0]
     return bool(
-        re.search(r"(?m)^\\s+name:\\s*INFINITY-BEYOND-LIMITS-ANDROID-CLOSEOUT\\s*$", block)
+        re.search(r"(?m)^\s+name:\s*INFINITY-BEYOND-LIMITS-ANDROID-CLOSEOUT\s*$", block)
         and "app/build/outputs/apk/debug/app-debug.apk" in block
         and "app/build/outputs/apk/release/app-release-unsigned.apk" in block
         and "app/build/outputs/bundle/release/app-release.aab" in block
@@ -302,6 +300,8 @@ def _is_safe_manual_release_validation_workflow(path: Path, content: str) -> boo
     """Allow only a manually dispatched, branch-pinned ephemeral-key validation Release APK."""
     if path.name != MANUAL_RELEASE_VALIDATION_WORKFLOW:
         return False
+    if _is_safe_android_closeout_workflow(path, content):
+        return True
     required = (
         (lambda match: bool(
             match and re.fullmatch(r"  workflow_dispatch:\n\s*", match.group(1))
