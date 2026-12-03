@@ -221,6 +221,20 @@ internal fun InfinityGlassDashboard(
                                 }
                             }
                         }
+                    } else if (wide) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            modules.forEachIndexed { index, entry ->
+                                GlassModuleCard(entry.first.first, entry.first.second, entry.first.third, entry.second,
+                                    Modifier.weight(1f), expanded = large) {
+                                    when (index) {
+                                        0 -> onShowDesktop()
+                                        1 -> onOpenOrbit()
+                                        2 -> onOpenWindow("connect")
+                                        else -> onOpenAdvanced()
+                                    }
+                                }
+                            }
+                        }
                     } else {
                         modules.chunked(2).forEach { pair ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
