@@ -76,6 +76,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
@@ -1743,6 +1744,8 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             // El viewport ocupa el ancho disponible; el contenido interno puede desplazarse
             // sin recortar accesos primarios ni depender de un umbral de pantalla.
             val dockScrollState = rememberScrollState()
+            // Measure the natural content width so tablets also scroll only when the Dock truly overflows.
+            var dockContentWidthPx by remember(workspace) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
             if (dockVisible) {
             Row(
                 modifier = Modifier
@@ -1772,7 +1775,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     // Esto evita que los accesos fijos, las ventanas y la bandeja se pisen
                     // cuando la tablet cambia de orientación o hay varias ventanas abiertas.
                     .fillMaxWidth()
-                    .horizontalScroll(dockScrollState, enabled = dockScrollEnabled || infinityDockMustScroll(maxW.value, maxH.value))
+                    .horizontalScroll(dockScrollState, enabled = infinityDockScrollEnabled(\n                        dockScrollEnabled, dockContentWidthPx, with(density) { maxW.toPx() }, maxW.value, maxH.value\n                    ))
                     .graphicsLayer { scaleX = dockScale; scaleY = dockScale }
                     .then(
                         if (fluentTaskbar) Modifier.widthIn(max = 720.dp)
@@ -1813,7 +1816,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         horizontal = if (fluentTaskbar) 14.dp else if (iconPack == "windows11") 12.dp else if (maxW < 600.dp) 6.dp else 18.dp,
                         vertical = if (fluentTaskbar) 6.dp else if (maxW >= 600.dp && futuristicDesktop) 8.dp else if (iconPack == "windows11") 7.dp else 10.dp
                     )
-                    .heightIn(min = if (fluentTaskbar) 56.dp else if (maxW >= 600.dp && futuristicDesktop) 72.dp else 60.dp),
+                    .heightIn(min = if (fluentTaskbar) 56.dp else if (maxW >= 600.dp && futuristicDesktop) 72.dp else 60.dp)\n                    .onSizeChanged { dockContentWidthPx = it.width.toFloat() },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (fluentTaskbar) Arrangement.SpaceBetween
                 else if (maxW >= 600.dp && futuristicDesktop) Arrangement.SpaceEvenly
