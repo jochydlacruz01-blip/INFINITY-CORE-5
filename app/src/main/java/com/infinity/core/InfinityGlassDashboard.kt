@@ -587,8 +587,8 @@ internal fun BeyondLimitsReferenceDesktop(
                                 Column(
                                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                                         .background(Color(0x3320395C))
-                                        .border(1.dp, Color(0x334E9DD5), RoundedCornerShape(12.dp))
-                                        .clickable {
+                                        .border(1.dp, Color(0x554E9DD5), RoundedCornerShape(12.dp))
+                                        .clickable(role = Role.Button) {
                                             when (action) {
                                                 "files", "connect", "notes", "apps", "settings", "about", "tools",
                                                 "calendar", "mail", "browser", "photos", "music", "video", "playstore" -> onOpenWindow(action)
@@ -613,12 +613,20 @@ internal fun BeyondLimitsReferenceDesktop(
                                         "about" -> R.drawable.inicio
                                         else -> 0
                                     }
+                                    val iconGradient = when (action) {
+                                        "connect" -> listOf(Color(0xFF087FBD), Color(0xFF5526B5))
+                                        "files" -> listOf(Color(0xFF1769C2), Color(0xFF17428C))
+                                        "notes" -> listOf(Color(0xFF087F91), Color(0xFF145A83))
+                                        "apps" -> listOf(Color(0xFF6B35C7), Color(0xFF352078))
+                                        "orbit" -> listOf(Color(0xFF176FC1), Color(0xFF253A8E))
+                                        "settings" -> listOf(Color(0xFF5C4AC0), Color(0xFF30246D))
+                                        "about" -> listOf(Color(0xFF087E9C), Color(0xFF243E8A))
+                                        else -> listOf(Color(0xFF147FD4), Color(0xFF5426B9))
+                                    }
                                     Box(
                                         Modifier.size(if (wide) 54.dp else if (compactLandscape) 34.dp else 42.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(Brush.linearGradient(
-                                                listOf(Color(0xFF147FD4), Color(0xFF5426B9))
-                                            ))
+                                            .background(Brush.linearGradient(iconGradient))
                                             .border(1.dp, Color(0x9958DFFF), RoundedCornerShape(14.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
