@@ -549,6 +549,15 @@ internal fun BeyondLimitsReferenceDesktop(
                         app.first.contains(searchText.value.trim(), ignoreCase = true) ||
                             app.third.contains(searchText.value.trim(), ignoreCase = true)
                     }
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = if (compactLandscape) 7.dp else 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("APLICACIONES", color = accent, fontSize = 10.sp,
+                            fontWeight = FontWeight.Black, letterSpacing = 1.7.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("${visibleApps.size} elementos", color = muted, fontSize = 8.sp)
+                    }
                     // Reserve six columns for genuinely wide desktop canvases.
                     // On narrow landscape/tablet widths, four columns keep labels readable
                     // instead of compressing each app tile between the side rails.
@@ -574,6 +583,8 @@ internal fun BeyondLimitsReferenceDesktop(
                             group.forEach { (name, glyph, action) ->
                                 Column(
                                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0x3320395C))
+                                        .border(1.dp, Color(0x334E9DD5), RoundedCornerShape(12.dp))
                                         .clickable {
                                             when (action) {
                                                 "files", "connect", "notes", "apps", "settings", "about", "tools",
