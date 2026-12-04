@@ -349,24 +349,19 @@ internal fun BeyondLimitsReferenceDesktop(
     val date = SimpleDateFormat("EEEE, d 'de' MMMM 'de' yyyy", Locale("es", "DO"))
         .format(now).replaceFirstChar { it.uppercase(Locale("es", "DO")) }
     val searchText = remember { mutableStateOf("") }
+    // Cada acceso representa una función distinta. Las categorías y los espacios
+    // se mantienen en navegación; no se duplican como iconos que abren la misma ventana.
     val apps = listOf(
         Triple("Archivos", "▰", "files"),
         Triple("INFINITY Connect", "⌁", "connect"),
         Triple("Orbit", "◉", "orbit"),
-        Triple("Advanced", "⬡", "advanced"),
+        Triple("Seguridad", "⬡", "advanced"),
         Triple("Notas", "▤", "notes"),
         Triple("Aplicaciones", "▦", "apps"),
+        Triple("Herramientas", "∑", "tools"),
         Triple("Configuración", "⚙", "settings"),
         Triple("Acerca de", "ⓘ", "about"),
-        Triple("Trabajo", "▣", "work"),
-        Triple("Creación", "✎", "notes"),
-        Triple("Juegos", "🎮", "apps"),
-        Triple("Control Center", "☷", "control"),
-        Triple("Espacios", "▧", "spaces"),
-        Triple("Sesión remota", "▣", "connect"),
-        Triple("Seguridad", "⬡", "advanced"),
-        Triple("Más Apps", "＋", "apps"),
-        Triple("INFINITY AI", "✧", "notes")
+        Triple("Control Center", "☷", "control")
     )
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF06142C))) {
         val wide = maxWidth >= 900.dp
@@ -561,7 +556,7 @@ internal fun BeyondLimitsReferenceDesktop(
                                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                                         .clickable {
                                             when (action) {
-                                                "files", "connect", "notes", "apps", "settings", "about" -> onOpenWindow(action)
+                                                "files", "connect", "notes", "apps", "settings", "about", "tools" -> onOpenWindow(action)
                                                 "orbit" -> onOpenOrbit()
                                                 "advanced" -> onOpenAdvanced()
                                                 "control" -> onOpenControl()
