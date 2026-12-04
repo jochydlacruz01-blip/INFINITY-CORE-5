@@ -628,7 +628,10 @@ fun InfinityConnectPanel() {
 
 
 @Composable
-internal fun InfinityGeminiChatPanel(authorization: InfinityConnectRemoteAuthorization) {
+internal fun InfinityGeminiChatPanel(
+    authorization: InfinityConnectRemoteAuthorization,
+    modifier: Modifier = Modifier.fillMaxWidth()
+) {
     val scope = rememberCoroutineScope()
     var prompt by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
@@ -644,7 +647,7 @@ internal fun InfinityGeminiChatPanel(authorization: InfinityConnectRemoteAuthori
         onDispose { aiSession = null }
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(modifier = modifier) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
