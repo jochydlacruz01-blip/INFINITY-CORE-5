@@ -15,7 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,12 +36,14 @@ import kotlinx.coroutines.delay
  */
 @Composable
 internal fun InfinityLaunchPresentation(content: @Composable () -> Unit) {
-    var progress by remember { mutableFloatStateOf(0f) }
-    var showPresentation by remember { mutableStateOf(true) }
+    var progress by rememberSaveable { mutableFloatStateOf(0f) }
+    var showPresentation by rememberSaveable { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
-        repeat(56) { frame ->
-            progress = (frame + 1) / 56f
+        // Save animation progress and completion across Activity recreation
+        // (for example, when Android changes screen orientation).
+        while (progress < 1f) {
+            progress = (progress + 1f / 56f).coerceAtMost(1f)
             delay(24L)
         }
         delay(650L)
