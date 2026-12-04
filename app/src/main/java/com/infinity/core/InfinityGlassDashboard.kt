@@ -277,7 +277,7 @@ internal fun InfinityGlassDashboard(
                             GlassNoticePanel(Modifier.weight(1f), onOpenAdvanced, themeAccent)
                             GlassWeatherPanel(Modifier.weight(1f), themeAccent)
                             if (aiAuthorization != null) {
-                                InfinityGeminiChatPanel(aiAuthorization)
+                                InfinityGeminiChatPanel(aiAuthorization, Modifier.weight(1f))
                             } else {
                                 GlassInfinityAiPanel(
                                     Modifier.weight(1f), themeAccent,
@@ -290,7 +290,7 @@ internal fun InfinityGlassDashboard(
                         GlassNoticePanel(Modifier.fillMaxWidth(), onOpenAdvanced, themeAccent)
                         GlassWeatherPanel(Modifier.fillMaxWidth(), themeAccent)
                         if (aiAuthorization != null) {
-                            InfinityGeminiChatPanel(aiAuthorization)
+                            InfinityGeminiChatPanel(aiAuthorization, Modifier.fillMaxWidth())
                         } else {
                             GlassInfinityAiPanel(Modifier.fillMaxWidth(), themeAccent,
                                 { onOpenWindow("connect") }, { onOpenWindow("apps") })
