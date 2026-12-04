@@ -312,6 +312,7 @@ internal fun BeyondLimitsReferenceDesktop(
     val telemetry = rememberOrbitSystemSnapshot()
     // The Start menu is an explicit user surface, not a permanently visible overlay.
     val startMenuOpen = remember { mutableStateOf(false) }
+    val closeStartMenu = { startMenuOpen.value = false }
     val now = produceState(initialValue = Date()) {
         while (true) {
             value = Date()
@@ -692,6 +693,7 @@ internal fun BeyondLimitsReferenceDesktop(
                             "Configuración avanzada").forEachIndexed { index, label ->
                             Text(label, color = muted, fontSize = 8.sp,
                                 modifier = Modifier.clickable {
+                                    closeStartMenu()
                                     when (index) {
                                         0 -> onOpenOrbit()
                                         1 -> onOpenWindow("notes")
@@ -717,7 +719,7 @@ internal fun BeyondLimitsReferenceDesktop(
                     "Buscar en INFINITY  →",
                     color = muted, fontSize = 9.sp,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp))
-                        .background(Color(0x66243D60)).clickable { onOpenWindow("apps") }.padding(9.dp)
+                        .background(Color(0x66243D60)).clickable { closeStartMenu(); onOpenWindow("apps") }.padding(9.dp)
                 )
             }
         }
