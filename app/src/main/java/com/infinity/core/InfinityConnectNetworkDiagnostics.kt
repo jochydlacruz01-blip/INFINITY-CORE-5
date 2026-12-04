@@ -52,3 +52,67 @@ internal fun inspectInfinityConnectDeviceNetwork(context: Context): InfinityConn
         InfinityConnectDeviceNetwork(false, false, false, false, "no disponible")
     }
 }
+
+/** Dashboard labels derived only from Android's active-network capabilities. */
+internal data class InfinityNetworkSnapshot(
+    val summary: String,
+    val internetLabel: String,
+    val validated: Boolean,
+    val wifiLabel: String,
+    val wifiConnected: Boolean,
+    val vpnLabel: String,
+    val vpnActive: Boolean
+)
+
+private fun InfinityConnectDeviceNetwork.toDashboardSnapshot(): InfinityNetworkSnapshot {
+    val internet = when {
+        validated -> "VALIDADO"
+        hasInternetCapability -> "SIN VALIDAR"
+        hasActiveNetwork -> "SIN INTERNET"
+        else -> "SIN CONEXIÓN"
+    }
+    val wifi = transport == "Wi-Fi"
+    val wifiStatus = when {
+        wifi -> "CONECTADO"
+        transport == "VPN" -> "NO DETERMINADO"
+        else -> "NO ES RUTA ACTIVA"
+    }
+    return InfinityNetworkSnapshot(
+        summary = summary,
+        internetLabel = internet,
+        validated = validated,
+        wifiLabel = wifiStatus,
+        wifiConnected = wifi,
+        vpnLabel = if (vpnActive) "ACTIVA" else "INACTIVA",
+        vpnActive = vpnActive
+    )
+}
+
+/** Polls read-only connectivity state off the UI thread; it does not imply CONNECT pairing. */
+@androidx.compose.runtime.Composable
+internal fun rememberInfinityNetworkSnapshot(): InfinityNetworkSnapshot {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val snapshot = androidx.compose.runtime.remember(context) {
+        androidx.compose.runtime.mutableStateOf(
+            InfinityNetworkSnapshot(
+                summary = "Consultando el estado de red del dispositivo.",
+                internetLabel = "CONSULTANDO",
+                validated = false,
+                wifiLabel = "CONSULTANDO",
+                wifiConnected = false,
+                vpnLabel = "CONSULTANDO",
+                vpnActive = false
+            )
+        )
+    }
+    androidx.compose.runtime.LaunchedEffect(context) {
+        while (true) {
+            val next = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                inspectInfinityConnectDeviceNetwork(context).toDashboardSnapshot()
+            }
+            snapshot.value = next
+            kotlinx.coroutines.delay(5_000L)
+        }
+    }
+    return snapshot.value
+}

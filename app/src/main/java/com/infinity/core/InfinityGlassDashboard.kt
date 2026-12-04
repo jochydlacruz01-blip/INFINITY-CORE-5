@@ -1,5 +1,6 @@
 package com.infinity.core
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,13 +34,17 @@ import java.util.Locale
 import java.util.Date
 import java.text.SimpleDateFormat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +74,7 @@ private val GlassGold = Color(0xFFFFC875)
 @Composable
 internal fun InfinityGlassDashboard(
     workspace: Int,
+    scenePreset: String,
     is24HourClock: Boolean,
     themeChoice: String,
     onThemeChange: (String) -> Unit,
@@ -80,6 +85,7 @@ internal fun InfinityGlassDashboard(
     onOpenControl: () -> Unit,
     onShowDesktop: () -> Unit
 ) {
+    val systemSnapshot = rememberOrbitSystemSnapshot()
     val themeAccent = when (themeChoice) {
         "ocean" -> Color(0xFF38BDF8)
         "violet" -> Color(0xFFA78BFA)
@@ -101,112 +107,112 @@ internal fun InfinityGlassDashboard(
         // Keep the dashboard breakpoints aligned with the desktop shell:
         // landscape phones must remain compact even when their width exceeds 760dp.
         val displayMetrics = infinityDesktopAdaptiveMetrics(maxWidth.value, maxHeight.value)
-        val compact = displayMetrics.isCompactPhone
-        val wide = maxWidth >= 760.dp && !compact
+        val dashboardLayout = infinityDashboardLayoutClass(maxWidth.value, maxHeight.value)
+        val compact = dashboardLayout == InfinityDashboardLayoutClass.COMPACT_PHONE
+        val dashboardScrollState = rememberScrollState()
+        val dashboardScope = rememberCoroutineScope()
+        // Match the dashboard's tested 1200dp desktop breakpoint: tablets
+        // keep compact navigation until there is room for the desktop sidebar.
+        val wide = dashboardLayout == InfinityDashboardLayoutClass.DESKTOP
         val large = displayMetrics.isLargeDesktop
-        // Capa de estrellas determinista y ligera: añade profundidad al fondo
-        // sin cargar bitmaps grandes ni penalizar dispositivos Android modestos.
-        Canvas(Modifier.fillMaxSize()) {
-            repeat(58) { index ->
-                val x = ((index * 73 + 19) % 997) / 997f * size.width
-                val y = ((index * 137 + 41) % 991) / 991f * size.height
-                val radius = if (index % 9 == 0) 1.8.dp.toPx() else 0.9.dp.toPx()
-                val alpha = if (index % 4 == 0) 0.72f else 0.34f
-                drawCircle(
-                    color = Color(0xFFD9EDFF).copy(alpha = alpha),
-                    radius = radius,
-                    center = Offset(x, y)
-                )
-            }
-            val glowCenter = Offset(size.width * 0.78f, size.height * 0.18f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0x334A8DFF), Color.Transparent),
-                    center = glowCenter,
-                    radius = size.width * 0.42f
-                ),
-                radius = size.width * 0.42f,
-                center = glowCenter
-            )
-        }
+        // Usa el preset persistido del espacio activo; el wallpaper personal
+        // continúa siendo independiente y no se reemplaza desde el dashboard.
+        InfinityFuturisticScene(
+            backgroundPreset = scenePreset,
+            modifier = Modifier.fillMaxSize()
+        )
         Row(Modifier.fillMaxSize()) {
             if (wide) {
                 GlassSidebar(
                     sidebarWidth = if (large) 224.dp else 194.dp,
                     accent = themeAccent,
-                    onHome = { onWorkspaceChange(workspace) },
-                    onWork = { onOpenWindow("files") },
+                    onHome = { dashboardScope.launch { dashboardScrollState.animateScrollTo(0) } },
+                    onWork = { onWorkspaceChange(2) },
+                    onFiles = { onOpenWindow("files") },
                     onCreate = { onOpenWindow("notes") },
                     onGames = { onOpenWindow("apps") },
                     onAllApps = { onOpenWindow("apps") },
-                    onSettings = onOpenControl,
+                    onSettings = { onOpenWindow("settings") },
                     onAbout = { onOpenWindow("about") },
-                    onPower = onShowDesktop
+                    onPower = onShowDesktop,
+                    onConnect = { onOpenWindow("connect") },
+                    onRemote = { onOpenWindow("connect") },
+                    onSpaces = { onWorkspaceChange(if (workspace >= 3) 1 else workspace + 1) },
+                    onSecurity = onOpenAdvanced,
+                    onAi = { dashboardScope.launch { dashboardScrollState.animateScrollTo(dashboardScrollState.maxValue) } }
                 )
             }
-            if (large) {
-                GlassLargeDashboardLayout(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    workspace = workspace,
-                    themeChoice = themeChoice,
-                    themeAccent = themeAccent,
-                    is24HourClock = is24HourClock,
-                    onThemeChange = onThemeChange,
-                    onWorkspaceChange = onWorkspaceChange,
-                    onOpenWindow = onOpenWindow,
-                    onOpenOrbit = onOpenOrbit,
-                    onOpenAdvanced = onOpenAdvanced,
-                    onOpenControl = onOpenControl,
-                    onShowDesktop = onShowDesktop
-                )
-            } else {
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    if (!wide) {
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                                .background(Color(0xCC0B1C34)).padding(horizontal = 10.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            GlassNavChip("⌂", "Inicio", true, themeAccent) { onWorkspaceChange(workspace) }
-                            GlassNavChip("▣", "Trabajo", false, themeAccent) { onOpenWindow("files") }
-                            GlassNavChip("✎", "Creación", false, themeAccent) { onOpenWindow("notes") }
-                            GlassNavChip("🎮", "Juegos", false, themeAccent) { onOpenWindow("apps") }
-                            GlassNavChip("▦", "Todas las Apps", false, themeAccent) { onOpenWindow("apps") }
-                            GlassNavChip("⚙", "Configuración", false, themeAccent, onOpenControl)
-                            GlassNavChip("ⓘ", "Acerca de", false, themeAccent) { onOpenWindow("about") }
-                        }
-                    }
-                    Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                            .padding(horizontal = when { compact -> 12.dp; large -> 28.dp; else -> 20.dp })
-                            .padding(top = when { large -> 22.dp; wide -> 16.dp; else -> 10.dp }, bottom = if (large) 112.dp else 104.dp),
-                        verticalArrangement = Arrangement.spacedBy(if (large) 16.dp else 13.dp)
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                if (!wide) {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                            .background(Color(0xCC0B1C34)).padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        GlassTopHeader(workspace, onWorkspaceChange, compact, is24HourClock, themeAccent)
-                        GlassThemePicker(themeChoice, themeAccent, onThemeChange, compact)
-                        GlassHero(compact, onShowDesktop, themeAccent, expanded = large)
-                        if (wide) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                GlassActivityGraph(Modifier.weight(1.45f), themeAccent, expanded = large)
-                                GlassSystemCard(Modifier.weight(1f), onOpenOrbit, themeAccent)
-                            }
-                        } else {
-                            GlassActivityGraph(Modifier.fillMaxWidth(), themeAccent, expanded = large)
-                            GlassSystemCard(Modifier.fillMaxWidth(), onOpenOrbit, themeAccent)
+                        GlassNavChip("⌂", "Inicio", true, themeAccent) { dashboardScope.launch { dashboardScrollState.animateScrollTo(0) } }
+                        GlassNavChip("▣", "Escritorios", false, themeAccent, onShowDesktop)
+                        GlassNavChip("⌁", "Conectar", false, themeAccent) { onOpenWindow("connect") }
+                        GlassNavChip("◉", "Remoto", false, themeAccent) { onOpenWindow("connect") }
+                        GlassNavChip("▤", "Archivos", false, themeAccent) { onOpenWindow("files") }
+                        GlassNavChip("▦", "Espacios", false, themeAccent) { onWorkspaceChange(if (workspace >= 3) 1 else workspace + 1) }
+                        GlassNavChip("⬡", "Seguridad", false, themeAccent, onOpenAdvanced)
+                        GlassNavChip("✧", "INFINITY AI", false, themeAccent) { dashboardScope.launch { dashboardScrollState.animateScrollTo(dashboardScrollState.maxValue) } }
+                        GlassNavChip("▣", "Trabajo", false, themeAccent) { onWorkspaceChange(2) }
+                        GlassNavChip("✎", "Creación", false, themeAccent) { onOpenWindow("notes") }
+                        GlassNavChip("🎮", "Juegos", false, themeAccent) { onOpenWindow("apps") }
+                        GlassNavChip("▦", "Todas las Apps", false, themeAccent) { onOpenWindow("apps") }
+                        GlassNavChip("⚙", "Configuración", false, themeAccent) { onOpenWindow("settings") }
+                        GlassNavChip("ⓘ", "Acerca de", false, themeAccent) { onOpenWindow("about") }
+                    }
+                }
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(dashboardScrollState)
+                        .padding(horizontal = when { compact -> 12.dp; large -> 28.dp; else -> 20.dp })
+                        .padding(top = when { large -> 22.dp; wide -> 16.dp; else -> 10.dp }, bottom = if (large) 112.dp else 104.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (large) 16.dp else 13.dp)
+                ) {
+                    GlassTopHeader(workspace, onWorkspaceChange, compact, is24HourClock, themeAccent, onOpenControl)
+                    GlassThemePicker(themeChoice, themeAccent, onThemeChange, compact)
+                    GlassHero(compact, onShowDesktop, themeAccent, expanded = large)
+                    if (wide) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            GlassActivityGraph(Modifier.weight(1.25f), themeAccent, expanded = large)
+                            GlassSystemCard(Modifier.weight(1f), onOpenOrbit, themeAccent, systemSnapshot)
+                            GlassConnectionsPanel(Modifier.weight(1f), onOpenWindow, themeAccent)
                         }
-                        Text("MÓDULOS PRINCIPALES", color = themeAccent, fontSize = 10.sp,
-                            fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
-                        val modules = listOf(
-                            Triple("ESCRITORIO INFINITY", "Tu entorno de trabajo", "▣") to themeAccent,
-                            Triple("INFINITY ORBIT", "Rendimiento y diagnósticos", "◉") to themeAccent,
-                            Triple("INFINITY CONNECT", "Conexión segura de dispositivos", "⌁") to themeAccent,
-                            Triple("INFINITY ADVANCED", "Privacidad y controles", "⬡") to themeAccent
-                        )
-                        if (compact) {
+                    } else {
+                        GlassActivityGraph(Modifier.fillMaxWidth(), themeAccent, expanded = large)
+                        GlassSystemCard(Modifier.fillMaxWidth(), onOpenOrbit, themeAccent, systemSnapshot)
+                        GlassConnectionsPanel(Modifier.fillMaxWidth(), onOpenWindow, themeAccent)
+                    }
+                    Text("MÓDULOS PRINCIPALES", color = themeAccent, fontSize = 10.sp,
+                        fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
+                    val modules = listOf(
+                        Triple("ESCRITORIO INFINITY", "Tu entorno de trabajo", "▣") to themeAccent,
+                        Triple("INFINITY ORBIT", "Rendimiento y diagnósticos", "◉") to themeAccent,
+                        Triple("INFINITY CONNECT", "Conexión segura de dispositivos", "⌁") to themeAccent,
+                        Triple("INFINITY ADVANCED", "Privacidad y controles", "⬡") to themeAccent
+                    )
+                    if (compact) {
+                        modules.forEachIndexed { index, entry ->
+                            GlassModuleCard(entry.first.first, entry.first.second, entry.first.third, entry.second,
+                                Modifier.fillMaxWidth(), expanded = large) {
+                                when (index) {
+                                    0 -> onShowDesktop()
+                                    1 -> onOpenOrbit()
+                                    2 -> onOpenWindow("connect")
+                                    else -> onOpenAdvanced()
+                                }
+                            }
+                        }
+                    } else if (large) {
+                        // En escritorio amplio, los cuatro módulos principales ocupan una sola
+                        // fila como en la composición de referencia; tablet conserva 2 columnas.
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             modules.forEachIndexed { index, entry ->
                                 GlassModuleCard(entry.first.first, entry.first.second, entry.first.third, entry.second,
-                                    Modifier.fillMaxWidth(), expanded = large) {
+                                    Modifier.weight(1f), expanded = large) {
                                     when (index) {
                                         0 -> onShowDesktop()
                                         1 -> onOpenOrbit()
@@ -215,11 +221,26 @@ internal fun InfinityGlassDashboard(
                                     }
                                 }
                             }
-                        } else if (large) {
-                            // En escritorio amplio, los cuatro módulos principales ocupan una sola
-                            // fila como en la composición de referencia; tablet conserva 2 columnas.
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                modules.forEachIndexed { index, entry ->
+                        }
+                    } else if (wide) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            modules.forEachIndexed { index, entry ->
+                                GlassModuleCard(entry.first.first, entry.first.second, entry.first.third, entry.second,
+                                    Modifier.weight(1f), expanded = large) {
+                                    when (index) {
+                                        0 -> onShowDesktop()
+                                        1 -> onOpenOrbit()
+                                        2 -> onOpenWindow("connect")
+                                        else -> onOpenAdvanced()
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        modules.chunked(2).forEach { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                pair.forEach { entry ->
+                                    val index = modules.indexOf(entry)
                                     GlassModuleCard(entry.first.first, entry.first.second, entry.first.third, entry.second,
                                         Modifier.weight(1f), expanded = large) {
                                         when (index) {
@@ -231,143 +252,24 @@ internal fun InfinityGlassDashboard(
                                     }
                                 }
                             }
-                        } else {
-                            modules.chunked(2).forEach { pair ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    pair.forEach { entry ->
-                                        val index = modules.indexOf(entry)
-                                        GlassModuleCard(entry.first.first, entry.first.second, entry.first.third, entry.second,
-                                            Modifier.weight(1f), expanded = large) {
-                                            when (index) {
-                                                0 -> onShowDesktop()
-                                                1 -> onOpenOrbit()
-                                                2 -> onOpenWindow("connect")
-                                                else -> onOpenAdvanced()
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            GlassWorkspaceChip("PRINCIPAL", workspace == 1, themeAccent) { onWorkspaceChange(1) }
-                            GlassWorkspaceChip("TRABAJO", workspace == 2, themeAccent) { onWorkspaceChange(2) }
-                            GlassWorkspaceChip("PERSONAL", workspace == 3, themeAccent) { onWorkspaceChange(3) }
-                        }
-                        if (wide) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                GlassQuickPanel(Modifier.weight(1f), onOpenWindow, themeAccent)
-                                GlassNoticePanel(Modifier.weight(1f), onOpenAdvanced, themeAccent)
-                            }
-                        } else {
-                            GlassQuickPanel(Modifier.fillMaxWidth(), onOpenWindow, themeAccent)
-                            GlassNoticePanel(Modifier.fillMaxWidth(), onOpenAdvanced, themeAccent)
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GlassLargeDashboardLayout(
-    modifier: Modifier = Modifier,
-    workspace: Int,
-    themeChoice: String,
-    themeAccent: Color,
-    is24HourClock: Boolean,
-    onThemeChange: (String) -> Unit,
-    onWorkspaceChange: (Int) -> Unit,
-    onOpenWindow: (String) -> Unit,
-    onOpenOrbit: () -> Unit,
-    onOpenAdvanced: () -> Unit,
-    onOpenControl: () -> Unit,
-    onShowDesktop: () -> Unit
-) {
-    Row(
-        modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 104.dp),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Column(
-            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(15.dp)
-        ) {
-            // Brand artwork from the desktop reference: Compose-rendered, transparent,
-            // and bounded so it remains proportionate on ultrawide displays.
-            InfinityReferenceMasthead(
-                Modifier.fillMaxWidth().height(174.dp)
-            )
-            GlassTopHeader(workspace, onWorkspaceChange, compact = false, is24HourClock = is24HourClock, accent = themeAccent)
-            GlassThemePicker(themeChoice, themeAccent, onThemeChange, compact = false)
-            GlassHero(compact = false, onOpenDesktop = onShowDesktop, accent = themeAccent, expanded = true)
-            Text("APLICACIONES Y ESPACIOS", color = themeAccent, fontSize = 10.sp,
-                fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val moduleCards: @Composable RowScope.() -> Unit = {
-                    GlassModuleCard("ESCRITORIO INFINITY", "Abrir el entorno de trabajo", "▣", themeAccent,
-                        Modifier.weight(1f), expanded = true, onClick = onShowDesktop)
-                    GlassModuleCard("INFINITY ORBIT", "Rendimiento y diagnósticos", "◉", GlassViolet,
-                        Modifier.weight(1f), expanded = true, onClick = onOpenOrbit)
-                    GlassModuleCard("INFINITY CONNECT", "Vinculación segura de dispositivos", "⌁", GlassCyan,
-                        Modifier.weight(1f), expanded = true, onClick = { onOpenWindow("connect") })
-                    GlassModuleCard("INFINITY ADVANCED", "Privacidad y controles", "⬡", GlassGold,
-                        Modifier.weight(1f), expanded = true, onClick = onOpenAdvanced)
-                }
-                if (maxWidth < 1450.dp) {
-                    // Tablet-width desktop: 2×2 cards keep titles readable beside
-                    // the fixed telemetry rail instead of squeezing four cards.
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            GlassModuleCard("ESCRITORIO INFINITY", "Abrir el entorno de trabajo", "▣", themeAccent,
-                                Modifier.weight(1f), expanded = true, onClick = onShowDesktop)
-                            GlassModuleCard("INFINITY ORBIT", "Rendimiento y diagnósticos", "◉", GlassViolet,
-                                Modifier.weight(1f), expanded = true, onClick = onOpenOrbit)
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            GlassModuleCard("INFINITY CONNECT", "Vinculación segura de dispositivos", "⌁", GlassCyan,
-                                Modifier.weight(1f), expanded = true, onClick = { onOpenWindow("connect") })
-                            GlassModuleCard("INFINITY ADVANCED", "Privacidad y controles", "⬡", GlassGold,
-                                Modifier.weight(1f), expanded = true, onClick = onOpenAdvanced)
-                        }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassWorkspaceChip("PRINCIPAL", workspace == 1, themeAccent) { onWorkspaceChange(1) }
+                        GlassWorkspaceChip("TRABAJO", workspace == 2, themeAccent) { onWorkspaceChange(2) }
+                        GlassWorkspaceChip("PERSONAL", workspace == 3, themeAccent) { onWorkspaceChange(3) }
                     }
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), content = moduleCards)
-                }
-            }
-            Text("ESPACIOS DE TRABAJO", color = themeAccent, fontSize = 10.sp,
-                fontWeight = FontWeight.Black, letterSpacing = 1.6.sp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassWorkspaceChip("PRINCIPAL", workspace == 1, themeAccent) { onWorkspaceChange(1) }
-                GlassWorkspaceChip("TRABAJO", workspace == 2, themeAccent) { onWorkspaceChange(2) }
-                GlassWorkspaceChip("PERSONAL", workspace == 3, themeAccent) { onWorkspaceChange(3) }
-            }
-            GlassActivityGraph(Modifier.fillMaxWidth(), themeAccent, expanded = true)
-        }
-        Column(
-            Modifier.width(292.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            InfinityReferenceSystemTray(Modifier.fillMaxWidth())
-            GlassSystemCard(Modifier.fillMaxWidth(), onOpenOrbit, themeAccent)
-            GlassQuickPanel(Modifier.fillMaxWidth(), onOpenWindow, themeAccent)
-            GlassNoticePanel(Modifier.fillMaxWidth(), onOpenAdvanced, themeAccent)
-            Card(
-                Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = GlassPanel)
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text("ACCESO AL ESCRITORIO", color = themeAccent, fontSize = 10.sp,
-                        fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                    Text("Conecta. Trabaja. Disfruta.", color = GlassText, fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold)
-                    Text("Tus aplicaciones, ventanas y espacios de trabajo en un solo lugar.",
-                        color = GlassMuted, fontSize = 10.sp)
-                    Button(onClick = onOpenControl, modifier = Modifier.fillMaxWidth()) {
-                        Text("PERSONALIZAR INFINITY", fontSize = 9.sp)
+                    if (wide) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            GlassQuickPanel(Modifier.weight(1f), onOpenWindow, themeAccent)
+                            GlassNoticePanel(Modifier.weight(1f), onOpenAdvanced, themeAccent)
+                        }
+                    } else {
+                        GlassQuickPanel(Modifier.fillMaxWidth(), onOpenWindow, themeAccent)
+                        GlassNoticePanel(Modifier.fillMaxWidth(), onOpenAdvanced, themeAccent)
                     }
+                    GlassInfinityAiPanel(Modifier.fillMaxWidth(), themeAccent,
+                        { onOpenWindow("notes") }, { onOpenWindow("apps") })
                 }
             }
         }
@@ -430,13 +332,15 @@ private fun GlassThemePicker(
 private fun GlassSidebar(
     sidebarWidth: androidx.compose.ui.unit.Dp,
     accent: Color,
-    onHome: () -> Unit, onWork: () -> Unit, onCreate: () -> Unit,
+    onHome: () -> Unit, onWork: () -> Unit, onFiles: () -> Unit, onCreate: () -> Unit,
     onGames: () -> Unit, onAllApps: () -> Unit,
-    onSettings: () -> Unit, onAbout: () -> Unit, onPower: () -> Unit
+    onSettings: () -> Unit, onAbout: () -> Unit, onPower: () -> Unit,
+    onConnect: () -> Unit, onRemote: () -> Unit, onSpaces: () -> Unit,
+    onSecurity: () -> Unit, onAi: () -> Unit
 ) {
     Column(
-        Modifier.width(sidebarWidth).fillMaxHeight().background(Color(0xD9081830))
-            .border(1.dp, accent.copy(alpha = .34f)).padding(13.dp),
+        Modifier.width(sidebarWidth).fillMaxHeight().verticalScroll(rememberScrollState())
+            .background(Color(0xD9081830)).border(1.dp, accent.copy(alpha = .34f)).padding(13.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text("∞", color = accent, fontSize = 38.sp, fontWeight = FontWeight.Black)
@@ -444,21 +348,57 @@ private fun GlassSidebar(
         Text("INFINITY", color = GlassText, fontSize = 21.sp, fontWeight = FontWeight.Black)
         Text("BEYOND LIMITS", color = accent, fontSize = 8.sp, letterSpacing = 1.3.sp)
         Spacer(Modifier.height(16.dp))
-        GlassSideItem("⌂", "Inicio", true, accent, onHome)
-        GlassSideItem("▣", "Trabajo", false, accent, onWork)
-        GlassSideItem("✎", "Creación", false, accent, onCreate)
+        GlassSideAssetItem(R.drawable.inicio, "Inicio", true, accent, onHome)
+        GlassSideAssetItem(R.drawable.archivos, "Trabajo", false, accent, onWork)
+        GlassSideAssetItem(R.drawable.notas, "Creación", false, accent, onCreate)
+        GlassSideItem("▣", "Escritorios", false, accent, onPower)
+        GlassSideItem("⌁", "Conectar", false, accent, onConnect)
+        GlassSideItem("◉", "Remoto · desactivado", false, accent, onRemote)
+        GlassSideAssetItem(R.drawable.archivos, "Archivos", false, accent, onFiles)
+        GlassSideItem("▦", "Espacios", false, accent, onSpaces)
+        GlassSideItem("⬡", "Seguridad", false, accent, onSecurity)
+        GlassSideItem("✧", "INFINITY AI", false, accent, onAi)
         GlassSideItem("🎮", "Juegos", false, accent, onGames)
         Spacer(Modifier.height(8.dp))
-        GlassSideItem("▦", "Todas las Apps", false, accent, onAllApps)
-        GlassSideItem("⚙", "Configuración", false, accent, onSettings)
+        GlassSideAssetItem(R.drawable.aplicaciones, "Todas las Apps", false, accent, onAllApps)
+        GlassSideAssetItem(R.drawable.configuracion, "Configuración", false, accent, onSettings)
         GlassSideItem("ⓘ", "Acerca de", false, accent, onAbout)
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
             .background(Color(0x442A76B8)).border(1.dp, GlassLine, RoundedCornerShape(14.dp)).padding(10.dp)) {
             Text("PROJECT INFINITY", color = GlassText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
             Text("Entorno activo", color = GlassGreen, fontSize = 9.sp)
         }
         GlassSideItem("⌂", "Volver al escritorio", false, accent, onPower)
+    }
+}
+
+@Composable
+private fun GlassSideAssetItem(
+    iconRes: Int,
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
+            .background(if (selected) Brush.horizontalGradient(listOf(accent.copy(alpha = .82f), accent.copy(alpha = .28f))) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
+            .border(if (selected) 1.dp else 0.dp, if (selected) accent else Color.Transparent, RoundedCornerShape(11.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(horizontal = 10.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Image(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(19.dp),
+            contentScale = ContentScale.Fit
+        )
+        Text(label, color = if (selected) Color.White else GlassMuted, fontSize = 10.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.padding(start = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -482,26 +422,44 @@ private fun GlassSideItem(icon: String, label: String, selected: Boolean, accent
 
 @Composable
 private fun GlassNavChip(icon: String, label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
+    val assetIcon = when (label) {
+        "Inicio" -> R.drawable.inicio
+        "Trabajo" -> R.drawable.archivos
+        "Creación" -> R.drawable.notas
+        "Todas las Apps" -> R.drawable.aplicaciones
+        "Configuración" -> R.drawable.configuracion
+        else -> null
+    }
     Row(Modifier.clip(RoundedCornerShape(10.dp))
         .background(if (selected) accent.copy(alpha = .28f) else Color(0x44233D5F))
         .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(icon, color = accent, fontSize = 14.sp)
+        if (assetIcon != null) {
+            Image(
+                painter = painterResource(assetIcon),
+                contentDescription = null,
+                modifier = Modifier.size(17.dp),
+                contentScale = ContentScale.Fit
+            )
+        } else {
+            Text(icon, color = accent, fontSize = 14.sp)
+        }
         Text(label, color = GlassText, fontSize = 9.sp, modifier = Modifier.padding(start = 5.dp), maxLines = 1)
     }
 }
 
 @Composable
-private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, compact: Boolean, is24HourClock: Boolean, accent: Color) {
+private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, compact: Boolean, is24HourClock: Boolean, accent: Color, onOpenControl: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("PROJECT INFINITY  /  BEYOND LIMITS", color = accent, fontSize = if (compact) 9.sp else 11.sp,
-                fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                fontWeight = FontWeight.Black, letterSpacing = 1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("Tu centro de operaciones", color = GlassText, fontSize = if (compact) 17.sp else 22.sp,
-                fontWeight = FontWeight.Bold)
-            Text("Un entorno. Todos tus dispositivos.", color = GlassMuted, fontSize = 9.sp)
+                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Un entorno. Todos tus dispositivos.", color = GlassMuted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("CLIMA · DATOS NO DISPONIBLES", color = GlassMuted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val clockNow = produceState(initialValue = Date()) {
             while (true) {
@@ -509,7 +467,10 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
                 delay(1_000)
             }
         }.value
-        Column(horizontalAlignment = Alignment.End) {
+        Column(
+            modifier = Modifier.widthIn(max = if (compact) 148.dp else 320.dp),
+            horizontalAlignment = Alignment.End
+        ) {
             Text(
                 SimpleDateFormat(if (is24HourClock) "HH:mm:ss" else "hh:mm:ss a", Locale("es", "DO")).format(clockNow),
                 color = GlassText,
@@ -521,7 +482,8 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
                     .format(clockNow).replaceFirstChar { it.uppercase(Locale("es", "DO")) },
                 color = GlassMuted,
                 fontSize = 8.sp,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             val workspaceLabel = when (workspace) {
                 2 -> "TRABAJO"
@@ -548,6 +510,22 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
                     fontWeight = FontWeight.Bold
                 )
                 Text("↻", color = GlassMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf("Wi-Fi", "Bluetooth", "Sonido", "Pantalla").forEach { control ->
+                    Box(Modifier.clip(RoundedCornerShape(7.dp))
+                        .background(accent.copy(alpha = .12f))
+                        .border(1.dp, accent.copy(alpha = .30f), RoundedCornerShape(7.dp))
+                        .clickable(role = Role.Button, onClick = onOpenControl)
+                        .semantics { contentDescription = "Abrir controles de $control" }
+                        .padding(horizontal = 5.dp, vertical = 4.dp)) {
+                        Text(control, color = accent, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
             }
         }
     }
@@ -622,15 +600,40 @@ private fun GlassActivityGraph(modifier: Modifier, accent: Color, expanded: Bool
 }
 
 @Composable
-private fun GlassSystemCard(modifier: Modifier, onOpenOrbit: () -> Unit, accent: Color) {
+private fun GlassSystemCard(
+    modifier: Modifier,
+    onOpenOrbit: () -> Unit,
+    accent: Color,
+    snapshot: OrbitSystemSnapshot?
+) {
     Card(modifier.clickable(role = Role.Button, onClick = onOpenOrbit)
-        .semantics { contentDescription = "Estado del sistema. Abrir ORBIT para consultar métricas reales" }, shape = RoundedCornerShape(18.dp),
+        .semantics { contentDescription = "Estado real del sistema. Abrir ORBIT para más detalles" }, shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
-        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("ESTADO DEL SISTEMA", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
-            Text("Consulta el estado real", color = GlassText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("CPU • RAM • almacenamiento • batería", color = GlassMuted, fontSize = 9.sp)
-            Text("ABRIR ORBIT  →", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Text("Telemetría del dispositivo", color = GlassText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("BATERÍA", color = GlassMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text(snapshot?.batteryPercent?.takeIf { it >= 0 }?.let { "$it%" } ?: "--",
+                        color = GlassText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("RAM EN USO", color = GlassMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text(snapshot?.ramPercent?.let { "$it%" } ?: "--",
+                        color = GlassText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("FS DATOS APP", color = GlassMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text(snapshot?.storagePercent?.let { "$it%" } ?: "--",
+                        color = GlassText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(
+                "Almacenamiento mostrado: filesystem de datos de la aplicación.",
+                color = GlassMuted, fontSize = 8.sp
+            )
+            Text("ABRIR ORBIT PARA DETALLES  →", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -642,10 +645,26 @@ private fun GlassModuleCard(title: String, subtitle: String, icon: String, tint:
         .semantics { contentDescription = "$title. $subtitle" }, shape = RoundedCornerShape(17.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Row(Modifier.fillMaxWidth().padding(if (expanded) 17.dp else 13.dp), verticalAlignment = Alignment.CenterVertically) {
+            val iconResource = when (title) {
+                "ESCRITORIO INFINITY" -> R.drawable.inicio
+                "INFINITY ORBIT" -> R.drawable.estadisticas
+                "INFINITY CONNECT" -> R.drawable.infinity_connect
+                "INFINITY ADVANCED" -> R.drawable.configuracion
+                else -> null
+            }
             Box(Modifier.size(if (expanded) 54.dp else 42.dp).clip(RoundedCornerShape(13.dp))
                 .background(tint.copy(alpha = .16f)).border(1.dp, tint.copy(alpha = .6f), RoundedCornerShape(13.dp)),
                 contentAlignment = Alignment.Center) {
-                Text(icon, color = tint, fontSize = if (expanded) 27.sp else 22.sp, fontWeight = FontWeight.Bold)
+                if (iconResource != null) {
+                    Image(
+                        painter = painterResource(iconResource),
+                        contentDescription = null,
+                        modifier = Modifier.size(if (expanded) 42.dp else 32.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                } else {
+                    Text(icon, color = tint, fontSize = if (expanded) 27.sp else 22.sp, fontWeight = FontWeight.Bold)
+                }
             }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(title, color = GlassText, fontSize = if (expanded) 12.sp else 10.sp, fontWeight = FontWeight.Black)
@@ -675,9 +694,22 @@ private fun GlassQuickPanel(modifier: Modifier, onOpenWindow: (String) -> Unit, 
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text("ACCESO RÁPIDO", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf("Archivos" to "files", "Notas" to "notes", "Apps" to "apps", "Ajustes" to "settings").forEach { (name, id) ->
+                listOf(
+                    Triple("Archivos", "files", R.drawable.archivos),
+                    Triple("Notas", "notes", R.drawable.notas),
+                    Triple("Apps", "apps", R.drawable.aplicaciones),
+                    Triple("Ajustes", "settings", R.drawable.configuracion)
+                ).forEach { (name, id, iconRes) ->
                     OutlinedButton(onClick = { onOpenWindow(id) }, modifier = Modifier.widthIn(min = 76.dp)) {
-                        Text(name, fontSize = 8.sp, maxLines = 1)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Image(
+                                painter = painterResource(iconRes),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                contentScale = ContentScale.Fit
+                            )
+                            Text(name, fontSize = 8.sp, maxLines = 1)
+                        }
                     }
                 }
             }
@@ -685,15 +717,66 @@ private fun GlassQuickPanel(modifier: Modifier, onOpenWindow: (String) -> Unit, 
     }
 }
 
+
 @Composable
-private fun GlassNoticePanel(modifier: Modifier, onOpenSupport: () -> Unit, accent: Color) {
-    Card(modifier.clickable(role = Role.Button, onClick = onOpenSupport)
-        .semantics { contentDescription = "Centro de ayuda. Abrir soporte y diagnóstico" }, shape = RoundedCornerShape(17.dp),
-        colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
-        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("CENTRO DE AYUDA", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
-            Text("Soporte y diagnóstico", color = GlassText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text("Abre las herramientas de diagnóstico y soporte integradas.", color = GlassMuted, fontSize = 9.sp)
+private fun GlassConnectionsPanel(modifier: Modifier, onOpenConnect: (String) -> Unit, accent: Color) {
+    Card(modifier, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
+        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("CONEXIONES Y TRANSFERENCIAS", color = accent, fontSize = 9.sp, fontWeight = FontWeight.Black)
+            Text("Conexión privada", color = GlassText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            val network = rememberInfinityNetworkSnapshot()
+            Text(network.summary, color = GlassMuted, fontSize = 8.sp)
+            GlassConnectionStatusRow("Internet", network.internetLabel, if (network.validated) GlassGreen else GlassGold)
+            GlassConnectionStatusRow("Wi-Fi", network.wifiLabel, if (network.wifiConnected) GlassGreen else GlassMuted)
+            GlassConnectionStatusRow("VPN privada", network.vpnLabel, if (network.vpnActive) GlassGreen else GlassMuted)
+            GlassConnectionStatusRow("Escritorio remoto", "DESACTIVADO", GlassGold)
+            GlassConnectionStatusRow("Transferencias remotas", "DESACTIVADAS", GlassGold)
+            Text("El estado remoto requiere sesión CONNECT validada; la red activa no implica emparejamiento.", color = GlassMuted, fontSize = 8.sp)
+            OutlinedButton(onClick = { onOpenConnect("connect") }, modifier = Modifier.fillMaxWidth()) {
+                Text("ABRIR INFINITY CONNECT →", fontSize = 9.sp)
+            }
         }
     }
 }
+
+@Composable
+private fun GlassConnectionStatusRow(label: String, state: String, stateColor: Color) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(Color(0x33203350))
+        .padding(horizontal = 9.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = GlassMuted, fontSize = 8.sp, modifier = Modifier.weight(1f))
+        Text(state, color = stateColor, fontSize = 7.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun GlassInfinityAiPanel(modifier: Modifier, accent: Color, onOpenNotes: () -> Unit, onOpenApps: () -> Unit) {
+    Card(modifier, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
+        Column(Modifier.fillMaxWidth().background(Brush.linearGradient(
+            listOf(accent.copy(alpha = .13f), Color(0x221D2850), Color.Transparent)
+        )).padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("✧  INFINITY AI", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+            Text("Centro de asistencia inteligente", color = GlassText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Panel visual preparado. El motor conversacional aún no está conectado; no se simulan respuestas ni automatizaciones.",
+                color = GlassMuted, fontSize = 9.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onOpenNotes, modifier = Modifier.weight(1f)) { Text("ABRIR NOTAS", fontSize = 8.sp) }
+                OutlinedButton(onClick = onOpenApps, modifier = Modifier.weight(1f)) { Text("EXPLORAR APPS", fontSize = 8.sp) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassNoticePanel(modifier: Modifier, onOpenAdvanced: () -> Unit, accent: Color) {
+    Card(modifier.clickable(role = Role.Button, onClick = onOpenAdvanced)
+        .semantics { contentDescription = "INFINITY ADVANCED. Abrir privacidad y controles avanzados" }, shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
+        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("INFINITY ADVANCED", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
+            Text("Privacidad y controles", color = GlassText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Abre los controles avanzados de privacidad y configuración.", color = GlassMuted, fontSize = 9.sp)
+        }
+    }
+}
+
+
