@@ -336,8 +336,9 @@ internal fun BeyondLimitsReferenceDesktop(
     val muted = Color(0xFFB8C8E3)
     val telemetry = rememberOrbitSystemSnapshot()
     val aiAuthorization = InfinityConnectAiAuthorizationStore.authorization.value
-    // The Start menu is an explicit user surface, not a permanently visible overlay.
-    val startMenuOpen = remember { mutableStateOf(false) }
+    // The desktop reference opens with the Start panel visible on wide screens;
+    // the user can close it, and compact layouts never get an obstructing overlay.
+    val startMenuOpen = remember { mutableStateOf(true) }
     val closeStartMenu = { startMenuOpen.value = false }
     val now = produceState(initialValue = Date()) {
         while (true) {
@@ -351,17 +352,26 @@ internal fun BeyondLimitsReferenceDesktop(
     val searchText = remember { mutableStateOf("") }
     // Cada acceso representa una función distinta. Las categorías y los espacios
     // se mantienen en navegación; no se duplican como iconos que abren la misma ventana.
+    // Reference desktop app grid. Every tile has one distinct destination:
+    // INFINITY windows stay internal; Android system apps open through their own intents.
     val apps = listOf(
-        Triple("Archivos", "▰", "files"),
         Triple("INFINITY Connect", "⌁", "connect"),
-        Triple("Orbit", "◉", "orbit"),
-        Triple("Seguridad", "⬡", "advanced"),
+        Triple("Calculadora", "▦", "tools"),
+        Triple("Calendario", "▣", "calendar"),
+        Triple("Correo", "✉", "mail"),
+        Triple("Navegador Web", "◎", "browser"),
+        Triple("Fotos", "✿", "photos"),
+        Triple("Archivos", "▰", "files"),
+        Triple("Música", "♫", "music"),
+        Triple("Vídeos", "▶", "video"),
         Triple("Notas", "▤", "notes"),
         Triple("Aplicaciones", "▦", "apps"),
-        Triple("Herramientas", "∑", "tools"),
+        Triple("Orbit", "◉", "orbit"),
+        Triple("Seguridad", "⬡", "advanced"),
+        Triple("Control Center", "☷", "control"),
+        Triple("Play Store", "▷", "playstore"),
         Triple("Configuración", "⚙", "settings"),
-        Triple("Acerca de", "ⓘ", "about"),
-        Triple("Control Center", "☷", "control")
+        Triple("Acerca de", "ⓘ", "about")
     )
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF06142C))) {
         val wide = maxWidth >= 900.dp
@@ -556,7 +566,8 @@ internal fun BeyondLimitsReferenceDesktop(
                                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                                         .clickable {
                                             when (action) {
-                                                "files", "connect", "notes", "apps", "settings", "about", "tools" -> onOpenWindow(action)
+                                                "files", "connect", "notes", "apps", "settings", "about", "tools",
+                                                "calendar", "mail", "browser", "photos", "music", "video", "playstore" -> onOpenWindow(action)
                                                 "orbit" -> onOpenOrbit()
                                                 "advanced" -> onOpenAdvanced()
                                                 "control" -> onOpenControl()
