@@ -181,7 +181,7 @@ def _is_safe_manual_debug_apk_workflow(path: Path, content: str) -> bool:
 
 
 DEBUG_PREVIEW_WORKFLOW = "infinity-0.11-debug-preview.yml"
-DEBUG_PREVIEW_BRANCH = "INFINITY-BEYOND-LIMITS-0.11-RECOVERY"
+DEBUG_PREVIEW_BRANCH = "INFINITY-BEYOND-LIMITS-UI-RESPONSIVE"
 
 
 def _is_safe_debug_preview_workflow(path: Path, content: str) -> bool:

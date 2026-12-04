@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - INFINITY-BEYOND-LIMITS-0.11-RECOVERY
+      - INFINITY-BEYOND-LIMITS-UI-RESPONSIVE
 
 permissions:
   contents: read
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build-debug-preview:
-    name: Build and verify DEBUG preview APK from PR #96 branch
+    name: Build and verify DEBUG preview APK from current responsive branch
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -30,9 +30,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "${GITHUB_REF}" = "refs/heads/INFINITY-BEYOND-LIMITS-0.11-RECOVERY"
+          test "${GITHUB_REF}" = "refs/heads/INFINITY-BEYOND-LIMITS-UI-RESPONSIVE"
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
-          echo "SOURCE_BRANCH=INFINITY-BEYOND-LIMITS-0.11-RECOVERY" | tee preview-source.txt
+          echo "SOURCE_BRANCH=INFINITY-BEYOND-LIMITS-UI-RESPONSIVE" | tee preview-source.txt
           echo "SOURCE_SHA=${GITHUB_SHA}" | tee -a preview-source.txt
           test -f app/src/main/java/com/infinity/core/MainActivity.kt
           grep -q 'android:allowBackup="false"' app/src/main/AndroidManifest.xml
