@@ -79,7 +79,7 @@ internal class InfinityConnectEnrollmentResumeWorker(
                 !store.updatePreservingEncryptedSubmission(
                     record.copy(stage = InfinityConnectPendingEnrollment.Stage.PENDING)
                 )) return Result.failure()
-                        when (status.optString("state")) {
+            when (status.optString("state")) {
                 "pending" -> return Result.retry()
                 "rejected", "expired" -> {
                     store.clear()
