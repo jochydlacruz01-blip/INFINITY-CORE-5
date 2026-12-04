@@ -548,7 +548,16 @@ internal fun BeyondLimitsReferenceDesktop(
                         app.first.contains(searchText.value.trim(), ignoreCase = true) ||
                             app.third.contains(searchText.value.trim(), ignoreCase = true)
                     }
-                    val columns = if (wide || compactLandscape) 6 else if (tablet) 4 else 3
+                    // Reserve six columns for genuinely wide desktop canvases.
+                    // On narrow landscape/tablet widths, four columns keep labels readable
+                    // instead of compressing each app tile between the side rails.
+                    val columns = when {
+                        wide && maxWidth >= 1200.dp -> 6
+                        wide -> 4
+                        compactLandscape && maxWidth >= 1050.dp -> 6
+                        compactLandscape || tablet -> 4
+                        else -> 3
+                    }
                     if (visibleApps.isEmpty()) {
                         Text("No se encontraron aplicaciones.", color = muted, fontSize = 10.sp,
                             modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
