@@ -17,7 +17,7 @@ public sealed class GeminiAiServiceTests
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(
-                    """{"candidates":[{"content":{"parts":[{"text":"Hola desde Gemini."}]}}]}""",
+                    """{"output_text":"Hola desde Gemini."}""",
                     Encoding.UTF8, "application/json")
             };
         });
