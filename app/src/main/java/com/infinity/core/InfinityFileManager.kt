@@ -1,6 +1,7 @@
 package com.infinity.core
 
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -202,6 +203,10 @@ internal fun InfinityFileManager(
         if (sourceParent == null || targetParent == null || ids.isEmpty() || isBusy) return
         val sourceParentId = runCatching { DocumentsContract.getDocumentId(sourceParent) }.getOrNull()
         val targetParentId = runCatching { DocumentsContract.getDocumentId(targetParent) }.getOrNull()
+        if (sourceParentId.isNullOrBlank() || targetParentId.isNullOrBlank()) {
+            message = "No se pudieron verificar las carpetas de origen y destino."
+            return
+        }
         if (isSameInfinityFolder(sourceParentId, targetParentId)) {
             message = "El destino es la misma carpeta de origen. Elige otra carpeta para pegar."
             return
@@ -216,6 +221,57 @@ internal fun InfinityFileManager(
                     ids.forEach { id ->
                         try {
                             val source = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                            val metadata = resolver.query(
+                                source,
+                                arrayOf(
+                                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                                    DocumentsContract.Document.COLUMN_FLAGS
+                                ),
+                                null,
+                                null,
+                                null
+                            )?.use { cursor ->
+                                check(cursor.moveToFirst()) { "El proveedor no pudo verificar el elemento de origen." }
+                                val mimeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                                val flagsIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS)
+                                val mime = if (mimeIndex >= 0 && !cursor.isNull(mimeIndex)) cursor.getString(mimeIndex) else null
+                                val flags = if (flagsIndex >= 0 && !cursor.isNull(flagsIndex)) cursor.getLong(flagsIndex) else null
+                                mime to flags
+                            } ?: throw IllegalStateException("El proveedor no devolvió los permisos del elemento.")
+                            val isDirectory = metadata.first == DocumentsContract.Document.MIME_TYPE_DIR
+                            val requiredFlag = if (isMove) {
+                                DocumentsContract.Document.FLAG_SUPPORTS_MOVE.toLong()
+                            } else {
+                                DocumentsContract.Document.FLAG_SUPPORTS_COPY.toLong()
+                            }
+                            check(infinitySupportsDocumentFlag(metadata.second, requiredFlag)) {
+                                if (isMove) "El proveedor no permite mover este elemento."
+                                else "El proveedor no permite copiar este elemento."
+                            }
+                            // Fail closed: never place a directory inside itself or a descendant.
+                            val destinationIsDescendant = if (isDirectory) {
+                                runCatching {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                        DocumentsContract.isChildDocument(resolver, source, targetParent)
+                                    } else {
+                                        throw IllegalStateException("No se puede verificar de forma segura la relación entre carpetas en esta versión de Android.")
+                                    }
+                                }.getOrElse {
+                                    throw IllegalStateException("No se pudo comprobar si el destino está dentro de la carpeta origen; se bloqueó la operación.")
+                                }
+                            } else {
+                                false
+                            }
+                            val validationError = InfinityFilesTransferPolicy.validate(
+                                sourceDocumentId = id,
+                                sourceParentDocumentId = sourceParentId,
+                                destinationDocumentId = targetParentId,
+                                sourceIsDirectory = isDirectory,
+                                destinationIsDescendant = destinationIsDescendant
+                            )
+                            check(validationError == null) {
+                                validationError ?: "El destino no es válido."
+                            }
                             val result = if (isMove) {
                                 DocumentsContract.moveDocument(resolver, source, sourceParent, targetParent)
                             } else {
