@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Infinity.WindowsCompanion.Ai;
 using Xunit;
 
@@ -8,7 +9,7 @@ namespace Infinity.WindowsCompanion.Tests;
 public sealed class GeminiAiServiceTests
 {
     [Fact]
-    public async Task SendsApiKeyOnlyInHeaderAndExtractsCandidateText()
+    public async Task SendsApiKeyOnlyInHeaderAndExtractsInteractionsModelOutput()
     {
         HttpRequestMessage? captured = null;
         var handler = new StubHandler(request =>
@@ -17,19 +18,25 @@ public sealed class GeminiAiServiceTests
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(
-                    """{"output_text":"Hola desde Gemini."}""",
+                    """{"status":"completed","steps":[{"type":"thought","signature":"ignored"},{"type":"model_output","content":[{"type":"text","text":"Hola desde Gemini."}]}]}""",
                     Encoding.UTF8, "application/json")
             };
         });
         var service = new GeminiAiService(new HttpClient(handler),
-            () => "test-secret-not-for-logs", () => "gemini-2.5-flash");
+            () => "test-secret-not-for-logs", () => "gemini-3.8-flash");
 
         var answer = await service.GenerateAsync("Hola", CancellationToken.None);
 
         Assert.Equal("Hola desde Gemini.", answer);
         Assert.NotNull(captured);
-        Assert.True(captured!.Headers.Contains("x-goog-api-key"));
-        Assert.DoesNotContain("test-secret-not-for-logs", captured.RequestUri!.ToString());
+        Assert.Equal(HttpMethod.Post, captured!.Method);
+        Assert.Equal("https://generativelanguage.googleapis.com/v1beta/interactions", captured.RequestUri!.ToString());
+        Assert.True(captured.Headers.Contains("x-goog-api-key"));
+        Assert.DoesNotContain("test-secret-not-for-logs", captured.RequestUri.ToString());
+        using var body = JsonDocument.Parse(await captured.Content!.ReadAsStringAsync());
+        Assert.Equal("gemini-3.8-flash", body.RootElement.GetProperty("model").GetString());
+        Assert.Equal("Hola", body.RootElement.GetProperty("input").GetString());
+        Assert.False(body.RootElement.GetProperty("store").GetBoolean());
     }
 
     [Fact]
@@ -52,6 +59,36 @@ public sealed class GeminiAiServiceTests
 
         await Assert.ThrowsAsync<ArgumentException>(
             () => service.GenerateAsync(prompt, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RejectsInteractionsWithoutModelOutput()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                """{"status":"completed","steps":[{"type":"thought","signature":"ignored"}]}""",
+                Encoding.UTF8, "application/json")
+        });
+        var service = new GeminiAiService(new HttpClient(handler), () => "test-key");
+
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => service.GenerateAsync("Hola", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RejectsIncompleteInteractions()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                """{"status":"incomplete","steps":[{"type":"model_output","content":[{"type":"text","text":"partial"}]}]}""",
+                Encoding.UTF8, "application/json")
+        });
+        var service = new GeminiAiService(new HttpClient(handler), () => "test-key");
+
+        await Assert.ThrowsAsync<InvalidDataException>(
+            () => service.GenerateAsync("Hola", CancellationToken.None));
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
