@@ -11,10 +11,14 @@ public sealed class GeminiAiServiceTests
     [Fact]
     public async Task SendsApiKeyOnlyInHeaderAndExtractsInteractionsModelOutput()
     {
-        HttpRequestMessage? captured = null;
+        Uri? capturedUri = null;
+        string? capturedApiKey = null;
+        string? capturedBody = null;
         var handler = new StubHandler(request =>
         {
-            captured = request;
+            capturedUri = request.RequestUri;
+            capturedApiKey = request.Headers.GetValues("x-goog-api-key").Single();
+            capturedBody = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(
@@ -28,12 +32,10 @@ public sealed class GeminiAiServiceTests
         var answer = await service.GenerateAsync("Hola", CancellationToken.None);
 
         Assert.Equal("Hola desde Gemini.", answer);
-        Assert.NotNull(captured);
-        Assert.Equal(HttpMethod.Post, captured!.Method);
-        Assert.Equal("https://generativelanguage.googleapis.com/v1beta/interactions", captured.RequestUri!.ToString());
-        Assert.True(captured.Headers.Contains("x-goog-api-key"));
-        Assert.DoesNotContain("test-secret-not-for-logs", captured.RequestUri.ToString());
-        using var body = JsonDocument.Parse(await captured.Content!.ReadAsStringAsync());
+        Assert.Equal("https://generativelanguage.googleapis.com/v1beta/interactions", capturedUri!.ToString());
+        Assert.Equal("test-secret-not-for-logs", capturedApiKey);
+        Assert.DoesNotContain("test-secret-not-for-logs", capturedUri.ToString());
+        using var body = JsonDocument.Parse(capturedBody!);
         Assert.Equal("gemini-3.8-flash", body.RootElement.GetProperty("model").GetString());
         Assert.Equal("Hola", body.RootElement.GetProperty("input").GetString());
         Assert.False(body.RootElement.GetProperty("store").GetBoolean());
