@@ -1002,50 +1002,123 @@ internal fun BeyondLimitsReferenceDesktop(
         }
         if (wide && startMenuOpen.value) {
             Column(
-                Modifier.align(Alignment.BottomStart).padding(start = if (desktopCanvasWidth >= 1200.dp) 190.dp else 166.dp, bottom = 70.dp)
-                    .width(if (desktopCanvasWidth >= 1200.dp) 310.dp else 278.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF0081832))
-                    .border(1.dp, line, RoundedCornerShape(18.dp)).padding(12.dp)
+                Modifier.align(Alignment.BottomStart)
+                    .padding(start = if (desktopCanvasWidth >= 1200.dp) 190.dp else 166.dp, bottom = 76.dp)
+                    .width(if (desktopCanvasWidth >= 1200.dp) 354.dp else 318.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xF51A3557), Color(0xF509172D), Color(0xF5071225))))
+                    .border(1.dp, accent.copy(alpha = .58f), RoundedCornerShape(24.dp))
+                    .padding(15.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("∞  PROJECT INFINITY", color = white, fontSize = 11.sp, fontWeight = FontWeight.Black)
-                    Spacer(Modifier.weight(1f))
-                    Text("José de la Cruz", color = white, fontSize = 9.sp)
-                }
-                Text("Administrador · BEYOND LIMITS", color = muted, fontSize = 8.sp)
-                Row(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        listOf("Herramientas del sistema", "Productividad", "Multimedia", "INFINITY Apps",
-                            "Configuración avanzada").forEachIndexed { index, label ->
-                            Text(label, color = muted, fontSize = 8.sp,
-                                modifier = Modifier.clickable {
-                                    closeStartMenu()
-                                    when (index) {
-                                        0 -> onOpenOrbit()
-                                        1 -> onOpenWindow("notes")
-                                        2, 3 -> onOpenWindow("apps")
-                                        4 -> onOpenAdvanced()
-                                    }
-                                }.padding(vertical = 4.dp))
-                        }
-                    }
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x44245A91)).padding(9.dp)) {
+                    Box(
+                        Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
+                            .background(Brush.linearGradient(listOf(accent.copy(alpha = .32f), Color(0x553E5D9B))))
+                            .border(1.dp, accent.copy(alpha = .55f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Image(
                             painter = painterResource(R.drawable.infinity_launcher_foreground_vector),
                             contentDescription = "Logo oficial de INFINITY",
-                            modifier = Modifier.size(42.dp),
+                            modifier = Modifier.size(27.dp),
                             contentScale = ContentScale.Fit
                         )
-                        Text("PROJECT INFINITY", color = white, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                        Text("Tu escritorio inteligente en cualquier lugar", color = muted, fontSize = 8.sp)
+                    }
+                    Column(Modifier.padding(start = 9.dp).weight(1f)) {
+                        Text("PROJECT INFINITY", color = white, fontSize = 11.sp,
+                            fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
+                        Text("BEYOND LIMITS  ·  ESCRITORIO", color = accent, fontSize = 7.sp,
+                            fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
+                    }
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape).background(Color(0x442D496B))
+                            .clickable(role = Role.Button, onClick = closeStartMenu)
+                            .semantics { contentDescription = "Cerrar menú Inicio" },
+                        contentAlignment = Alignment.Center
+                    ) { Text("×", color = muted, fontSize = 17.sp) }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 13.dp).clip(RoundedCornerShape(15.dp))
+                        .background(Color(0x552C5682)).border(1.dp, line.copy(alpha = .65f), RoundedCornerShape(15.dp))
+                        .padding(11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(34.dp).clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(accent, Color(0xFF6454B8)))),
+                        contentAlignment = Alignment.Center) {
+                        Text("J", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                    }
+                    Column(Modifier.padding(start = 9.dp).weight(1f)) {
+                        Text("José de la Cruz", color = white, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Administrador  ·  Sesión local", color = muted, fontSize = 8.sp)
+                    }
+                    Text("●", color = Color(0xFF58D9A5), fontSize = 9.sp)
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("ACCESO RÁPIDO", color = accent, fontSize = 8.sp,
+                        fontWeight = FontWeight.Black, letterSpacing = 1.2.sp)
+                    Spacer(Modifier.weight(1f))
+                    Text("APLICACIONES", color = muted, fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    listOf(
+                        Triple("Mis archivos", "▤", "files"),
+                        Triple("Notas", "✎", "notes")
+                    ).forEach { item ->
+                        Row(
+                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x442A4668)).border(1.dp, line.copy(alpha = .45f), RoundedCornerShape(12.dp))
+                                .clickable(role = Role.Button) { closeStartMenu(); onOpenWindow(item.third) }
+                                .padding(horizontal = 9.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(item.second, color = accent, fontSize = 17.sp)
+                            Text(item.first, color = white, fontSize = 8.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(start = 7.dp), maxLines = 1)
+                        }
                     }
                 }
-                Text(
-                    "Buscar en INFINITY  →",
-                    color = muted, fontSize = 9.sp,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp))
-                        .background(Color(0x66243D60)).clickable { closeStartMenu(); onOpenWindow("apps") }.padding(9.dp)
-                )
+                Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    listOf(
+                        Triple("Rendimiento", "◉", 0),
+                        Triple("Todas las apps", "▦", 1)
+                    ).forEach { item ->
+                        Row(
+                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x442A4668)).border(1.dp, line.copy(alpha = .45f), RoundedCornerShape(12.dp))
+                                .clickable(role = Role.Button) {
+                                    closeStartMenu()
+                                    if (item.third == 0) onOpenOrbit() else onOpenWindow("apps")
+                                }
+                                .padding(horizontal = 9.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(item.second, color = accent, fontSize = 17.sp)
+                            Text(item.first, color = white, fontSize = 8.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(start = 7.dp), maxLines = 1)
+                        }
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(13.dp))
+                        .background(Brush.horizontalGradient(listOf(accent.copy(alpha = .25f), Color(0x442B4C79))))
+                        .border(1.dp, accent.copy(alpha = .45f), RoundedCornerShape(13.dp))
+                        .clickable(role = Role.Button) { closeStartMenu(); onOpenWindow("apps") }
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("⌕", color = accent, fontSize = 19.sp)
+                    Text("Buscar aplicaciones y herramientas", color = white, fontSize = 9.sp,
+                        modifier = Modifier.weight(1f).padding(start = 8.dp))
+                    Text("→", color = accent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Tu espacio. Tus herramientas.", color = muted, fontSize = 7.sp)
+                    Text("INFINITY  •  5", color = accent.copy(alpha = .9f), fontSize = 7.sp,
+                        fontWeight = FontWeight.Bold)
+                }
             }
         }
         Box(
