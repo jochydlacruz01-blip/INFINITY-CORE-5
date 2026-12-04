@@ -365,7 +365,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                     deviceId = onlineEnrollmentDeviceId,
                                     csrSha256 = onlineEnrollmentCsrSha256,
                                     companionDeviceId = descriptor.companionDeviceId.toString(),
-                                    expiresAtEpochMillis = System.currentTimeMillis() + 24L * 60L * 60L * 1_000L,
+                                    expiresAtEpochMillis = descriptor.expiresAtUnixMs,
                                     enrollmentBaseUrl = "https://${descriptor.host}:${descriptor.port + 1}/",
                                     serverCertificateSha256 = descriptorPin,
                                     caSha256 = caFingerprint,
