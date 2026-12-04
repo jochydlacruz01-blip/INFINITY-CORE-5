@@ -1424,12 +1424,37 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     },
                     onWorkspaceChange = { target -> switchWorkspace(target); dashboardOpen = true },
                     onOpenWindow = { id ->
-                        focusedWindowId = openInfinityWindow(id, windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
-                        dashboardOpen = false
-                        startOpen = false
-                        orbitOpen = false
-                        controlOpen = false
-                        advancedOpen = false
+                        // Native Android destinations are launched as real apps, not
+                        // represented by duplicate INFINITY windows.
+                        val externalIntent = when (id) {
+                            "calendar" -> Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR)
+                            "mail" -> Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL)
+                            "browser" -> Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
+                            "photos" -> Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+                            "music" -> Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC)
+                            "video" -> Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_VIDEO)
+                            "playstore" -> Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.android.vending"))
+                            else -> null
+                        }
+                        if (externalIntent != null) {
+                            try {
+                                val launchIntent = if (id == "photos") {
+                                    Intent.createChooser(externalIntent, "Seleccionar imagen")
+                                } else externalIntent
+                                context.startActivity(launchIntent)
+                            } catch (_: ActivityNotFoundException) {
+                                Toast.makeText(context, "No hay una aplicación compatible instalada para esta función.", Toast.LENGTH_LONG).show()
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "No se pudo abrir esta aplicación.", Toast.LENGTH_LONG).show()
+                            }
+                        } else {
+                            focusedWindowId = openInfinityWindow(id, windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
+                            dashboardOpen = false
+                            startOpen = false
+                            orbitOpen = false
+                            controlOpen = false
+                            advancedOpen = false
+                        }
                     },
                     onOpenOrbit = {
                         orbitOpen = true
