@@ -433,10 +433,13 @@ internal fun InfinityFileManager(
                 placeholder = { Text("Buscar archivos…", fontSize = 11.sp) }
             )
             Row(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                OutlinedButton(onClick = { refreshKey++ }, enabled = !isBusy) {
+                    Text("Actualizar")
+                }
                 OutlinedButton(onClick = {
                     gridView = !gridView
                     viewPreferences.edit().putBoolean("grid_view", gridView).apply()
@@ -444,7 +447,7 @@ internal fun InfinityFileManager(
                     Text(if (gridView) "Lista" else "Cuadrícula")
                 }
                 Box {
-                    OutlinedButton(onClick = { sortMenu = true }) { Text("Ordenar") }
+                    OutlinedButton(onClick = { sortMenu = true }, enabled = !isBusy) { Text("Ordenar") }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                         listOf("Nombre", "Tipo", "Tamaño", "Fecha").forEach { option ->
                             DropdownMenuItem(text = { Text(option) }, onClick = {
