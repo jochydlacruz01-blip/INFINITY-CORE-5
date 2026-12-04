@@ -641,6 +641,16 @@ internal fun BeyondLimitsReferenceDesktop(
                             textColor = white,
                             mutedColor = muted
                         )
+                        BeyondLimitsStoragePanel(
+                            modifier = Modifier.fillMaxWidth(),
+                            storagePercent = telemetry?.storagePercent,
+                            storageDetail = telemetry?.storageDetail,
+                            accent = accent,
+                            panel = panel,
+                            line = line,
+                            textColor = white,
+                            mutedColor = muted
+                        )
                         BeyondLimitsNotificationsPanel(
                             modifier = Modifier.fillMaxWidth(),
                             accent = accent,
@@ -1559,5 +1569,46 @@ private fun BeyondLimitsNotificationsPanel(
         }
         Text("Centro de control  →", color = accent, fontSize = 9.sp,
             modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenControl).padding(top = 9.dp))
+    }
+}
+
+
+@Composable
+private fun BeyondLimitsStoragePanel(
+    modifier: Modifier,
+    storagePercent: Int?,
+    storageDetail: String?,
+    accent: Color,
+    panel: Color,
+    line: Color,
+    textColor: Color,
+    mutedColor: Color
+) {
+    Card(modifier, shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("ALMACENAMIENTO", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Datos privados de INFINITY", color = textColor, fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(storagePercent?.let { "$it%" } ?: "--", color = accent, fontSize = 13.sp,
+                    fontWeight = FontWeight.Black)
+            }
+            Box(
+                Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp))
+                    .background(line.copy(alpha = .35f))
+            ) {
+                if (storagePercent != null) {
+                    Box(
+                        Modifier.fillMaxWidth(storagePercent.coerceIn(0, 100) / 100f)
+                            .height(8.dp).clip(RoundedCornerShape(8.dp)).background(accent)
+                    )
+                }
+            }
+            Text(storageDetail?.takeIf { it.isNotBlank() && it != "--" }
+                ?: "Esperando lectura del almacenamiento de la aplicación…",
+                color = mutedColor, fontSize = 8.sp)
+            Text("Mide el espacio de la carpeta privada de la app, no todo el almacenamiento del dispositivo.",
+                color = mutedColor, fontSize = 7.sp)
+        }
     }
 }
