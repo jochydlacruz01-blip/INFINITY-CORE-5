@@ -1958,10 +1958,10 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         RoundedCornerShape(if (fluentTaskbar) 24.dp else if (maxW >= 600.dp && futuristicDesktop) 28.dp else 20.dp)
                     )
                     .padding(
-                        horizontal = if (fluentTaskbar) 14.dp else if (iconPack == "windows11") 12.dp else if (maxW < 600.dp) 6.dp else 18.dp,
-                        vertical = if (fluentTaskbar) 6.dp else if (maxW >= 600.dp && futuristicDesktop) 8.dp else if (iconPack == "windows11") 7.dp else 10.dp
+                        horizontal = if (fluentTaskbar) 14.dp else if (iconPack == "windows11") 12.dp else if (maxW < 600.dp) 6.dp else 12.dp,
+                        vertical = if (fluentTaskbar) 6.dp else if (maxW >= 600.dp && futuristicDesktop) 5.dp else if (iconPack == "windows11") 7.dp else 10.dp
                     )
-                    .heightIn(min = if (fluentTaskbar) 56.dp else if (maxW >= 600.dp && futuristicDesktop) 72.dp else 60.dp)
+                    .heightIn(min = if (fluentTaskbar) 56.dp else if (maxW >= 600.dp && futuristicDesktop) 58.dp else 60.dp)
                     .onSizeChanged { dockContentWidthPx = it.width.toFloat() },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (fluentTaskbar) Arrangement.SpaceBetween
@@ -3423,7 +3423,7 @@ private fun DockAction(
     }
     Column(
         Modifier
-            .widthIn(min = (if (fluentStyle) 44.dp else if (referenceStyle) 54.dp else if (compact) 40.dp else 48.dp) * iconScale)
+            .widthIn(min = (if (fluentStyle) 44.dp else if (referenceStyle) 42.dp else if (compact) 40.dp else 48.dp) * iconScale)
             .clip(RoundedCornerShape(actionRadius))
             .background(actionSurface, RoundedCornerShape(actionRadius))
             .then(
@@ -3436,8 +3436,8 @@ private fun DockAction(
             )
             .clickable(role = Role.Button, onClick = onClick)
             .padding(
-                horizontal = (if (fluentStyle || referenceStyle) 4.dp else if (compact) 2.dp else 5.dp) * iconScale,
-                vertical = (if (fluentStyle || referenceStyle) 4.dp else if (compact) 4.dp else 6.dp) * iconScale
+                horizontal = (if (fluentStyle) 4.dp else if (referenceStyle) 1.dp else if (compact) 2.dp else 5.dp) * iconScale,
+                vertical = (if (fluentStyle) 4.dp else if (referenceStyle) 1.dp else if (compact) 4.dp else 6.dp) * iconScale
             )
             .testTag("infinity-dock-${description.lowercase()}")
             .semantics(mergeDescendants = true) {
@@ -3448,37 +3448,30 @@ private fun DockAction(
     ) {
         Box(
             Modifier
-                .size((if (fluentStyle || referenceStyle) 46.dp else if (compact) 30.dp else 36.dp) * iconScale)
+                .size((if (fluentStyle) 46.dp else if (referenceStyle) 38.dp else if (compact) 30.dp else 36.dp) * iconScale)
                 .graphicsLayer {
                     scaleX = if (referenceStyle) dockPop else 1f
                     scaleY = if (referenceStyle) dockPop else 1f
                     translationY = if (referenceStyle && active) -3.dp.toPx() else 0f
                 }
-                .background(
-                    if (referenceStyle) Brush.linearGradient(
-                        listOf(
-                            Color.White.copy(alpha = if (active) .30f else .16f),
-                            tint.copy(alpha = if (active) .42f else .20f),
-                            Color(0xFF182A52).copy(alpha = .78f)
-                        )
-                    ) else if (fluentStyle) Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = .055f), Color.White.copy(alpha = .025f))
-                    ) else Brush.linearGradient(listOf(tint.copy(alpha = .24f), tint.copy(alpha = .08f))),
-                    RoundedCornerShape(if (referenceStyle) 15.dp else if (desktopTheme == "windows11" || fluentStyle) 10.dp else 12.dp)
-                )
-                .border(
-                    1.dp,
-                    if (referenceStyle) Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = .62f), tint.copy(alpha = .72f), Color.White.copy(alpha = .18f))
-                    ) else Brush.linearGradient(listOf(tint.copy(alpha = .58f), tint.copy(alpha = .24f))),
-                    RoundedCornerShape(if (referenceStyle) 15.dp else if (desktopTheme == "windows11" || fluentStyle) 10.dp else 12.dp)
-                ),
+                .then(if (referenceStyle) Modifier else Modifier
+                    .background(
+                        if (fluentStyle) Brush.linearGradient(
+                            listOf(Color.White.copy(alpha = .055f), Color.White.copy(alpha = .025f))
+                        ) else Brush.linearGradient(listOf(tint.copy(alpha = .24f), tint.copy(alpha = .08f))),
+                        RoundedCornerShape(if (desktopTheme == "windows11" || fluentStyle) 10.dp else 12.dp)
+                    )
+                    .border(
+                        1.dp,
+                        Brush.linearGradient(listOf(tint.copy(alpha = .58f), tint.copy(alpha = .24f))),
+                        RoundedCornerShape(if (desktopTheme == "windows11" || fluentStyle) 10.dp else 12.dp)
+                    )),
             contentAlignment = Alignment.Center
         ) {
             if (referenceStyle) {
                 Text(
                     colorfulGlyph,
-                    fontSize = 29.sp * iconScale,
+                    fontSize = 25.sp * iconScale,
                     modifier = Modifier.graphicsLayer {
                         shadowElevation = 9.dp.toPx()
                         translationY = if (active) -1.5.dp.toPx() else 0f
