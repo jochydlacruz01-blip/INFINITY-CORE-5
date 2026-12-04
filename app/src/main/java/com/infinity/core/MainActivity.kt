@@ -15,6 +15,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -867,6 +868,30 @@ private fun Infinity08App(resumeSignal: Int) {
             windows.filter { it.minimized }.map { it.id }.toSet(),
             workspace
         )
+    }
+
+    // Android Back must navigate within INFINITY instead of finishing MainActivity.
+    // Close transient panels first; from an INFINITY app window, return to the desktop.
+    BackHandler(
+        enabled = !dashboardOpen || startOpen || orbitOpen || controlOpen || advancedOpen || contextMenuExpanded
+    ) {
+        when {
+            contextMenuExpanded -> contextMenuExpanded = false
+            startOpen -> startOpen = false
+            orbitOpen -> { orbitOpen = false; dashboardOpen = true }
+            controlOpen -> { controlOpen = false; dashboardOpen = true }
+            advancedOpen -> { advancedOpen = false; dashboardOpen = true }
+            !dashboardOpen -> {
+                val activeWindow = focusedWindowId
+                    ?: windows.lastOrNull { it.workspace == workspace && !it.minimized }?.id
+                if (activeWindow != null) closeDesktopWindow(activeWindow)
+                dashboardOpen = true
+                startOpen = false
+                orbitOpen = false
+                controlOpen = false
+                advancedOpen = false
+            }
+        }
     }
 
     fun switchWorkspace(target: Int) {
