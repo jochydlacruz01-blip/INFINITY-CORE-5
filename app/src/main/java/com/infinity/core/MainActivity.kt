@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { Infinity08App(resumeSignal = resumeSignal.intValue) }
+        setContent { InfinityLaunchPresentation { Infinity08App(resumeSignal = resumeSignal.intValue) } }
     }
 }
 
