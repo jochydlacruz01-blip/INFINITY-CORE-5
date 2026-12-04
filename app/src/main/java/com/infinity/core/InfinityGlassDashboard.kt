@@ -518,6 +518,27 @@ internal fun BeyondLimitsReferenceDesktop(
                             Text("⌕", color = white)
                         }
                     }
+                    // En pantallas compactas, clima e INFINITY AI aparecen en la primera
+                    // sección del escritorio; no quedan enterrados después del catálogo.
+                    if (!wide) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            GlassWeatherPanel(Modifier.weight(1f), accent)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (aiAuthorization != null) {
+                                    InfinityGeminiChatPanel(aiAuthorization, Modifier.fillMaxWidth())
+                                } else {
+                                    GlassInfinityAiPanel(
+                                        Modifier.fillMaxWidth(), accent,
+                                        { onOpenWindow("connect") }, { onOpenWindow("apps") }
+                                    )
+                                }
+                            }
+                        }
+                    }
                     val visibleApps = apps.filter { app ->
                         app.first.contains(searchText.value.trim(), ignoreCase = true) ||
                             app.third.contains(searchText.value.trim(), ignoreCase = true)
@@ -646,16 +667,7 @@ internal fun BeyondLimitsReferenceDesktop(
                                 mutedColor = muted,
                                 onOpenControl = onOpenControl
                             )
-                            GlassWeatherPanel(Modifier.fillMaxWidth(), accent)
                             GlassQuickPanel(Modifier.fillMaxWidth(), onOpenWindow, accent)
-                            if (aiAuthorization != null) {
-                                InfinityGeminiChatPanel(aiAuthorization, Modifier.fillMaxWidth())
-                            } else {
-                                GlassInfinityAiPanel(
-                                    Modifier.fillMaxWidth(), accent,
-                                    { onOpenWindow("connect") }, { onOpenWindow("apps") }
-                                )
-                            }
                             GlassConnectionsPanel(Modifier.fillMaxWidth(), onOpenWindow, accent)
                         }
                     }
