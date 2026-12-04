@@ -217,7 +217,10 @@ fun InfinityConnectPanel() {
 
         key(enrollmentRevision) {
             InfinityConnectEnrollmentPanel(
-                onRemoteAuthorizationChanged = { remoteAuthorization = it }
+                onRemoteAuthorizationChanged = {
+                    remoteAuthorization = it
+                    InfinityConnectAiAuthorizationStore.update(it)
+                }
             )
         }
 
@@ -234,6 +237,7 @@ fun InfinityConnectPanel() {
                 remoteDesktopEnabled = InfinityConnectFeatureGates.isRemoteDesktopEnabled(),
                 onSessionRevoked = {
                     remoteAuthorization = null
+                    InfinityConnectAiAuthorizationStore.update(null)
                     enrollmentRevision++
                 }
             )
@@ -624,7 +628,7 @@ fun InfinityConnectPanel() {
 
 
 @Composable
-private fun InfinityGeminiChatPanel(authorization: InfinityConnectRemoteAuthorization) {
+internal fun InfinityGeminiChatPanel(authorization: InfinityConnectRemoteAuthorization) {
     val scope = rememberCoroutineScope()
     var prompt by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
