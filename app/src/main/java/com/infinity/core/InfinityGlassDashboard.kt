@@ -422,10 +422,10 @@ internal fun BeyondLimitsReferenceDesktop(
                 }
                 Column(
                     Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
+                        .padding(horizontal = if (wide) 14.dp else 9.dp)
                         .padding(
-                            horizontal = if (wide) 14.dp else 9.dp,
-                            vertical = if (compactLandscape) 4.dp else 10.dp,
-                            bottom = if (compactLandscape) 84.dp else 0.dp
+                            top = if (compactLandscape) 4.dp else 10.dp,
+                            bottom = if (compactLandscape) 84.dp else 10.dp
                         )
                 ) {
                     if (!wide) {
