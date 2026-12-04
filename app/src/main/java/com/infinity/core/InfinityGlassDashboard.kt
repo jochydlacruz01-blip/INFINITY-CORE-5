@@ -714,6 +714,15 @@ internal fun BeyondLimitsReferenceDesktop(
                                 )
                             }
                         }
+                        GlassWeatherPanel(Modifier.fillMaxWidth(), accent)
+                        if (aiAuthorization != null) {
+                            InfinityGeminiChatPanel(aiAuthorization, Modifier.fillMaxWidth())
+                        } else {
+                            GlassInfinityAiPanel(
+                                Modifier.fillMaxWidth(), accent,
+                                { onOpenWindow("connect") }, { onOpenWindow("apps") }
+                            )
+                        }
                         BeyondLimitsBatteryPanel(
                             modifier = Modifier.fillMaxWidth(),
                             batteryPercent = telemetry?.batteryPercent,
@@ -783,7 +792,6 @@ internal fun BeyondLimitsReferenceDesktop(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Espacios de trabajo", color = white, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f))
-                                Text("$workspace / 3", color = accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(
@@ -810,15 +818,6 @@ internal fun BeyondLimitsReferenceDesktop(
                                     }
                                 }
                             }
-                        }
-                        GlassWeatherPanel(Modifier.fillMaxWidth(), accent)
-                        if (aiAuthorization != null) {
-                            InfinityGeminiChatPanel(aiAuthorization, Modifier.fillMaxWidth())
-                        } else {
-                            GlassInfinityAiPanel(
-                                Modifier.fillMaxWidth(), accent,
-                                { onOpenWindow("connect") }, { onOpenWindow("apps") }
-                            )
                         }
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
