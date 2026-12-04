@@ -3401,10 +3401,29 @@ private fun DockAction(
         fluentStyle -> Color.White.copy(alpha = .045f)
         else -> tint.copy(alpha = if (desktopTheme == "windows11") .18f else .09f)
     }
+    val dockPop by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (referenceStyle && active) 1.13f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+        ),
+        label = "infinity-dock-pop-${description.lowercase()}"
+    )
+    val colorfulGlyph = when (description) {
+        "HOME" -> "🏠"
+        "START" -> "🔎"
+        "ORBIT" -> "🌌"
+        "CONNECT" -> "🌐"
+        "FILES" -> "📁"
+        "APPS" -> "🧩"
+        "NOTES" -> "📝"
+        "CONTROL" -> "🎛️"
+        "ADVANCED" -> "⚙️"
+        else -> glyph
+    }
     Column(
         Modifier
-            // Tablet reference dock keeps every primary action comfortably touchable.
-             .widthIn(min = (if (fluentStyle) 44.dp else if (referenceStyle) 48.dp else if (compact) 40.dp else 48.dp) * iconScale)
+            .widthIn(min = (if (fluentStyle) 44.dp else if (referenceStyle) 54.dp else if (compact) 40.dp else 48.dp) * iconScale)
             .clip(RoundedCornerShape(actionRadius))
             .background(actionSurface, RoundedCornerShape(actionRadius))
             .then(
@@ -3420,7 +3439,6 @@ private fun DockAction(
                 horizontal = (if (fluentStyle || referenceStyle) 4.dp else if (compact) 2.dp else 5.dp) * iconScale,
                 vertical = (if (fluentStyle || referenceStyle) 4.dp else if (compact) 4.dp else 6.dp) * iconScale
             )
-            // Keep the test/accessibility identity on the same node that owns the real click action.
             .testTag("infinity-dock-${description.lowercase()}")
             .semantics(mergeDescendants = true) {
                 contentDescription = description
@@ -3429,36 +3447,61 @@ private fun DockAction(
         verticalArrangement = Arrangement.spacedBy(4.dp * iconScale)
     ) {
         Box(
-            Modifier.size((if (fluentStyle || referenceStyle) 40.dp else if (compact) 30.dp else 36.dp) * iconScale)
+            Modifier
+                .size((if (fluentStyle || referenceStyle) 46.dp else if (compact) 30.dp else 36.dp) * iconScale)
+                .graphicsLayer {
+                    scaleX = if (referenceStyle) dockPop else 1f
+                    scaleY = if (referenceStyle) dockPop else 1f
+                    translationY = if (referenceStyle && active) -3.dp.toPx() else 0f
+                }
                 .background(
-                    if (fluentStyle) Brush.linearGradient(
+                    if (referenceStyle) Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (active) .30f else .16f),
+                            tint.copy(alpha = if (active) .42f else .20f),
+                            Color(0xFF182A52).copy(alpha = .78f)
+                        )
+                    ) else if (fluentStyle) Brush.linearGradient(
                         listOf(Color.White.copy(alpha = .055f), Color.White.copy(alpha = .025f))
                     ) else Brush.linearGradient(listOf(tint.copy(alpha = .24f), tint.copy(alpha = .08f))),
-                    RoundedCornerShape(if (desktopTheme == "windows11" || fluentStyle) 10.dp else 12.dp)
+                    RoundedCornerShape(if (referenceStyle) 15.dp else if (desktopTheme == "windows11" || fluentStyle) 10.dp else 12.dp)
                 )
                 .border(
                     1.dp,
-                    if (fluentStyle) Color.White.copy(alpha = .10f) else tint.copy(alpha = .58f),
-                    RoundedCornerShape(if (desktopTheme == "windows11" || fluentStyle) 10.dp else 12.dp)
+                    if (referenceStyle) Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = .62f), tint.copy(alpha = .72f), Color.White.copy(alpha = .18f))
+                    ) else Brush.linearGradient(listOf(tint.copy(alpha = .58f), tint.copy(alpha = .24f))),
+                    RoundedCornerShape(if (referenceStyle) 15.dp else if (desktopTheme == "windows11" || fluentStyle) 10.dp else 12.dp)
                 ),
             contentAlignment = Alignment.Center
         ) {
-            val dockIcon = if (referenceStyle || fluentStyle) when (description) {
-                "HOME" -> Icons.Filled.Apps
-                "START" -> Icons.Filled.Search
-                "CONTROL" -> Icons.Filled.Computer
-                "ADVANCED" -> Icons.Filled.Palette
-                else -> null
-            } else null
-            if (dockIcon != null) {
-                Icon(
-                    imageVector = dockIcon,
-                    contentDescription = description,
-                    tint = tint,
-                    modifier = Modifier.size(23.dp * iconScale)
+            if (referenceStyle) {
+                Text(
+                    colorfulGlyph,
+                    fontSize = 29.sp * iconScale,
+                    modifier = Modifier.graphicsLayer {
+                        shadowElevation = 9.dp.toPx()
+                        translationY = if (active) -1.5.dp.toPx() else 0f
+                    }
                 )
             } else {
-                Text(glyph, color = tint, fontSize = (if (referenceStyle) 29f else 22f).times(iconScale).sp, fontWeight = FontWeight.Bold)
+                val dockIcon = if (fluentStyle) when (description) {
+                    "HOME" -> Icons.Filled.Apps
+                    "START" -> Icons.Filled.Search
+                    "CONTROL" -> Icons.Filled.Computer
+                    "ADVANCED" -> Icons.Filled.Palette
+                    else -> null
+                } else null
+                if (dockIcon != null) {
+                    Icon(
+                        imageVector = dockIcon,
+                        contentDescription = description,
+                        tint = tint,
+                        modifier = Modifier.size(23.dp * iconScale)
+                    )
+                } else {
+                    Text(glyph, color = tint, fontSize = 22f.times(iconScale).sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
         if (!compact && !referenceStyle && !fluentStyle) {
@@ -3471,7 +3514,15 @@ private fun DockAction(
                 maxLines = 1
             )
         }
-        if (fluentStyle && active) {
+        if (referenceStyle && (active || (showRunningIndicator && running))) {
+            Box(
+                Modifier.width(if (active) 17.dp else 9.dp).height(3.dp)
+                    .background(
+                        Brush.horizontalGradient(listOf(tint, Color.White.copy(alpha = .95f), tint)),
+                        RoundedCornerShape(999.dp)
+                    )
+            )
+        } else if (fluentStyle && active) {
             Box(
                 Modifier.width(14.dp).height(3.dp)
                     .background(Color(0xFF38BDF8), RoundedCornerShape(999.dp))
