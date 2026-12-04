@@ -30,6 +30,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import java.util.Locale
@@ -606,6 +607,15 @@ internal fun BeyondLimitsReferenceDesktop(
                                 )
                             }
                         }
+                        BeyondLimitsRamHistoryPanel(
+                            modifier = Modifier.fillMaxWidth(),
+                            ramPercent = telemetry?.ramPercent,
+                            accent = accent,
+                            panel = panel,
+                            line = line,
+                            textColor = white,
+                            mutedColor = muted
+                        )
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
                                 .border(1.dp, line, RoundedCornerShape(17.dp)).clickable { onOpenControl() }
@@ -1064,6 +1074,51 @@ private fun GlassHero(compact: Boolean, onOpenDesktop: () -> Unit, accent: Color
     }
 }
 
+@Composable
+private fun BeyondLimitsRamHistoryPanel(
+    modifier: Modifier,
+    ramPercent: Int?,
+    accent: Color,
+    panel: Color,
+    line: Color,
+    textColor: Color,
+    mutedColor: Color
+) {
+    // Each point is appended only when the underlying ORBIT reading changes.
+    // No generated or interpolated values are presented as device telemetry.
+    val samples = remember { mutableStateOf(emptyList<Int>()) }
+    LaunchedEffect(ramPercent) {
+        ramPercent?.takeIf { it in 0..100 }?.let { reading ->
+            samples.value = (samples.value + reading).takeLast(24)
+        }
+    }
+    Card(modifier, shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("ACTIVIDAD DEL SISTEMA", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
+            Text("Historial real de RAM", color = textColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Muestras de ORBIT · actualización aproximada cada 15 s", color = mutedColor, fontSize = 8.sp)
+            if (samples.value.size >= 2) {
+                Canvas(Modifier.fillMaxWidth().height(78.dp).padding(top = 4.dp)) {
+                    for (fraction in listOf(.25f, .5f, .75f)) {
+                        val y = size.height * fraction
+                        drawLine(color = line.copy(alpha = .55f), start = Offset(0f, y), end = Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                    }
+                    val points = samples.value.mapIndexed { index, value ->
+                        Offset(x = size.width * index / (samples.value.size - 1).toFloat(), y = size.height * (1f - value.coerceIn(0, 100) / 100f))
+                    }
+                    val path = Path().apply { points.forEachIndexed { index, point -> if (index == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y) } }
+                    drawPath(path, accent.copy(alpha = .22f), style = Stroke(width = 9.dp.toPx()))
+                    drawPath(path, accent, style = Stroke(width = 2.5.dp.toPx()))
+                    points.forEach { point -> drawCircle(color = accent, radius = 2.8.dp.toPx(), center = point) }
+                }
+                Text("Última lectura: ${samples.value.last()}% · ${samples.value.size} muestras", color = mutedColor, fontSize = 8.sp)
+            } else {
+                Text(if (ramPercent == null) "Esperando una lectura real de memoria…" else "Recopilando muestras; el historial aparecerá tras la siguiente lectura.", color = mutedColor, fontSize = 8.sp)
+                Text("RAM actual: ${ramPercent?.let { "$it%" } ?: "--"}", color = textColor, fontSize = 10.sp)
+            }
+        }
+    }
+}
 @Composable
 private fun GlassActivityGraph(modifier: Modifier, accent: Color, expanded: Boolean = false) {
     Card(modifier, shape = RoundedCornerShape(18.dp),
