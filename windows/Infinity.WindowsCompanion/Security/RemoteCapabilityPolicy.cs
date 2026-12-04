@@ -4,21 +4,25 @@ namespace Infinity.WindowsCompanion.Security;
 public sealed record RemoteCapabilityPolicy(
     bool RemoteDisplayEnabled,
     bool RemoteInputEnabled,
-    bool FileTransferEnabled)
+    bool FileTransferEnabled,
+    bool AiChatEnabled = false)
 {
     public static RemoteCapabilityPolicy LoadFromEnvironment() => FromValues(
         Environment.GetEnvironmentVariable("INFINITY_ENABLE_REMOTE_DISPLAY"),
         Environment.GetEnvironmentVariable("INFINITY_ENABLE_REMOTE_INPUT"),
-        Environment.GetEnvironmentVariable("INFINITY_ENABLE_FILE_TRANSFER"));
+        Environment.GetEnvironmentVariable("INFINITY_ENABLE_FILE_TRANSFER"),
+        Environment.GetEnvironmentVariable("INFINITY_ENABLE_AI_CHAT"));
 
     public static RemoteCapabilityPolicy FromValues(
         string? remoteDisplay,
         string? remoteInput,
-        string? fileTransfer)
+        string? fileTransfer,
+        string? aiChat = null)
     {
         var displayEnabled = IsExplicitlyEnabled(remoteDisplay);
         var inputEnabled = IsExplicitlyEnabled(remoteInput);
         var filesEnabled = IsExplicitlyEnabled(fileTransfer);
+        var aiChatEnabled = IsExplicitlyEnabled(aiChat);
 
         // RDP is bidirectional: display and input are an inseparable authorization pair.
         if (!displayEnabled || !inputEnabled)
@@ -27,7 +31,7 @@ public sealed record RemoteCapabilityPolicy(
             inputEnabled = false;
         }
 
-        return new RemoteCapabilityPolicy(displayEnabled, inputEnabled, filesEnabled);
+        return new RemoteCapabilityPolicy(displayEnabled, inputEnabled, filesEnabled, aiChatEnabled);
     }
 
     public IReadOnlySet<string> GetAllowedCapabilities()
@@ -39,6 +43,7 @@ public sealed record RemoteCapabilityPolicy(
             allowed.Add("remote.input");
         }
         if (FileTransferEnabled) allowed.Add("file.transfer");
+        if (AiChatEnabled) allowed.Add("ai.chat");
         return allowed;
     }
 
