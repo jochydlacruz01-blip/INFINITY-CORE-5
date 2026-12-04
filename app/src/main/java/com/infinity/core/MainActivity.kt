@@ -1432,15 +1432,17 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                             "browser" -> Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
                             "photos" -> Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
                             "music" -> Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC)
-                            "video" -> Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_VIDEO)
+                            "video" -> Intent(Intent.ACTION_GET_CONTENT).setType("video/*")
                             "playstore" -> Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.android.vending"))
                             else -> null
                         }
                         if (externalIntent != null) {
                             try {
-                                val launchIntent = if (id == "photos") {
-                                    Intent.createChooser(externalIntent, "Seleccionar imagen")
-                                } else externalIntent
+                                val launchIntent = when (id) {
+                                    "photos" -> Intent.createChooser(externalIntent, "Seleccionar imagen")
+                                    "video" -> Intent.createChooser(externalIntent, "Seleccionar vídeo")
+                                    else -> externalIntent
+                                }
                                 context.startActivity(launchIntent)
                             } catch (_: ActivityNotFoundException) {
                                 Toast.makeText(context, "No hay una aplicación compatible instalada para esta función.", Toast.LENGTH_LONG).show()
