@@ -276,6 +276,437 @@ internal fun InfinityGlassDashboard(
     }
 }
 
+
+/**
+ * Escritorio BEYOND LIMITS basado en la composición de referencia.
+ * Las métricas proceden del monitor del dispositivo; no se simulan estados de VPN,
+ * notificaciones ni capacidad total de almacenamiento.
+ */
+@Composable
+internal fun BeyondLimitsReferenceDesktop(
+    workspace: Int,
+    scenePreset: String,
+    is24HourClock: Boolean,
+    themeChoice: String,
+    onThemeChange: (String) -> Unit,
+    onWorkspaceChange: (Int) -> Unit,
+    onOpenWindow: (String) -> Unit,
+    onOpenOrbit: () -> Unit,
+    onOpenAdvanced: () -> Unit,
+    onOpenControl: () -> Unit,
+    onShowDesktop: () -> Unit
+) {
+    val accent = when (themeChoice) {
+        "ocean" -> Color(0xFF38BDF8)
+        "violet" -> Color(0xFFA78BFA)
+        "emerald" -> Color(0xFF34D399)
+        "sunset" -> Color(0xFFFB923C)
+        else -> Color(0xFF36C9FF)
+    }
+    val panel = Color(0xD9091830)
+    val line = Color(0x7750BFFF)
+    val white = Color(0xFFF5F8FF)
+    val muted = Color(0xFFB8C8E3)
+    val telemetry = rememberOrbitSystemSnapshot()
+    val now = produceState(initialValue = Date()) {
+        while (true) {
+            value = Date()
+            delay(1_000)
+        }
+    }.value
+    val clock = SimpleDateFormat(if (is24HourClock) "HH:mm" else "h:mm a", Locale("es", "DO")).format(now)
+    val date = SimpleDateFormat("EEEE, d 'de' MMMM 'de' yyyy", Locale("es", "DO"))
+        .format(now).replaceFirstChar { it.uppercase(Locale("es", "DO")) }
+    val apps = listOf(
+        Triple("Archivos", "▰", "files"),
+        Triple("INFINITY Connect", "⌁", "connect"),
+        Triple("Orbit", "◉", "orbit"),
+        Triple("Advanced", "⬡", "advanced"),
+        Triple("Notas", "▤", "notes"),
+        Triple("Aplicaciones", "▦", "apps"),
+        Triple("Configuración", "⚙", "settings"),
+        Triple("Acerca de", "ⓘ", "about"),
+        Triple("Trabajo", "▣", "work"),
+        Triple("Creación", "✎", "notes"),
+        Triple("Juegos", "🎮", "apps"),
+        Triple("Control Center", "☷", "control"),
+        Triple("Espacios", "▧", "spaces"),
+        Triple("Sesión remota", "▣", "connect"),
+        Triple("Seguridad", "⬡", "advanced"),
+        Triple("Más Apps", "＋", "apps")
+    )
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF06142C))) {
+        val wide = maxWidth >= 900.dp
+        val tablet = maxWidth >= 600.dp
+        InfinityFuturisticScene(backgroundPreset = scenePreset, modifier = Modifier.fillMaxSize())
+        Column(Modifier.fillMaxSize().background(Color(0x55030B1B))) {
+            Row(
+                Modifier.fillMaxWidth().height(48.dp).background(Color(0xE9081429))
+                    .border(1.dp, line).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("∞", color = accent, fontSize = 29.sp, fontWeight = FontWeight.Black)
+                Column(Modifier.padding(start = 8.dp)) {
+                    Text("PROJECT INFINITY", color = white, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    Text("BEYOND LIMITS · INFINITY-CORE-5", color = muted, fontSize = 8.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                Text("◉   ▣", color = white, fontSize = 15.sp)
+                Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
+                    Text(clock, color = white, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(SimpleDateFormat("dd MMM yyyy", Locale("es", "DO")).format(now), color = muted, fontSize = 8.sp)
+                }
+                Text("   —   □", color = white, fontSize = 12.sp)
+            }
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                if (wide) {
+                    Column(
+                        Modifier.width(142.dp).fillMaxHeight().padding(8.dp)
+                            .clip(RoundedCornerShape(18.dp)).background(panel)
+                            .border(1.dp, line, RoundedCornerShape(18.dp)).padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("∞", color = accent, fontSize = 34.sp, fontWeight = FontWeight.Black)
+                        Text("BEYOND LIMITS", color = muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        listOf(
+                            "⌂  Inicio", "▣  Trabajo", "✎  Creación", "🎮  Juegos",
+                            "▦  Todas las Apps", "⌁  Connect", "⬡  Seguridad",
+                            "⚙  Configuración", "ⓘ  Acerca de"
+                        ).forEachIndexed { index, label ->
+                            Box(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (index == 0) Brush.horizontalGradient(
+                                            listOf(Color(0xFF7C20E9), Color(0xFF087BFF))
+                                        ) else Brush.horizontalGradient(listOf(panel, panel))
+                                    )
+                                    .clickable {
+                                        when (index) {
+                                            1 -> onWorkspaceChange(2)
+                                            2 -> onOpenWindow("notes")
+                                            3, 4 -> onOpenWindow("apps")
+                                            5 -> onOpenWindow("connect")
+                                            6 -> onOpenAdvanced()
+                                            7 -> onOpenWindow("settings")
+                                            8 -> onOpenWindow("about")
+                                        }
+                                    }.padding(horizontal = 9.dp, vertical = 11.dp)
+                            ) {
+                                Text(label, color = white, fontSize = 9.sp,
+                                    fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Medium)
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Text("RDP DESACTIVADO", color = Color(0xFFFFC875), fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold)
+                    }
+                }
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
+                        .padding(horizontal = if (wide) 14.dp else 9.dp, vertical = 10.dp)
+                ) {
+                    if (!wide) {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            listOf("Inicio", "Trabajo", "Creación", "Juegos", "Apps", "Connect", "Ajustes").forEach { label ->
+                                Text(
+                                    label,
+                                    Modifier.clip(RoundedCornerShape(12.dp)).background(panel).clickable {
+                                        when (label) {
+                                            "Trabajo" -> onWorkspaceChange(2)
+                                            "Creación" -> onOpenWindow("notes")
+                                            "Juegos", "Apps" -> onOpenWindow("apps")
+                                            "Connect" -> onOpenWindow("connect")
+                                            "Ajustes" -> onOpenWindow("settings")
+                                        }
+                                    }.padding(10.dp),
+                                    color = white, fontSize = 10.sp
+                                )
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column {
+                            Text(clock, color = white, fontSize = if (wide) 42.sp else 30.sp,
+                                fontWeight = FontWeight.Black)
+                            Text(date, color = muted, fontSize = if (wide) 11.sp else 9.sp)
+                        }
+                        if (wide) {
+                            Box(Modifier.padding(horizontal = 18.dp).width(1.dp).height(48.dp).background(line))
+                            Column {
+                                Text("Conecta. Trabaja. Disfruta.", color = white, fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold)
+                                Text("Todo en un solo lugar.", color = muted, fontSize = 14.sp)
+                            }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(24.dp))
+                            .background(panel).border(1.dp, line, RoundedCornerShape(24.dp))
+                            .clickable { onOpenWindow("apps") }.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("⌕", color = accent, fontSize = 20.sp)
+                        Text("Buscar aplicaciones y herramientas...", color = muted, fontSize = 11.sp,
+                            modifier = Modifier.padding(start = 10.dp).weight(1f))
+                        Text("↵", color = white)
+                    }
+                    val columns = if (wide) 5 else if (tablet) 4 else 3
+                    apps.chunked(columns).forEach { group ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 13.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            group.forEach { (name, glyph, action) ->
+                                Column(
+                                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            when (action) {
+                                                "files", "connect", "notes", "apps", "settings", "about" -> onOpenWindow(action)
+                                                "orbit" -> onOpenOrbit()
+                                                "advanced" -> onOpenAdvanced()
+                                                "control" -> onOpenControl()
+                                                "work" -> onWorkspaceChange(2)
+                                                "spaces" -> onWorkspaceChange(if (workspace >= 3) 1 else workspace + 1)
+                                                "desktop" -> onShowDesktop()
+                                            }
+                                        }.padding(vertical = 5.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    val iconResource = when (action) {
+                                        "files" -> R.drawable.archivos
+                                        "connect" -> R.drawable.infinity_connect
+                                        "orbit" -> R.drawable.estadisticas
+                                        "advanced" -> R.drawable.seguridad
+                                        "notes" -> R.drawable.notas
+                                        "apps" -> R.drawable.aplicaciones
+                                        "settings" -> R.drawable.configuracion
+                                        "about" -> R.drawable.inicio
+                                        else -> 0
+                                    }
+                                    Box(
+                                        Modifier.size(if (wide) 48.dp else 42.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Brush.linearGradient(
+                                                listOf(Color(0xFF147FD4), Color(0xFF5426B9))
+                                            ))
+                                            .border(1.dp, Color(0x9958DFFF), RoundedCornerShape(14.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (iconResource != 0) {
+                                            Image(
+                                                painter = painterResource(iconResource),
+                                                contentDescription = name,
+                                                modifier = Modifier.size(if (wide) 30.dp else 26.dp)
+                                            )
+                                        } else {
+                                            Text(glyph, color = white, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    Text(name, color = white, fontSize = if (wide) 9.sp else 8.sp,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                            }
+                            repeat((columns - group.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    if (!wide) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp))
+                                .background(panel).border(1.dp, line, RoundedCornerShape(16.dp)).padding(12.dp)
+                        ) {
+                            Text("Sistema · Telemetría del dispositivo", color = white, fontWeight = FontWeight.Bold)
+                            Text(
+                                "RAM: ${telemetry?.ramPercent?.let { "$it%" } ?: "--"}   ·   " +
+                                    "Batería: ${telemetry?.batteryPercent?.takeIf { it >= 0 }?.let { "$it%" } ?: "--"}",
+                                color = muted, fontSize = 10.sp
+                            )
+                            Text("Almacenamiento de datos de INFINITY: ${telemetry?.storageDetail ?: "No disponible"}",
+                                color = muted, fontSize = 9.sp)
+                            Text("INFINITY CONNECT · RDP desactivado hasta validación",
+                                color = Color(0xFFFFC875), fontSize = 9.sp)
+                        }
+                    }
+                }
+                if (wide) {
+                    Column(
+                        Modifier.width(238.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
+                                .border(1.dp, line, RoundedCornerShape(17.dp)).padding(13.dp)
+                        ) {
+                            Text("▣  Estado del dispositivo", color = white, fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth().padding(top = 13.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(telemetry?.ramPercent?.let { "$it%" } ?: "--", color = Color(0xFF53E6A6),
+                                        fontSize = 23.sp, fontWeight = FontWeight.Black)
+                                    Text("RAM", color = muted, fontSize = 9.sp)
+                                    Text("Uso actual", color = muted, fontSize = 8.sp)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(telemetry?.storagePercent?.let { "$it%" } ?: "--", color = accent,
+                                        fontSize = 23.sp, fontWeight = FontWeight.Black)
+                                    Text("Datos app", color = muted, fontSize = 9.sp)
+                                    Text(telemetry?.storageDetail ?: "No disponible", color = muted, fontSize = 8.sp)
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth().padding(top = 10.dp),
+                                horizontalArrangement = Arrangement.Center) {
+                                Text(
+                                    "Batería  ${telemetry?.batteryPercent?.takeIf { it >= 0 }?.let { "$it%" } ?: "--"}",
+                                    color = white, fontSize = 10.sp
+                                )
+                            }
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
+                                .border(1.dp, line, RoundedCornerShape(17.dp)).clickable { onOpenControl() }
+                                .padding(12.dp)
+                        ) {
+                            Text("♧  Notificaciones", color = white, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Consulta las notificaciones del sistema desde el centro de control.",
+                                color = muted, fontSize = 9.sp, modifier = Modifier.padding(top = 9.dp))
+                            Text("Abrir centro de control  →", color = accent, fontSize = 9.sp,
+                                modifier = Modifier.padding(top = 8.dp))
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
+                                .border(1.dp, line, RoundedCornerShape(17.dp)).padding(12.dp)
+                        ) {
+                            Text("⚡  Accesos rápidos", color = white, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            listOf("Conectar a Windows", "Cambiar tema", "Configuración", "Seguridad").forEachIndexed { i, label ->
+                                Text(
+                                    label,
+                                    Modifier.fillMaxWidth().padding(top = 7.dp).clip(RoundedCornerShape(9.dp))
+                                        .background(Color(0x332C65A5)).clickable {
+                                            when (i) {
+                                                0 -> onOpenWindow("connect")
+                                                1 -> onThemeChange(if (themeChoice == "violet") "ocean" else "violet")
+                                                2 -> onOpenWindow("settings")
+                                                3 -> onOpenAdvanced()
+                                            }
+                                        }.padding(9.dp),
+                                    color = white, fontSize = 9.sp
+                                )
+                            }
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
+                                .border(1.dp, line, RoundedCornerShape(17.dp)).padding(12.dp)
+                        ) {
+                            Text("Espacios de trabajo   $workspace / 3", color = white, fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                (1..3).forEach { number ->
+                                    Box(
+                                        Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(9.dp))
+                                            .background(
+                                                if (number == workspace) Brush.linearGradient(
+                                                    listOf(Color(0xFF126FC2), Color(0xFF6D35B7))
+                                                ) else Brush.linearGradient(
+                                                    listOf(Color(0xFF182D4B), Color(0xFF10182D))
+                                                )
+                                            ).clickable { onWorkspaceChange(number) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(number.toString(), color = white, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(22.dp)).background(panel)
+                        .border(1.dp, line, RoundedCornerShape(22.dp))
+                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(17.dp), verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf("▦", "▰", "∞", "▣", "⚙", "⬡", "◉").forEachIndexed { index, glyph ->
+                        Text(
+                            glyph, color = if (index == 2) accent else white, fontSize = 19.sp,
+                            modifier = Modifier.clickable {
+                                when (index) {
+                                    0 -> onShowDesktop()
+                                    1 -> onOpenWindow("files")
+                                    2 -> onShowDesktop()
+                                    3 -> onOpenWindow("connect")
+                                    4 -> onOpenWindow("settings")
+                                    5 -> onOpenAdvanced()
+                                    6 -> onOpenOrbit()
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        if (wide) {
+            Column(
+                Modifier.align(Alignment.BottomStart).padding(start = 158.dp, bottom = 62.dp)
+                    .width(278.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF0081832))
+                    .border(1.dp, line, RoundedCornerShape(18.dp)).padding(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("∞  PROJECT INFINITY", color = white, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                    Spacer(Modifier.weight(1f))
+                    Text("Administrador", color = white, fontSize = 9.sp)
+                }
+                Text("BEYOND LIMITS", color = muted, fontSize = 8.sp)
+                Row(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        listOf("Herramientas del sistema", "Productividad", "Multimedia", "INFINITY Apps",
+                            "Configuración avanzada").forEachIndexed { index, label ->
+                            Text(label, color = muted, fontSize = 8.sp,
+                                modifier = Modifier.clickable {
+                                    when (index) {
+                                        0 -> onOpenOrbit()
+                                        1 -> onOpenWindow("notes")
+                                        2, 3 -> onOpenWindow("apps")
+                                        4 -> onOpenAdvanced()
+                                    }
+                                }.padding(vertical = 4.dp))
+                        }
+                    }
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x44245A91)).padding(9.dp)) {
+                        Text("∞", color = accent, fontSize = 40.sp, fontWeight = FontWeight.Black)
+                        Text("PROJECT INFINITY", color = white, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text("Tu escritorio inteligente en cualquier lugar", color = muted, fontSize = 8.sp)
+                    }
+                }
+                Text(
+                    "Buscar en INFINITY  →",
+                    color = muted, fontSize = 9.sp,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Color(0x66243D60)).clickable { onOpenWindow("apps") }.padding(9.dp)
+                )
+            }
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(20.dp))
+                .background(panel).border(1.dp, line, RoundedCornerShape(20.dp))
+                .clickable { onOpenWindow("connect") }.padding(horizontal = 13.dp, vertical = 8.dp)
+        ) {
+            Text("INFINITY CONNECT · RDP DESACTIVADO", color = Color(0xFFFFC875),
+                fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+
 @Composable
 private fun GlassThemePicker(
     selected: String,
