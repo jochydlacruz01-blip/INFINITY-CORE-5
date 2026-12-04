@@ -262,16 +262,22 @@ internal fun InfinityGlassDashboard(
                         GlassWorkspaceChip("PERSONAL", workspace == 3, themeAccent) { onWorkspaceChange(3) }
                     }
                     if (wide) {
+                        // Reference desktop: quick actions, notifications and INFINITY AI
+                        // remain visible together as the right-side information rail.
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             GlassQuickPanel(Modifier.weight(1f), onOpenWindow, themeAccent)
                             GlassNoticePanel(Modifier.weight(1f), onOpenAdvanced, themeAccent)
+                            GlassInfinityAiPanel(
+                                Modifier.weight(1f), themeAccent,
+                                { onOpenWindow("notes") }, { onOpenWindow("apps") }
+                            )
                         }
                     } else {
                         GlassQuickPanel(Modifier.fillMaxWidth(), onOpenWindow, themeAccent)
                         GlassNoticePanel(Modifier.fillMaxWidth(), onOpenAdvanced, themeAccent)
+                        GlassInfinityAiPanel(Modifier.fillMaxWidth(), themeAccent,
+                            { onOpenWindow("notes") }, { onOpenWindow("apps") })
                     }
-                    GlassInfinityAiPanel(Modifier.fillMaxWidth(), themeAccent,
-                        { onOpenWindow("notes") }, { onOpenWindow("apps") })
                 }
             }
         }
