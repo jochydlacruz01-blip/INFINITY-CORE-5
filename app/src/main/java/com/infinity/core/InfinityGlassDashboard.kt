@@ -37,6 +37,11 @@ import java.util.Date
 import java.text.SimpleDateFormat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -267,6 +272,7 @@ internal fun InfinityGlassDashboard(
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             GlassQuickPanel(Modifier.weight(1f), onOpenWindow, themeAccent)
                             GlassNoticePanel(Modifier.weight(1f), onOpenAdvanced, themeAccent)
+                            GlassWeatherPanel(Modifier.weight(1f), themeAccent)
                             GlassInfinityAiPanel(
                                 Modifier.weight(1f), themeAccent,
                                 { onOpenWindow("notes") }, { onOpenWindow("apps") }
@@ -275,6 +281,7 @@ internal fun InfinityGlassDashboard(
                     } else {
                         GlassQuickPanel(Modifier.fillMaxWidth(), onOpenWindow, themeAccent)
                         GlassNoticePanel(Modifier.fillMaxWidth(), onOpenAdvanced, themeAccent)
+                        GlassWeatherPanel(Modifier.fillMaxWidth(), themeAccent)
                         GlassInfinityAiPanel(Modifier.fillMaxWidth(), themeAccent,
                             { onOpenWindow("notes") }, { onOpenWindow("apps") })
                     }
@@ -1257,3 +1264,89 @@ private fun GlassNoticePanel(modifier: Modifier, onOpenAdvanced: () -> Unit, acc
 }
 
 
+
+
+private data class InfinityWeatherSnapshot(
+    val temperature: Int,
+    val feelsLike: Int,
+    val humidity: Int,
+    val windKmh: Int,
+    val condition: String,
+    val observedAt: String
+)
+
+private val infinityWeatherHttp by lazy {
+    OkHttpClient.Builder()
+        .callTimeout(java.time.Duration.ofSeconds(9))
+        .build()
+}
+
+private suspend fun loadInfinityWeather(): InfinityWeatherSnapshot = withContext(Dispatchers.IO) {
+    val request = Request.Builder()
+        .url("https://api.open-meteo.com/v1/forecast?latitude=18.4861&longitude=-69.9312&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=America%2FSanto_Domingo")
+        .header("Accept", "application/json")
+        .build()
+    infinityWeatherHttp.newCall(request).execute().use { response ->
+        check(response.isSuccessful) { "Servicio meteorológico HTTP ${response.code}" }
+        val root = JSONObject(response.body?.string() ?: error("Respuesta meteorológica vacía"))
+        val current = root.getJSONObject("current")
+        val code = current.getInt("weather_code")
+        InfinityWeatherSnapshot(
+            temperature = current.getDouble("temperature_2m").toInt(),
+            feelsLike = current.getDouble("apparent_temperature").toInt(),
+            humidity = current.getInt("relative_humidity_2m"),
+            windKmh = current.getDouble("wind_speed_10m").toInt(),
+            condition = when (code) {
+                0 -> "Despejado"
+                1 -> "Mayormente despejado"
+                2 -> "Parcialmente nublado"
+                3 -> "Nublado"
+                45, 48 -> "Neblina"
+                51, 53, 55 -> "Llovizna"
+                56, 57 -> "Llovizna helada"
+                61, 63, 65 -> "Lluvia"
+                66, 67 -> "Lluvia helada"
+                71, 73, 75, 77 -> "Nieve"
+                80, 81, 82 -> "Chubascos"
+                85, 86 -> "Chubascos de nieve"
+                95, 96, 99 -> "Tormenta"
+                else -> "Condición no disponible"
+            },
+            observedAt = current.optString("time").replace('T', ' ')
+        )
+    }
+}
+
+@Composable
+private fun GlassWeatherPanel(modifier: Modifier, accent: Color) {
+    val weather = androidx.compose.runtime.produceState<InfinityWeatherSnapshot?>(initialValue = null) {
+        while (true) {
+            value = try { loadInfinityWeather() } catch (_: Exception) { null }
+            delay(30 * 60 * 1000L)
+        }
+    }
+    Card(modifier, shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
+        Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("EL TIEMPO", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
+            Text("SANTO DOMINGO", color = GlassMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            val current = weather.value
+            if (current == null) {
+                Text("Consultando el servicio meteorológico…", color = GlassText, fontSize = 11.sp)
+                Text("Si no hay conexión, el panel mostrará el estado no disponible.", color = GlassMuted, fontSize = 8.sp)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${current.temperature}°", color = GlassText, fontSize = 30.sp, fontWeight = FontWeight.Light)
+                    Column {
+                        Text(current.condition, color = GlassText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Sensación ${current.feelsLike}°", color = GlassMuted, fontSize = 8.sp)
+                    }
+                }
+                Text("Humedad ${current.humidity}%  •  Viento ${current.windKmh} km/h",
+                    color = GlassMuted, fontSize = 8.sp)
+                Text("Actualizado: ${current.observedAt}", color = GlassMuted, fontSize = 7.sp)
+            }
+            Text("Datos actuales · Open-Meteo", color = accent.copy(alpha = .85f), fontSize = 7.sp)
+        }
+    }
+}
