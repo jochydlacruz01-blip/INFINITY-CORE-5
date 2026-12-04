@@ -641,17 +641,15 @@ internal fun BeyondLimitsReferenceDesktop(
                             textColor = white,
                             mutedColor = muted
                         )
-                        Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
-                                .border(1.dp, line, RoundedCornerShape(17.dp)).clickable { onOpenControl() }
-                                .padding(12.dp)
-                        ) {
-                            Text("♧  Notificaciones", color = white, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("Consulta las notificaciones del sistema desde el centro de control.",
-                                color = muted, fontSize = 9.sp, modifier = Modifier.padding(top = 9.dp))
-                            Text("Abrir centro de control  →", color = accent, fontSize = 9.sp,
-                                modifier = Modifier.padding(top = 8.dp))
-                        }
+                        BeyondLimitsNotificationsPanel(
+                            modifier = Modifier.fillMaxWidth(),
+                            accent = accent,
+                            panel = panel,
+                            line = line,
+                            textColor = white,
+                            mutedColor = muted,
+                            onOpenControl = onOpenControl
+                        )
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
                                 .border(1.dp, line, RoundedCornerShape(17.dp)).padding(12.dp)
@@ -1468,5 +1466,83 @@ private fun GlassWeatherPanel(modifier: Modifier, accent: Color) {
             }
             Text("Datos actuales · Open-Meteo", color = accent.copy(alpha = .85f), fontSize = 7.sp)
         }
+    }
+}
+
+
+@Composable
+private fun BeyondLimitsNotificationsPanel(
+    modifier: Modifier,
+    accent: Color,
+    panel: Color,
+    line: Color,
+    textColor: Color,
+    mutedColor: Color,
+    onOpenControl: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(context) {
+        InfinityNotificationStore.refreshAccess(context)
+    }
+    val feed = InfinityNotificationStore.notifications
+    val granted = InfinityNotificationStore.accessGranted.value
+    val connected = InfinityNotificationStore.accessEnabled.value
+    Column(
+        modifier.clip(RoundedCornerShape(17.dp)).background(panel)
+            .border(1.dp, line, RoundedCornerShape(17.dp)).padding(12.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("♧  Notificaciones", color = textColor, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f))
+            Text(if (connected) "${feed.size}" else "—", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
+        when {
+            !granted -> {
+                Text("Permite a INFINITY acceder a las notificaciones para mostrarlas aquí.",
+                    color = mutedColor, fontSize = 9.sp, modifier = Modifier.padding(top = 8.dp))
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                ) { Text("ACTIVAR ACCESO", fontSize = 8.sp) }
+            }
+            !connected -> {
+                Text("Acceso concedido; esperando que Android conecte el servicio de notificaciones.",
+                    color = mutedColor, fontSize = 9.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+            feed.isEmpty() -> {
+                Text("No hay notificaciones activas en este momento.",
+                    color = mutedColor, fontSize = 9.sp, modifier = Modifier.padding(top = 8.dp))
+            }
+            else -> {
+                feed.take(3).forEach { item ->
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 7.dp)
+                            .clip(RoundedCornerShape(9.dp)).background(Color(0x332C65A5))
+                            .clickable { InfinityNotificationStore.open(item) }.padding(9.dp)
+                    ) {
+                        Text(item.appName, color = accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                        Text(item.title.ifBlank { "Contenido oculto por privacidad" },
+                            color = textColor, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (item.message.isNotBlank()) {
+                            Text(item.message, color = mutedColor, fontSize = 8.sp, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis)
+                        }
+                        if (item.clearable) {
+                            Text("Descartar", color = accent, fontSize = 8.sp,
+                                modifier = Modifier.align(Alignment.End).clickable {
+                                    InfinityNotificationStore.dismiss(item.key)
+                                }.padding(top = 3.dp))
+                        }
+                    }
+                }
+            }
+        }
+        Text("Centro de control  →", color = accent, fontSize = 9.sp,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenControl).padding(top = 9.dp))
     }
 }
