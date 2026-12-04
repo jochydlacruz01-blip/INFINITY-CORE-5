@@ -498,16 +498,34 @@ internal fun BeyondLimitsReferenceDesktop(
                     }
                     Box(
                         Modifier.fillMaxWidth().padding(top = if (compactLandscape) 3.dp else 10.dp)
-                            .clip(RoundedCornerShape(24.dp))
+                            .clip(RoundedCornerShape(26.dp))
                             .background(Brush.linearGradient(listOf(
-                                Color(0xE91B4771), Color(0xD9172851), Color(0xD90B1732)
+                                Color(0xF01A4775), Color(0xE0142C58), Color(0xE9081733)
                             )))
-                            .border(1.dp, accent.copy(alpha = .72f), RoundedCornerShape(24.dp))
+                            .border(1.dp, accent.copy(alpha = .62f), RoundedCornerShape(26.dp))
                             .padding(horizontal = if (wide) 20.dp else 14.dp,
-                                vertical = if (compactLandscape) 8.dp else if (wide) 17.dp else 13.dp)
+                                vertical = if (compactLandscape) 8.dp else if (wide) 19.dp else 13.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Box(
+                                Modifier.size(if (wide) 66.dp else if (compactLandscape) 38.dp else 48.dp)
+                                    .shadow(if (wide) 16.dp else 8.dp, CircleShape)
+                                    .clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(
+                                        accent.copy(alpha = .42f), Color(0xFF263A78), Color(0xFF101A39)
+                                    )))
+                                    .border(1.dp, Color.White.copy(alpha = .38f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(Modifier.fillMaxSize(.82f).border(1.dp, Color.White.copy(alpha = .28f), CircleShape))
+                                Text("∞", color = Color.White,
+                                    fontSize = if (wide) 43.sp else if (compactLandscape) 25.sp else 32.sp,
+                                    fontWeight = FontWeight.Light)
+                            }
+                            Column(
+                                Modifier.weight(1f).padding(start = if (wide) 15.dp else 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 Text("PROJECT INFINITY  /  BEYOND LIMITS", color = accent,
                                     fontSize = if (compactLandscape) 7.sp else 8.sp,
                                     fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
@@ -527,8 +545,12 @@ internal fun BeyondLimitsReferenceDesktop(
                                     fontWeight = FontWeight.Black)
                                 Text(date, color = muted, fontSize = if (wide) 9.sp else 7.sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("●  SISTEMA ACTIVO", color = Color(0xFF68E7B0),
-                                    fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Box(Modifier.size(6.dp).background(Color(0xFF68E7B0), CircleShape))
+                                    Text("SISTEMA ACTIVO", color = Color(0xFF68E7B0),
+                                        fontSize = 7.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
@@ -634,12 +656,7 @@ internal fun BeyondLimitsReferenceDesktop(
                                 Column(
                                     Modifier.weight(1f)
                                         .heightIn(min = if (wide) 112.dp else if (compactLandscape) 76.dp else 94.dp)
-                                        .clip(RoundedCornerShape(17.dp))
-                                        .background(Brush.linearGradient(listOf(
-                                            Color(0xCC173B60), Color(0xAA182B50), Color(0x99202A48)
-                                        )))
-                                        .border(1.dp, if (wide) accent.copy(alpha = .48f) else Color(0x6658A8D8),
-                                            RoundedCornerShape(17.dp))
+                                        .clip(RoundedCornerShape(18.dp))
                                         .clickable(role = Role.Button) {
                                             when (action) {
                                                 "files", "connect", "notes", "apps", "settings", "about", "tools",
@@ -651,9 +668,9 @@ internal fun BeyondLimitsReferenceDesktop(
                                                 "spaces" -> onWorkspaceChange(if (workspace >= 3) 1 else workspace + 1)
                                                 "desktop" -> onShowDesktop()
                                             }
-                                        }.padding(vertical = if (compactLandscape) 5.dp else 9.dp, horizontal = 3.dp),
+                                        }.padding(vertical = if (compactLandscape) 4.dp else 8.dp, horizontal = 2.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    verticalArrangement = Arrangement.spacedBy(7.dp)
                                 ) {
                                     val iconResource = when (action) {
                                         "files" -> R.drawable.archivos
@@ -667,30 +684,49 @@ internal fun BeyondLimitsReferenceDesktop(
                                         else -> 0
                                     }
                                     val iconGradient = when (action) {
-                                        "connect" -> listOf(Color(0xFF087FBD), Color(0xFF5526B5))
-                                        "files" -> listOf(Color(0xFF1769C2), Color(0xFF17428C))
-                                        "notes" -> listOf(Color(0xFF087F91), Color(0xFF145A83))
-                                        "apps" -> listOf(Color(0xFF6B35C7), Color(0xFF352078))
-                                        "orbit" -> listOf(Color(0xFF176FC1), Color(0xFF253A8E))
-                                        "settings" -> listOf(Color(0xFF5C4AC0), Color(0xFF30246D))
-                                        "about" -> listOf(Color(0xFF087E9C), Color(0xFF243E8A))
-                                        else -> listOf(Color(0xFF147FD4), Color(0xFF5426B9))
+                                        "connect" -> listOf(Color(0xFF13BCEB), Color(0xFF6844D7))
+                                        "files" -> listOf(Color(0xFF2A9BEA), Color(0xFF2452B6))
+                                        "notes" -> listOf(Color(0xFF22B8A5), Color(0xFF176B9B))
+                                        "apps" -> listOf(Color(0xFF9874FF), Color(0xFF5031A8))
+                                        "orbit" -> listOf(Color(0xFF43B9F0), Color(0xFF3946B4))
+                                        "settings" -> listOf(Color(0xFF8A76F4), Color(0xFF43338E))
+                                        "about" -> listOf(Color(0xFF29C4D8), Color(0xFF3154AE))
+                                        else -> listOf(Color(0xFF3B9FEA), Color(0xFF7048C8))
+                                    }
+                                    val colorfulGlyph = when (action) {
+                                        "tools" -> "🧮"
+                                        "calendar" -> "📅"
+                                        "mail" -> "✉️"
+                                        "browser" -> "🌐"
+                                        "photos" -> "🖼️"
+                                        "music" -> "🎵"
+                                        "video" -> "🎬"
+                                        "advanced" -> "🛡️"
+                                        "control" -> "🎛️"
+                                        "playstore" -> "▶️"
+                                        else -> glyph
                                     }
                                     Box(
-                                        Modifier.size(if (wide) 60.dp else if (compactLandscape) 36.dp else 48.dp)
-                                            .clip(RoundedCornerShape(16.dp))
+                                        Modifier.size(if (wide) 58.dp else if (compactLandscape) 34.dp else 46.dp)
+                                            .shadow(if (wide) 13.dp else 7.dp, RoundedCornerShape(18.dp))
+                                            .clip(RoundedCornerShape(18.dp))
                                             .background(Brush.linearGradient(iconGradient))
-                                            .border(1.dp, Color(0x9958DFFF), RoundedCornerShape(14.dp)),
+                                            .border(1.dp, Color.White.copy(alpha = .42f), RoundedCornerShape(18.dp)),
                                         contentAlignment = Alignment.Center
                                     ) {
+                                        Box(Modifier.fillMaxWidth().fillMaxHeight(.35f)
+                                            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = .24f), Color.Transparent)))
+                                            .align(Alignment.TopCenter))
                                         if (iconResource != 0) {
                                             Image(
                                                 painter = painterResource(iconResource),
                                                 contentDescription = name,
-                                                modifier = Modifier.size(if (wide) 35.dp else if (compactLandscape) 23.dp else 30.dp)
+                                                modifier = Modifier.size(if (wide) 35.dp else if (compactLandscape) 22.dp else 29.dp)
                                             )
                                         } else {
-                                            Text(glyph, color = white, fontSize = if (compactLandscape) 19.sp else 27.sp, fontWeight = FontWeight.Bold)
+                                            Text(colorfulGlyph, color = white,
+                                                fontSize = if (compactLandscape) 18.sp else if (wide) 26.sp else 23.sp,
+                                                fontWeight = FontWeight.Bold)
                                         }
                                     }
                                     Text(name, color = white, fontSize = if (wide) 10.sp else if (compactLandscape) 7.sp else 9.sp,
