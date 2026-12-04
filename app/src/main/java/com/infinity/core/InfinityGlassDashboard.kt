@@ -276,17 +276,25 @@ internal fun InfinityGlassDashboard(
                             GlassQuickPanel(Modifier.weight(1f), onOpenWindow, themeAccent)
                             GlassNoticePanel(Modifier.weight(1f), onOpenAdvanced, themeAccent)
                             GlassWeatherPanel(Modifier.weight(1f), themeAccent)
-                            GlassInfinityAiPanel(
-                                Modifier.weight(1f), themeAccent,
-                                { onOpenWindow("notes") }, { onOpenWindow("apps") }
-                            )
+                            if (aiAuthorization != null) {
+                                InfinityGeminiChatPanel(aiAuthorization)
+                            } else {
+                                GlassInfinityAiPanel(
+                                    Modifier.weight(1f), themeAccent,
+                                    { onOpenWindow("connect") }, { onOpenWindow("apps") }
+                                )
+                            }
                         }
                     } else {
                         GlassQuickPanel(Modifier.fillMaxWidth(), onOpenWindow, themeAccent)
                         GlassNoticePanel(Modifier.fillMaxWidth(), onOpenAdvanced, themeAccent)
                         GlassWeatherPanel(Modifier.fillMaxWidth(), themeAccent)
-                        GlassInfinityAiPanel(Modifier.fillMaxWidth(), themeAccent,
-                            { onOpenWindow("notes") }, { onOpenWindow("apps") })
+                        if (aiAuthorization != null) {
+                            InfinityGeminiChatPanel(aiAuthorization)
+                        } else {
+                            GlassInfinityAiPanel(Modifier.fillMaxWidth(), themeAccent,
+                                { onOpenWindow("connect") }, { onOpenWindow("apps") })
+                        }
                     }
                 }
             }
@@ -326,6 +334,7 @@ internal fun BeyondLimitsReferenceDesktop(
     val white = Color(0xFFF5F8FF)
     val muted = Color(0xFFB8C8E3)
     val telemetry = rememberOrbitSystemSnapshot()
+    val aiAuthorization = InfinityConnectAiAuthorizationStore.authorization.value
     // The Start menu is an explicit user surface, not a permanently visible overlay.
     val startMenuOpen = remember { mutableStateOf(false) }
     val closeStartMenu = { startMenuOpen.value = false }
@@ -1383,11 +1392,11 @@ private fun GlassInfinityAiPanel(modifier: Modifier, accent: Color, onOpenNotes:
             listOf(accent.copy(alpha = .13f), Color(0x221D2850), Color.Transparent)
         )).padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("✧  INFINITY AI", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
-            Text("Centro de asistencia inteligente", color = GlassText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text("Panel visual preparado. El motor conversacional aún no está conectado; no se simulan respuestas ni automatizaciones.",
+            Text("Asistente Gemini protegido por INFINITY CONNECT", color = GlassText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Empareja y autoriza tu PC Windows para habilitar el chat. La clave API permanece en Windows y las consultas viajan por el canal mTLS.",
                 color = GlassMuted, fontSize = 9.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onOpenNotes, modifier = Modifier.weight(1f)) { Text("ABRIR NOTAS", fontSize = 8.sp) }
+                OutlinedButton(onClick = onOpenNotes, modifier = Modifier.weight(1f)) { Text("CONECTAR PC", fontSize = 8.sp) }
                 OutlinedButton(onClick = onOpenApps, modifier = Modifier.weight(1f)) { Text("EXPLORAR APPS", fontSize = 8.sp) }
             }
         }
