@@ -74,6 +74,23 @@ class InfinityDesktopAdaptiveMetricsTest {
     }
 
     @Test
+    fun shortWideViewportReclaimsVerticalSpaceWithoutShrinkingDesktopGrid() {
+        val tabletWindow = infinityDesktopAdaptiveMetrics(1140f, 390f)
+        assertFalse(tabletWindow.isCompactPhone)
+        assertFalse(tabletWindow.isLargeDesktop)
+        assertEquals(116f, tabletWindow.itemWidthDp)
+        assertEquals(76f, tabletWindow.topInsetDp)
+        assertEquals(88f, tabletWindow.bottomInsetDp)
+
+        val desktopWindow = infinityDesktopAdaptiveMetrics(1440f, 390f)
+        assertFalse(desktopWindow.isCompactPhone)
+        assertTrue(desktopWindow.isLargeDesktop)
+        assertEquals(132f, desktopWindow.itemWidthDp)
+        assertEquals(76f, desktopWindow.topInsetDp)
+        assertEquals(88f, desktopWindow.bottomInsetDp)
+    }
+
+    @Test
     fun invalidViewportFallsBackToSafeIntermediateGeometry() {
         listOf(
             Float.NaN to 800f,
@@ -102,6 +119,7 @@ class InfinityDesktopAdaptiveMetricsTest {
             1024f to 768f,
             1199f to 800f,
             1200f to 800f,
+            1200f to 390f,
             1920f to 1080f
         )
         viewports.forEach { (width, height) ->
@@ -128,5 +146,4 @@ class InfinityDesktopAdaptiveMetricsTest {
         assertFalse(infinityDesktopAdaptiveMetrics(1199f, 800f).isLargeDesktop)
         assertTrue(infinityDesktopAdaptiveMetrics(1200f, 800f).isLargeDesktop)
     }
-
 }
