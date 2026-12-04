@@ -333,7 +333,8 @@ internal fun BeyondLimitsReferenceDesktop(
         Triple("Espacios", "▧", "spaces"),
         Triple("Sesión remota", "▣", "connect"),
         Triple("Seguridad", "⬡", "advanced"),
-        Triple("Más Apps", "＋", "apps")
+        Triple("Más Apps", "＋", "apps"),
+        Triple("INFINITY AI", "✧", "notes")
     )
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF06142C))) {
         val wide = maxWidth >= 900.dp
@@ -453,12 +454,15 @@ internal fun BeyondLimitsReferenceDesktop(
                             modifier = Modifier.padding(start = 10.dp).weight(1f))
                         Text("↵", color = white)
                     }
-                    val columns = if (wide) 5 else if (tablet) 4 else 3
+                    val columns = if (wide) 6 else if (tablet) 4 else 3
                     apps.chunked(columns).forEach { group ->
                         Row(
                             Modifier.fillMaxWidth().padding(top = 13.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            val emptyCells = columns - group.size
+                            val leadingSpace = if (group.size < columns) emptyCells / 2f else 0f
+                            if (leadingSpace > 0f) Spacer(Modifier.weight(leadingSpace))
                             group.forEach { (name, glyph, action) ->
                                 Column(
                                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
@@ -510,7 +514,8 @@ internal fun BeyondLimitsReferenceDesktop(
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
                             }
-                            repeat((columns - group.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                            val trailingSpace = emptyCells - leadingSpace
+                            if (trailingSpace > 0f) Spacer(Modifier.weight(trailingSpace))
                         }
                     }
                     if (!wide) {
@@ -664,9 +669,9 @@ internal fun BeyondLimitsReferenceDesktop(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("∞  PROJECT INFINITY", color = white, fontSize = 11.sp, fontWeight = FontWeight.Black)
                     Spacer(Modifier.weight(1f))
-                    Text("Administrador", color = white, fontSize = 9.sp)
+                    Text("José de la Cruz", color = white, fontSize = 9.sp)
                 }
-                Text("BEYOND LIMITS", color = muted, fontSize = 8.sp)
+                Text("Administrador · BEYOND LIMITS", color = muted, fontSize = 8.sp)
                 Row(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.weight(1f)) {
                         listOf("Herramientas del sistema", "Productividad", "Multimedia", "INFINITY Apps",
