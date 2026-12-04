@@ -479,7 +479,7 @@ internal fun BeyondLimitsReferenceDesktop(
                                         "files" -> R.drawable.archivos
                                         "connect" -> R.drawable.infinity_connect
                                         "orbit" -> R.drawable.estadisticas
-                                        "advanced" -> R.drawable.seguridad
+                                        "advanced" -> 0
                                         "notes" -> R.drawable.notas
                                         "apps" -> R.drawable.aplicaciones
                                         "settings" -> R.drawable.configuracion
