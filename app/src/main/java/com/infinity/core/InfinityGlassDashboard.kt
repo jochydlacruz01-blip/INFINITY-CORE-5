@@ -601,22 +601,24 @@ internal fun BeyondLimitsReferenceDesktop(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
                                 .border(1.dp, line, RoundedCornerShape(17.dp)).padding(12.dp)
                         ) {
-                            Text("Espacios de trabajo   $workspace / 3", color = white, fontSize = 11.sp,
+                            Text("Espacios de trabajo", color = white, fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold)
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                (1..3).forEach { number ->
+                                listOf("Principal", "Trabajo", "Personal").forEachIndexed { index, label ->
+                                    val targetWorkspace = index + 1
                                     Box(
                                         Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(9.dp))
                                             .background(
-                                                if (number == workspace) Brush.linearGradient(
+                                                if (targetWorkspace == workspace) Brush.linearGradient(
                                                     listOf(Color(0xFF126FC2), Color(0xFF6D35B7))
                                                 ) else Brush.linearGradient(
                                                     listOf(Color(0xFF182D4B), Color(0xFF10182D))
                                                 )
-                                            ).clickable { onWorkspaceChange(number) },
+                                            ).clickable { onWorkspaceChange(targetWorkspace) },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(number.toString(), color = white, fontWeight = FontWeight.Bold)
+                                        Text(label, color = white, fontSize = 8.sp,
+                                            fontWeight = if (targetWorkspace == workspace) FontWeight.Bold else FontWeight.Medium)
                                     }
                                 }
                             }
