@@ -379,7 +379,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                 // is the fallback if Android is interrupted during certificate issuance.
                                 InfinityConnectEnrollmentResumeWorker.scheduleIfPending(
                                     context.applicationContext,
-                                    initialDelayMillis = 31L * 60L * 1_000L,
+                                    initialDelayMillis = 30L * 1_000L,
                                     replaceExisting = true
                                 )
                                 val accepted = withContext(Dispatchers.IO) {

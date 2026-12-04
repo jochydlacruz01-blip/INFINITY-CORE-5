@@ -39,7 +39,11 @@ internal class InfinityConnectEnrollmentResumeWorker(
             }
             val tls = InfinityConnectMtlsTransport()
                 .createEnrollmentTls13Context(record.serverCertificateSha256)
-            if (record.stage == InfinityConnectPendingEnrollment.Stage.SUBMITTING) {
+            // The current Companion listener consumes a signed challenge exactly once.
+            // Check durable server state before attempting POST so a lost response never
+            // causes a replay to be mistaken for a new enrollment.
+            var status = readStatus(record, tls)
+            if (record.stage == InfinityConnectPendingEnrollment.Stage.SUBMITTING && status == null) {
                 val submit = open(record.enrollmentBaseUrl, "/v1/enrollment/requests", tls)
                 try {
                     submit.requestMethod = "POST"
@@ -49,48 +53,33 @@ internal class InfinityConnectEnrollmentResumeWorker(
                     submit.setFixedLengthStreamingMode(body.size)
                     submit.outputStream.use { it.write(body) }
                     val code = submit.responseCode
-                    if (code >= 500) throw IOException("Windows enrollment listener returned HTTP $code.")
-                    val updated = when (code) {
-                        202 -> {
+                    when {
+                        code == 202 -> {
                             val accepted = JSONObject(readBounded(submit, MAX_JSON_BYTES).toString(Charsets.UTF_8))
                             if (accepted.optString("requestId") != record.requestId ||
                                 accepted.optString("androidDeviceId") != record.deviceId ||
                                 accepted.optString("state") != "pending") return Result.failure()
-                            // The isolated Companion listener returns receipt metadata, not
-                            // an expiry timestamp. Keep the signed challenge checkpoint expiry.
-                            record.copy(stage = InfinityConnectPendingEnrollment.Stage.PENDING)
                         }
-                        // HTTP 409 is ambiguous (exact replay or conflict). Only the bound
-                        // status GET below can prove this request/device/CSR was accepted.
-                        409 -> record.copy(stage = InfinityConnectPendingEnrollment.Stage.PENDING)
+                        code == 400 || code == 409 -> {
+                            // A concurrent foreground submit may already have consumed this
+                            // one-time challenge. The following bound GET decides whether it did.
+                        }
+                        code == 429 || code >= 500 -> throw IOException(
+                            "Windows enrollment listener returned HTTP $code."
+                        )
                         else -> return Result.failure()
                     }
-                    if (!store.updatePreservingEncryptedSubmission(updated)) return Result.failure()
                 } finally {
                     submit.disconnect()
                 }
+                status = readStatus(record, tls) ?: return Result.failure()
             }
-            val statusConnection = open(
-                record.enrollmentBaseUrl,
-                "/v1/enrollment/requests/${record.requestId}?androidDeviceId=${record.deviceId}",
-                tls
-            )
-            val status = try {
-                statusConnection.requestMethod = "GET"
-                statusConnection.setRequestProperty("Accept", "application/json")
-                val code = statusConnection.responseCode
-                if (code >= 500) throw IOException("Windows enrollment status returned HTTP $code.")
-                if (code != 200) return Result.failure()
-                JSONObject(readBounded(statusConnection, MAX_JSON_BYTES).toString(Charsets.UTF_8))
-            } finally {
-                statusConnection.disconnect()
-            }
-            if (status.optString("requestId") != record.requestId ||
-                status.optString("androidDeviceId") != record.deviceId ||
-                !status.optString("csrSha256").equals(record.csrSha256, ignoreCase = true)) {
-                return Result.failure()
-            }
-            when (status.optString("state")) {
+            if (status == null) return Result.failure()
+            if (record.stage == InfinityConnectPendingEnrollment.Stage.SUBMITTING &&
+                !store.updatePreservingEncryptedSubmission(
+                    record.copy(stage = InfinityConnectPendingEnrollment.Stage.PENDING)
+                )) return Result.failure()
+                        when (status.optString("state")) {
                 "pending" -> return Result.retry()
                 "rejected", "expired" -> {
                     store.clear()
@@ -147,6 +136,39 @@ internal class InfinityConnectEnrollmentResumeWorker(
             return Result.retry()
         } finally {
             body.fill(0)
+        }
+    }
+
+    /** Returns null only when Windows has no durable request for this exact ID/device pair. */
+    private fun readStatus(
+        record: InfinityConnectPendingEnrollment,
+        tls: javax.net.ssl.SSLContext
+    ): JSONObject? {
+        val connection = open(
+            record.enrollmentBaseUrl,
+            "/v1/enrollment/requests/${record.requestId}?androidDeviceId=${record.deviceId}",
+            tls
+        )
+        return try {
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("Accept", "application/json")
+            val code = connection.responseCode
+            if (code == 404) return null
+            if (code == 429 || code >= 500) {
+                throw IOException("Windows enrollment status returned HTTP $code.")
+            }
+            if (code != 200) throw IllegalStateException(
+                "Windows enrollment status returned HTTP $code."
+            )
+            val status = JSONObject(readBounded(connection, MAX_JSON_BYTES).toString(Charsets.UTF_8))
+            if (status.optString("requestId") != record.requestId ||
+                status.optString("androidDeviceId") != record.deviceId ||
+                !status.optString("csrSha256").equals(record.csrSha256, ignoreCase = true)) {
+                throw SecurityException("Windows enrollment status does not match the encrypted request checkpoint.")
+            }
+            status
+        } finally {
+            connection.disconnect()
         }
     }
 
