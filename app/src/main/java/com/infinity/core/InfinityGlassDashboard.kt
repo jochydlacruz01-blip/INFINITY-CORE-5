@@ -350,6 +350,8 @@ internal fun BeyondLimitsReferenceDesktop(
     val date = SimpleDateFormat("EEEE, d 'de' MMMM 'de' yyyy", Locale("es", "DO"))
         .format(now).replaceFirstChar { it.uppercase(Locale("es", "DO")) }
     val searchText = remember { mutableStateOf("") }
+    val desktopScrollState = rememberScrollState()
+    val desktopScope = rememberCoroutineScope()
     // Cada acceso representa una función distinta. Las categorías y los espacios
     // se mantienen en navegación; no se duplican como iconos que abren la misma ventana.
     // Reference desktop app grid. Every tile has one distinct destination:
@@ -383,7 +385,7 @@ internal fun BeyondLimitsReferenceDesktop(
         InfinityFuturisticScene(backgroundPreset = scenePreset, modifier = Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().background(Color(0x55030B1B))) {
             Row(
-                Modifier.fillMaxWidth().height(48.dp).background(Color(0xE9081429))
+                Modifier.fillMaxWidth().height(if (wide) 56.dp else 48.dp).background(Color(0xE9081429))
                     .border(1.dp, line).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -408,7 +410,7 @@ internal fun BeyondLimitsReferenceDesktop(
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 if (wide) {
                     Column(
-                        Modifier.width(142.dp).fillMaxHeight().padding(8.dp)
+                        Modifier.width(if (desktopCanvasWidth >= 1200.dp) 174.dp else 154.dp).fillMaxHeight().padding(8.dp)
                             .clip(RoundedCornerShape(18.dp)).background(panel)
                             .border(1.dp, line, RoundedCornerShape(18.dp)).padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -434,6 +436,7 @@ internal fun BeyondLimitsReferenceDesktop(
                                     )
                                     .clickable {
                                         when (index) {
+                                            0 -> desktopScope.launch { desktopScrollState.animateScrollTo(0) }
                                             1 -> onWorkspaceChange(2)
                                             2 -> onOpenWindow("notes")
                                             3, 4 -> onOpenWindow("apps")
@@ -454,8 +457,8 @@ internal fun BeyondLimitsReferenceDesktop(
                     }
                 }
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
-                        .padding(horizontal = if (wide) 14.dp else 9.dp)
+                    Modifier.weight(1f).fillMaxHeight().verticalScroll(desktopScrollState)
+                        .padding(horizontal = if (wide && desktopCanvasWidth >= 1200.dp) 20.dp else if (wide) 14.dp else 9.dp)
                         .padding(
                             top = if (compactLandscape) 4.dp else 10.dp,
                             bottom = if (compactLandscape) 84.dp else 10.dp
@@ -611,7 +614,7 @@ internal fun BeyondLimitsReferenceDesktop(
                                         else -> 0
                                     }
                                     Box(
-                                        Modifier.size(if (wide) 48.dp else if (compactLandscape) 34.dp else 42.dp)
+                                        Modifier.size(if (wide) 54.dp else if (compactLandscape) 34.dp else 42.dp)
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(Brush.linearGradient(
                                                 listOf(Color(0xFF147FD4), Color(0xFF5426B9))
@@ -703,7 +706,7 @@ internal fun BeyondLimitsReferenceDesktop(
                 }
                 if (wide) {
                     Column(
-                        Modifier.width(238.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(8.dp),
+                        Modifier.width(if (desktopCanvasWidth >= 1200.dp) 252.dp else 228.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         Column(
@@ -907,8 +910,8 @@ internal fun BeyondLimitsReferenceDesktop(
         }
         if (wide && startMenuOpen.value) {
             Column(
-                Modifier.align(Alignment.BottomStart).padding(start = 158.dp, bottom = 62.dp)
-                    .width(278.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF0081832))
+                Modifier.align(Alignment.BottomStart).padding(start = if (desktopCanvasWidth >= 1200.dp) 190.dp else 166.dp, bottom = 70.dp)
+                    .width(if (desktopCanvasWidth >= 1200.dp) 310.dp else 278.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF0081832))
                     .border(1.dp, line, RoundedCornerShape(18.dp)).padding(12.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
