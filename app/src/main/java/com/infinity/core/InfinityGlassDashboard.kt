@@ -663,6 +663,34 @@ internal fun BeyondLimitsReferenceDesktop(
                                 }
                             }
                         }
+                        GlassWeatherPanel(Modifier.fillMaxWidth(), accent)
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
+                                .border(1.dp, line, RoundedCornerShape(17.dp)).padding(12.dp)
+                        ) {
+                            Text("✧  INFINITY AI", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("Panel de asistencia", color = white, fontSize = 10.sp,
+                                modifier = Modifier.padding(top = 7.dp))
+                            Text("La interfaz está preparada, pero el motor de IA todavía no está conectado.",
+                                color = muted, fontSize = 8.sp, modifier = Modifier.padding(top = 5.dp))
+                            Text("Estado: pendiente de integración", color = Color(0xFFFFC875),
+                                fontSize = 8.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 7.dp))
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
+                                .border(1.dp, line, RoundedCornerShape(17.dp)).padding(12.dp)
+                        ) {
+                            Text("◉  CONEXIÓN PRIVADA", color = accent, fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold)
+                            Text("VPN / Tailscale", color = white, fontSize = 10.sp,
+                                modifier = Modifier.padding(top = 7.dp))
+                            Text("Estado no verificado desde el escritorio. No se muestra como conectada hasta recibir confirmación real.",
+                                color = muted, fontSize = 8.sp, modifier = Modifier.padding(top = 5.dp))
+                            Text("Escritorio remoto: DESACTIVADO", color = Color(0xFFFFC875),
+                                fontSize = 8.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 7.dp))
+                        }
                     }
                 }
             }
@@ -1319,9 +1347,15 @@ private suspend fun loadInfinityWeather(): InfinityWeatherSnapshot = withContext
 
 @Composable
 private fun GlassWeatherPanel(modifier: Modifier, accent: Color) {
-    val weather = androidx.compose.runtime.produceState<InfinityWeatherSnapshot?>(initialValue = null) {
+    val weather = androidx.compose.runtime.produceState<Result<InfinityWeatherSnapshot>?>(initialValue = null) {
         while (true) {
-            value = try { loadInfinityWeather() } catch (_: Exception) { null }
+            value = try {
+                Result.success(loadInfinityWeather())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Result.failure(failure)
+            }
             delay(30 * 60 * 1000L)
         }
     }
@@ -1330,21 +1364,26 @@ private fun GlassWeatherPanel(modifier: Modifier, accent: Color) {
         Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("EL TIEMPO", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
             Text("SANTO DOMINGO", color = GlassMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            val current = weather.value
-            if (current == null) {
-                Text("Consultando el servicio meteorológico…", color = GlassText, fontSize = 11.sp)
-                Text("Si no hay conexión, el panel mostrará el estado no disponible.", color = GlassMuted, fontSize = 8.sp)
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${current.temperature}°", color = GlassText, fontSize = 30.sp, fontWeight = FontWeight.Light)
-                    Column {
-                        Text(current.condition, color = GlassText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text("Sensación ${current.feelsLike}°", color = GlassMuted, fontSize = 8.sp)
-                    }
+            val result = weather.value
+            val current = result?.getOrNull()
+            when {
+                result == null -> Text("Consultando el servicio meteorológico…", color = GlassText, fontSize = 11.sp)
+                current == null -> {
+                    Text("Datos meteorológicos no disponibles", color = GlassText, fontSize = 10.sp)
+                    Text("Se volverá a intentar automáticamente.", color = GlassMuted, fontSize = 8.sp)
                 }
-                Text("Humedad ${current.humidity}%  •  Viento ${current.windKmh} km/h",
-                    color = GlassMuted, fontSize = 8.sp)
-                Text("Actualizado: ${current.observedAt}", color = GlassMuted, fontSize = 7.sp)
+                else -> {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${current.temperature}°", color = GlassText, fontSize = 30.sp, fontWeight = FontWeight.Light)
+                        Column {
+                            Text(current.condition, color = GlassText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("Sensación ${current.feelsLike}°", color = GlassMuted, fontSize = 8.sp)
+                        }
+                    }
+                    Text("Humedad ${current.humidity}%  •  Viento ${current.windKmh} km/h",
+                        color = GlassMuted, fontSize = 8.sp)
+                    Text("Actualizado: ${current.observedAt}", color = GlassMuted, fontSize = 7.sp)
+                }
             }
             Text("Datos actuales · Open-Meteo", color = accent.copy(alpha = .85f), fontSize = 7.sp)
         }
