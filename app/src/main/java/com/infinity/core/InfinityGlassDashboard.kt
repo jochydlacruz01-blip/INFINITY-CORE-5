@@ -632,6 +632,18 @@ internal fun BeyondLimitsReferenceDesktop(
                                 )
                             }
                         }
+                        BeyondLimitsBatteryPanel(
+                            modifier = Modifier.fillMaxWidth(),
+                            batteryPercent = telemetry?.batteryPercent,
+                            temperature = telemetry?.batteryTemperature,
+                            chargingState = telemetry?.chargingState,
+                            thermalState = telemetry?.thermalState,
+                            accent = accent,
+                            panel = panel,
+                            line = line,
+                            textColor = white,
+                            mutedColor = muted
+                        )
                         BeyondLimitsRamHistoryPanel(
                             modifier = Modifier.fillMaxWidth(),
                             ramPercent = telemetry?.ramPercent,
@@ -1609,6 +1621,50 @@ private fun BeyondLimitsStoragePanel(
                 color = mutedColor, fontSize = 8.sp)
             Text("Mide el espacio de la carpeta privada de la app, no todo el almacenamiento del dispositivo.",
                 color = mutedColor, fontSize = 7.sp)
+        }
+    }
+}
+
+
+@Composable
+private fun BeyondLimitsBatteryPanel(
+    modifier: Modifier,
+    batteryPercent: Int?,
+    temperature: String?,
+    chargingState: String?,
+    thermalState: String?,
+    accent: Color,
+    panel: Color,
+    line: Color,
+    textColor: Color,
+    mutedColor: Color
+) {
+    val level = batteryPercent?.takeIf { it in 0..100 }
+    Card(modifier, shape = RoundedCornerShape(17.dp), colors = CardDefaults.cardColors(containerColor = panel)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text("ENERGÍA Y TEMPERATURA", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Batería del dispositivo", color = textColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(chargingState?.takeIf { it.isNotBlank() } ?: "Estado no disponible",
+                        color = mutedColor, fontSize = 8.sp)
+                }
+                Text(level?.let { "$it%" } ?: "--", color = accent, fontSize = 20.sp,
+                    fontWeight = FontWeight.Black)
+            }
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(8.dp)).background(line.copy(alpha = .35f))) {
+                if (level != null) {
+                    Box(Modifier.fillMaxWidth(level / 100f).height(8.dp)
+                        .clip(RoundedCornerShape(8.dp)).background(accent))
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Temperatura: ${temperature?.takeIf { it.isNotBlank() } ?: "--"}",
+                    color = mutedColor, fontSize = 8.sp)
+                Text("Térmico: ${thermalState?.takeIf { it.isNotBlank() } ?: "--"}",
+                    color = mutedColor, fontSize = 8.sp)
+            }
+            Text("Lecturas del sistema Android · ORBIT", color = mutedColor, fontSize = 7.sp)
         }
     }
 }
