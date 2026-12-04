@@ -96,6 +96,7 @@ internal fun InfinityGlassDashboard(
     onShowDesktop: () -> Unit
 ) {
     val systemSnapshot = rememberOrbitSystemSnapshot()
+    val aiAuthorization = InfinityConnectAiAuthorizationStore.authorization.value
     val themeAccent = when (themeChoice) {
         "ocean" -> Color(0xFF38BDF8)
         "violet" -> Color(0xFFA78BFA)
