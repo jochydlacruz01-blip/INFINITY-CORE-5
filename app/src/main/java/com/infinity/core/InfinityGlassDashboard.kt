@@ -590,21 +590,73 @@ internal fun BeyondLimitsReferenceDesktop(
                             if (trailingSpace > 0f) Spacer(Modifier.weight(trailingSpace))
                         }
                     }
-                    if (!wide && !compactLandscape) {
+                    // El selector vive en el área principal para que también sea accesible
+                    // en móvil y tablet; cada espacio conserva su identidad y estado propios.
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 14.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GlassWorkspaceChip("PRINCIPAL", workspace == 1, accent) { onWorkspaceChange(1) }
+                        GlassWorkspaceChip("TRABAJO", workspace == 2, accent) { onWorkspaceChange(2) }
+                        GlassWorkspaceChip("PERSONAL", workspace == 3, accent) { onWorkspaceChange(3) }
+                    }
+                    if (!wide) {
                         Column(
-                            Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp))
-                                .background(panel).border(1.dp, line, RoundedCornerShape(16.dp)).padding(12.dp)
+                            Modifier.fillMaxWidth().padding(top = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
-                            Text("Sistema · Telemetría del dispositivo", color = white, fontWeight = FontWeight.Bold)
-                            Text(
-                                "RAM: ${telemetry?.ramPercent?.let { "$it%" } ?: "--"}   ·   " +
-                                    "Batería: ${telemetry?.batteryPercent?.takeIf { it >= 0 }?.let { "$it%" } ?: "--"}",
-                                color = muted, fontSize = 10.sp
+                            BeyondLimitsRamHistoryPanel(
+                                modifier = Modifier.fillMaxWidth(),
+                                ramPercent = telemetry?.ramPercent,
+                                accent = accent,
+                                panel = panel,
+                                line = line,
+                                textColor = white,
+                                mutedColor = muted
                             )
-                            Text("Almacenamiento de datos de INFINITY: ${telemetry?.storageDetail ?: "No disponible"}",
-                                color = muted, fontSize = 9.sp)
-                            Text("INFINITY CONNECT · RDP desactivado hasta validación",
-                                color = Color(0xFFFFC875), fontSize = 9.sp)
+                            BeyondLimitsStoragePanel(
+                                modifier = Modifier.fillMaxWidth(),
+                                storagePercent = telemetry?.storagePercent,
+                                storageDetail = telemetry?.storageDetail,
+                                accent = accent,
+                                panel = panel,
+                                line = line,
+                                textColor = white,
+                                mutedColor = muted
+                            )
+                            BeyondLimitsBatteryPanel(
+                                modifier = Modifier.fillMaxWidth(),
+                                batteryPercent = telemetry?.batteryPercent,
+                                temperature = telemetry?.batteryTemperature,
+                                chargingState = telemetry?.chargingState,
+                                thermalState = telemetry?.thermalState,
+                                accent = accent,
+                                panel = panel,
+                                line = line,
+                                textColor = white,
+                                mutedColor = muted
+                            )
+                            BeyondLimitsNotificationsPanel(
+                                modifier = Modifier.fillMaxWidth(),
+                                accent = accent,
+                                panel = panel,
+                                line = line,
+                                textColor = white,
+                                mutedColor = muted,
+                                onOpenControl = onOpenControl
+                            )
+                            GlassWeatherPanel(Modifier.fillMaxWidth(), accent)
+                            GlassQuickPanel(Modifier.fillMaxWidth(), onOpenWindow, accent)
+                            if (aiAuthorization != null) {
+                                InfinityGeminiChatPanel(aiAuthorization, Modifier.fillMaxWidth())
+                            } else {
+                                GlassInfinityAiPanel(
+                                    Modifier.fillMaxWidth(), accent,
+                                    { onOpenWindow("connect") }, { onOpenWindow("apps") }
+                                )
+                            }
+                            GlassConnectionsPanel(Modifier.fillMaxWidth(), onOpenWindow, accent)
                         }
                     }
                 }
@@ -703,45 +755,14 @@ internal fun BeyondLimitsReferenceDesktop(
                                 )
                             }
                         }
-                        Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
-                                .border(1.dp, line, RoundedCornerShape(17.dp)).padding(12.dp)
-                        ) {
-                            Text("Espacios de trabajo", color = white, fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf("Principal", "Trabajo", "Personal").forEachIndexed { index, label ->
-                                    val targetWorkspace = index + 1
-                                    Box(
-                                        Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(9.dp))
-                                            .background(
-                                                if (targetWorkspace == workspace) Brush.linearGradient(
-                                                    listOf(Color(0xFF126FC2), Color(0xFF6D35B7))
-                                                ) else Brush.linearGradient(
-                                                    listOf(Color(0xFF182D4B), Color(0xFF10182D))
-                                                )
-                                            ).clickable { onWorkspaceChange(targetWorkspace) },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(label, color = white, fontSize = 8.sp,
-                                            fontWeight = if (targetWorkspace == workspace) FontWeight.Bold else FontWeight.Medium)
-                                    }
-                                }
-                            }
-                        }
                         GlassWeatherPanel(Modifier.fillMaxWidth(), accent)
-                        Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
-                                .border(1.dp, line, RoundedCornerShape(17.dp)).padding(12.dp)
-                        ) {
-                            Text("✧  INFINITY AI", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("Panel de asistencia", color = white, fontSize = 10.sp,
-                                modifier = Modifier.padding(top = 7.dp))
-                            Text("La interfaz está preparada, pero el motor de IA todavía no está conectado.",
-                                color = muted, fontSize = 8.sp, modifier = Modifier.padding(top = 5.dp))
-                            Text("Estado: pendiente de integración", color = Color(0xFFFFC875),
-                                fontSize = 8.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(top = 7.dp))
+                        if (aiAuthorization != null) {
+                            InfinityGeminiChatPanel(aiAuthorization, Modifier.fillMaxWidth())
+                        } else {
+                            GlassInfinityAiPanel(
+                                Modifier.fillMaxWidth(), accent,
+                                { onOpenWindow("connect") }, { onOpenWindow("apps") }
+                            )
                         }
                         Column(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
