@@ -350,7 +350,12 @@ internal fun BeyondLimitsReferenceDesktop(
                     .border(1.dp, line).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("∞", color = accent, fontSize = 29.sp, fontWeight = FontWeight.Black)
+                Image(
+                    painter = painterResource(R.drawable.infinity_launcher_foreground_vector),
+                    contentDescription = "Logo oficial de INFINITY",
+                    modifier = Modifier.size(30.dp),
+                    contentScale = ContentScale.Fit
+                )
                 Column(Modifier.padding(start = 8.dp)) {
                     Text("PROJECT INFINITY", color = white, fontSize = 13.sp, fontWeight = FontWeight.Black)
                     Text("BEYOND LIMITS · INFINITY-CORE-5", color = muted, fontSize = 8.sp)
@@ -371,7 +376,12 @@ internal fun BeyondLimitsReferenceDesktop(
                             .border(1.dp, line, RoundedCornerShape(18.dp)).padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("∞", color = accent, fontSize = 34.sp, fontWeight = FontWeight.Black)
+                        Image(
+                            painter = painterResource(R.drawable.infinity_launcher_foreground_vector),
+                            contentDescription = "Logo oficial de INFINITY",
+                            modifier = Modifier.size(38.dp),
+                            contentScale = ContentScale.Fit
+                        )
                         Text("BEYOND LIMITS", color = muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         listOf(
                             "⌂  Inicio", "▣  Trabajo", "✎  Creación", "🎮  Juegos",
@@ -693,7 +703,12 @@ internal fun BeyondLimitsReferenceDesktop(
                     }
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                         .background(Color(0x44245A91)).padding(9.dp)) {
-                        Text("∞", color = accent, fontSize = 40.sp, fontWeight = FontWeight.Black)
+                        Image(
+                            painter = painterResource(R.drawable.infinity_launcher_foreground_vector),
+                            contentDescription = "Logo oficial de INFINITY",
+                            modifier = Modifier.size(42.dp),
+                            contentScale = ContentScale.Fit
+                        )
                         Text("PROJECT INFINITY", color = white, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                         Text("Tu escritorio inteligente en cualquier lugar", color = muted, fontSize = 8.sp)
                     }
