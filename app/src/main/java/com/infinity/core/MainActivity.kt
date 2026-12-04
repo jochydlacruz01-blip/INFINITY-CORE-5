@@ -365,7 +365,7 @@ private fun Infinity08App(resumeSignal: Int) {
             )
         )
     }
-    var dashboardOpen by remember { mutableStateOf(false) }
+    var dashboardOpen by remember { mutableStateOf(true) }
     var startOpen by remember { mutableStateOf(false) }
     var orbitOpen by remember { mutableStateOf(false) }
     var controlOpen by remember { mutableStateOf(false) }
@@ -1395,7 +1395,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             }
 
             if (dashboardOpen) {
-                InfinityGlassDashboard(
+                BeyondLimitsReferenceDesktop(
                     workspace = workspace,
                     scenePreset = backgroundPreset,
                     is24HourClock = clock24h,
