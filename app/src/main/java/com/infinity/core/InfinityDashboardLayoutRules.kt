@@ -18,7 +18,7 @@ internal fun infinityDashboardLayoutClass(
     }
     return when {
         widthDp < 600f -> InfinityDashboardLayoutClass.COMPACT_PHONE
-        widthDp < 900f -> InfinityDashboardLayoutClass.TABLET
+        widthDp < 1200f -> InfinityDashboardLayoutClass.TABLET
         else -> InfinityDashboardLayoutClass.DESKTOP
     }
 }
