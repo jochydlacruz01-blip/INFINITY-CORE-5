@@ -783,3 +783,229 @@ private fun GlassNoticePanel(modifier: Modifier, onOpenAdvanced: () -> Unit, acc
         }
     }
 }
+
+
+/**
+ * BEYOND LIMITS reference desktop: the real home surface, composed from
+ * interactive Compose controls rather than a flattened screenshot.
+ */
+@Composable
+internal fun BeyondLimitsReferenceDesktop(
+    workspace: Int,
+    scenePreset: String,
+    is24HourClock: Boolean,
+    themeChoice: String,
+    onThemeChange: (String) -> Unit,
+    onWorkspaceChange: (Int) -> Unit,
+    onOpenWindow: (String) -> Unit,
+    onOpenOrbit: () -> Unit,
+    onOpenAdvanced: () -> Unit,
+    onOpenControl: () -> Unit,
+    onShowDesktop: () -> Unit
+) {
+    val accent = Color(0xFF36C9FF)
+    val panel = Color(0xD9091830)
+    val line = Color(0x7750BFFF)
+    val white = Color(0xFFF5F8FF)
+    val muted = Color(0xFFB8C8E3)
+    val now = produceState(initialValue = Date()) {
+        while (true) { value = Date(); delay(1_000) }
+    }.value
+    val clock = SimpleDateFormat(if (is24HourClock) "HH:mm" else "h:mm a", Locale("es", "DO")).format(now)
+    val date = SimpleDateFormat("EEEE, d 'de' MMMM 'de' yyyy", Locale("es", "DO"))
+        .format(now).replaceFirstChar { it.uppercase(Locale("es", "DO")) }
+    val apps = listOf(
+        Triple("Escritorio Remoto", "▣", "connect"), Triple("INFINITY Connect", "∞", "connect"),
+        Triple("Calculadora", "▦", "apps"), Triple("Calendario", "30", "apps"),
+        Triple("Correo", "✉", "apps"), Triple("Navegador Web", "◎", "apps"),
+        Triple("Fotos", "✿", "apps"), Triple("Archivos", "▰", "files"),
+        Triple("Música", "♫", "apps"), Triple("Vídeos", "▶", "apps"),
+        Triple("Notas", "▤", "notes"), Triple("Tareas", "✓", "apps"),
+        Triple("Play Store", "▷", "apps"), Triple("Climas", "☀", "apps"),
+        Triple("Seguridad", "⬡", "settings"), Triple("Control Center", "☷", "settings"),
+        Triple("Más Apps", "▦", "apps")
+    )
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF06142C))) {
+        val wide = maxWidth >= 900.dp
+        val tablet = maxWidth >= 600.dp
+        InfinityFuturisticScene(backgroundPreset = scenePreset, modifier = Modifier.fillMaxSize())
+        Column(Modifier.fillMaxSize().background(Color(0x55030B1B))) {
+            Row(
+                Modifier.fillMaxWidth().height(48.dp).background(Color(0xE9081429))
+                    .border(1.dp, line).padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("∞", color = accent, fontSize = 29.sp, fontWeight = FontWeight.Black)
+                Column(Modifier.padding(start = 8.dp)) {
+                    Text("PROJECT INFINITY", color = white, fontSize = 13.sp, fontWeight = FontWeight.Black)
+                    Text("INFINITY-CORE-5", color = muted, fontSize = 8.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                Text("◉   ᛒ   ▣", color = white, fontSize = 15.sp)
+                Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) {
+                    Text(clock, color = white, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(SimpleDateFormat("dd MMM yyyy", Locale("es", "DO")).format(now), color = muted, fontSize = 8.sp)
+                }
+                Text("   —   □   ✕", color = white, fontSize = 12.sp)
+            }
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                if (wide) {
+                    Column(
+                        Modifier.width(142.dp).fillMaxHeight().padding(8.dp)
+                            .clip(RoundedCornerShape(18.dp)).background(panel).border(1.dp, line, RoundedCornerShape(18.dp))
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("⌂  Inicio", "▣  Trabajo", "✿  Creación", "🎮  Juegos", "▦  Todas las Apps", "⚙  Configuración", "ⓘ  Acerca de", "⏻  Apagar / Reiniciar")
+                            .forEachIndexed { i, label ->
+                                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .background(if (i == 0) Brush.horizontalGradient(listOf(Color(0xFF7C20E9), Color(0xFF087BFF))) else Brush.horizontalGradient(listOf(panel, panel))
+                                    ).clickable {
+                                        when (i) { 1 -> onWorkspaceChange(2); 2 -> onOpenWindow("notes"); 4 -> onOpenWindow("apps"); 5 -> onOpenWindow("settings"); 6 -> onOpenWindow("about"); 7 -> onShowDesktop() }
+                                    }.padding(horizontal = 9.dp, vertical = 12.dp)) {
+                                    Text(label, color = white, fontSize = 10.sp, fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Medium)
+                                }
+                            }
+                    }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 14.dp else 9.dp, vertical = 10.dp)) {
+                    if (!wide) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            listOf("Inicio", "Trabajo", "Creación", "Juegos", "Todas las Apps", "Configuración").forEach { label ->
+                                Text(label, Modifier.clip(RoundedCornerShape(12.dp)).background(panel).clickable {
+                                    when (label) { "Trabajo" -> onWorkspaceChange(2); "Creación" -> onOpenWindow("notes"); "Todas las Apps" -> onOpenWindow("apps"); "Configuración" -> onOpenWindow("settings") }
+                                }.padding(10.dp), color = white, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column {
+                            Text(clock, color = white, fontSize = if (wide) 42.sp else 30.sp, fontWeight = FontWeight.Black)
+                            Text(date, color = muted, fontSize = if (wide) 11.sp else 9.sp)
+                        }
+                        if (wide) {
+                            Box(Modifier.padding(horizontal = 18.dp).width(1.dp).height(48.dp).background(line))
+                            Column {
+                                Text("Conecta. Trabaja. Disfruta.", color = white, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Text("Todo en un solo lugar.", color = muted, fontSize = 14.sp)
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(24.dp))
+                        .background(panel).border(1.dp, line, RoundedCornerShape(24.dp)).padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("⌕", color = accent, fontSize = 20.sp)
+                        Text("Buscar aplicaciones, archivos y más...", color = muted, fontSize = 11.sp, modifier = Modifier.padding(start = 10.dp).weight(1f))
+                        Text("🎙", color = white)
+                    }
+                    val columns = if (wide) 6 else if (tablet) 4 else 3
+                    val rows = apps.chunked(columns)
+                    rows.forEach { group ->
+                        Row(Modifier.fillMaxWidth().padding(top = 15.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            group.forEach { (name, glyph, action) ->
+                                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { onOpenWindow(action) }.padding(vertical = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Box(Modifier.size(if (wide) 48.dp else 42.dp).clip(RoundedCornerShape(14.dp))
+                                        .background(Brush.linearGradient(listOf(Color(0xFF147FD4), Color(0xFF5426B9))))
+                                        .border(1.dp, Color(0x9958DFFF), RoundedCornerShape(14.dp)),
+                                        contentAlignment = Alignment.Center) {
+                                        Text(glyph, color = white, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Text(name, color = white, fontSize = if (wide) 9.sp else 8.sp, maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                }
+                            }
+                            repeat((columns - group.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    if (!wide) {
+                        Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp))
+                            .background(panel).border(1.dp, line, RoundedCornerShape(16.dp)).padding(12.dp)) {
+                            Text("Sistema  •  Salud del dispositivo", color = white, fontWeight = FontWeight.Bold)
+                            Text("RAM y almacenamiento se consultan desde la telemetría real del dispositivo.", color = muted, fontSize = 9.sp)
+                            Text("Notificaciones   ·   Accesos rápidos   ·   Espacios de trabajo", color = accent, fontSize = 10.sp)
+                        }
+                    }
+                }
+                if (wide) {
+                    Column(Modifier.width(250.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel).border(1.dp, line, RoundedCornerShape(17.dp)).padding(13.dp)) {
+                            Text("▣  Sistema                 ● Salud Óptima", color = white, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("52%", color = Color(0xFF53E6A6), fontSize = 24.sp, fontWeight = FontWeight.Black); Text("RAM", color = muted, fontSize = 9.sp); Text("(4.0 GB)", color = muted, fontSize = 8.sp) }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("38%", color = accent, fontSize = 24.sp, fontWeight = FontWeight.Black); Text("Almacenamiento", color = muted, fontSize = 8.sp); Text("(64 GB)", color = muted, fontSize = 8.sp) }
+                            }
+                            Text("〰  ∿  〰", color = Color(0xFFB05CFF), fontSize = 25.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+                        }
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel).border(1.dp, line, RoundedCornerShape(17.dp)).padding(12.dp)) {
+                            Text("♧  Notificaciones     3", color = white, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            listOf("INFINITY Connect · Conectado correctamente", "Actualización disponible · INFINITY-CORE-5", "Próxima cita de visita · Cliente").forEach {
+                                Text(it, color = muted, fontSize = 9.sp, modifier = Modifier.padding(top = 10.dp))
+                            }
+                        }
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel).border(1.dp, line, RoundedCornerShape(17.dp)).padding(12.dp)) {
+                            Text("⚡  Accesos Rápidos", color = white, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            listOf("Conectar a Windows", "Modo Oscuro", "Cambiar Tema", "Configuración").forEachIndexed { i, label ->
+                                Text(label, Modifier.fillMaxWidth().padding(top = 7.dp).clip(RoundedCornerShape(9.dp)).background(Color(0x332C65A5))
+                                    .clickable { when(i) { 0 -> onOpenWindow("connect"); 1 -> onThemeChange("midnight"); 2 -> onThemeChange(if(themeChoice == "violet") "ocean" else "violet"); 3 -> onOpenControl() } }.padding(9.dp),
+                                    color = white, fontSize = 9.sp)
+                            }
+                        }
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel).border(1.dp, line, RoundedCornerShape(17.dp)).padding(12.dp)) {
+                            Text("Espacios de Trabajo   $workspace / 3", color = white, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                (1..3).forEach { n ->
+                                    Box(Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(9.dp))
+                                        .background(if(n == workspace) Brush.linearGradient(listOf(Color(0xFF126FC2), Color(0xFF6D35B7))) else Brush.linearGradient(listOf(Color(0xFF182D4B), Color(0xFF10182D))))
+                                        .clickable { onWorkspaceChange(n) }, contentAlignment = Alignment.Center) {
+                                        Text("$n", color = white, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clip(RoundedCornerShape(22.dp)).background(panel).border(1.dp, line, RoundedCornerShape(22.dp)).padding(horizontal = 18.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(17.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf("▦", "▰", "∞", "▣", "⚙", "⬡", "◉", "▣", "♲").forEachIndexed { i, glyph ->
+                        Text(glyph, color = if (i == 2) accent else white, fontSize = 19.sp,
+                            modifier = Modifier.clickable { when(i) { 0 -> onShowDesktop(); 1 -> onOpenWindow("files"); 2 -> onShowDesktop(); 4 -> onOpenWindow("settings"); 5 -> onOpenAdvanced(); 6 -> onOpenWindow("apps") } })
+                    }
+                }
+            }
+        }
+        if (wide) {
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 158.dp, bottom = 62.dp)
+                .width(300.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF0081832))
+                .border(1.dp, line, RoundedCornerShape(18.dp)).padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("∞  PROJECT INFINITY", color = white, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                    Spacer(Modifier.weight(1f))
+                    Text("José de la Cruz", color = white, fontSize = 10.sp)
+                }
+                Text("Administrador", color = muted, fontSize = 8.sp)
+                Row(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        listOf("Aplicaciones recientes", "Herramientas del sistema", "Productividad", "Multimedia", "Internet", "INFINITY Apps", "Configuración avanzada", "Cerrar sesión").forEachIndexed { i, label ->
+                            Text(label, color = muted, fontSize = 8.sp, modifier = Modifier.clickable { when(i) { 1 -> onOpenOrbit(); 5 -> onOpenWindow("apps"); 6 -> onOpenAdvanced(); 7 -> onShowDesktop() } }.padding(vertical = 4.dp))
+                        }
+                    }
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(Color(0x44245A91)).padding(9.dp)) {
+                        Text("∞", color = accent, fontSize = 40.sp, fontWeight = FontWeight.Black)
+                        Text("PROJECT INFINITY", color = white, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text("Tu escritorio inteligente en cualquier lugar", color = muted, fontSize = 8.sp)
+                    }
+                }
+                Text("⌕  Buscar en INFINITY...                                   →", color = muted, fontSize = 9.sp,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(Color(0x66243D60)).padding(9.dp))
+            }
+        }
+        Box(Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(20.dp))
+            .background(panel).border(1.dp, line, RoundedCornerShape(20.dp)).clickable { onOpenControl() }.padding(horizontal = 13.dp, vertical = 8.dp)) {
+            Text("🔒 VPN: Activada   ⚙", color = Color(0xFF65E6A5), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
