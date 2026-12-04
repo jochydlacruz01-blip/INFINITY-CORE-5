@@ -422,7 +422,11 @@ internal fun BeyondLimitsReferenceDesktop(
                 }
                 Column(
                     Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
-                        .padding(horizontal = if (wide) 14.dp else 9.dp, vertical = if (compactLandscape) 4.dp else 10.dp)
+                        .padding(
+                            horizontal = if (wide) 14.dp else 9.dp,
+                            vertical = if (compactLandscape) 4.dp else 10.dp,
+                            bottom = if (compactLandscape) 84.dp else 0.dp
+                        )
                 ) {
                     if (!wide) {
                         Row(
@@ -649,31 +653,35 @@ internal fun BeyondLimitsReferenceDesktop(
                     }
                 }
             }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (compactLandscape) 3.dp else 7.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
-            ) {
+            // The root INFINITY Dock remains visible above this dashboard. Hide this
+            // secondary mini-dock in compact landscape so both bars never overlap.
+            if (!compactLandscape) {
                 Row(
-                    Modifier.clip(RoundedCornerShape(22.dp)).background(panel)
-                        .border(1.dp, line, RoundedCornerShape(22.dp))
-                        .padding(horizontal = if (compactLandscape) 12.dp else 18.dp, vertical = if (compactLandscape) 5.dp else 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(if (compactLandscape) 11.dp else 17.dp), verticalAlignment = Alignment.CenterVertically
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf("▦", "▰", "∞", "▣", "⚙", "⬡", "◉").forEachIndexed { index, glyph ->
-                        Text(
-                            glyph, color = if (index == 2) accent else white, fontSize = if (compactLandscape) 16.sp else 19.sp,
-                            modifier = Modifier.clickable {
-                                when (index) {
-                                    0 -> startMenuOpen.value = !startMenuOpen.value
-                                    1 -> onOpenWindow("files")
-                                    2 -> onShowDesktop()
-                                    3 -> onOpenWindow("connect")
-                                    4 -> onOpenWindow("settings")
-                                    5 -> onOpenAdvanced()
-                                    6 -> onOpenOrbit()
+                    Row(
+                        Modifier.clip(RoundedCornerShape(22.dp)).background(panel)
+                            .border(1.dp, line, RoundedCornerShape(22.dp))
+                            .padding(horizontal = 18.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(17.dp), verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf("▦", "▰", "∞", "▣", "⚙", "⬡", "◉").forEachIndexed { index, glyph ->
+                            Text(
+                                glyph, color = if (index == 2) accent else white, fontSize = 19.sp,
+                                modifier = Modifier.clickable {
+                                    when (index) {
+                                        0 -> startMenuOpen.value = !startMenuOpen.value
+                                        1 -> onOpenWindow("files")
+                                        2 -> onShowDesktop()
+                                        3 -> onOpenWindow("connect")
+                                        4 -> onOpenWindow("settings")
+                                        5 -> onOpenAdvanced()
+                                        6 -> onOpenOrbit()
+                                    }
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
