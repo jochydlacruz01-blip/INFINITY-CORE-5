@@ -15,7 +15,6 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
-import java.time.Instant
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLException
 import org.json.JSONObject
@@ -55,19 +54,14 @@ internal class InfinityConnectEnrollmentResumeWorker(
                         202 -> {
                             val accepted = JSONObject(readBounded(submit, MAX_JSON_BYTES).toString(Charsets.UTF_8))
                             if (accepted.optString("requestId") != record.requestId ||
-                                accepted.optString("status") != "pending") return Result.failure()
-                            val expiry = runCatching {
-                                Instant.parse(accepted.getString("expiresAtUtc")).toEpochMilli()
-                            }.getOrNull() ?: return Result.failure()
-                            record.copy(
-                                expiresAtEpochMillis = expiry,
-                                stage = InfinityConnectPendingEnrollment.Stage.PENDING
-                            )
+                                accepted.optString("androidDeviceId") != record.deviceId ||
+                                accepted.optString("state") != "pending") return Result.failure()
+                            // The isolated Companion listener returns receipt metadata, not
+                            // an expiry timestamp. Keep the signed challenge checkpoint expiry.
+                            record.copy(stage = InfinityConnectPendingEnrollment.Stage.PENDING)
                         }
-                        // HTTP 409 is ambiguous (replay or enrollment-limit conflict),
-                        // not an acceptance signal. Continue only to the status GET below;
-                        // its requestId/deviceId/CSR digest binding must match this exact
-                        // encrypted checkpoint or recovery fails closed.
+                        // HTTP 409 is ambiguous (exact replay or conflict). Only the bound
+                        // status GET below can prove this request/device/CSR was accepted.
                         409 -> record.copy(stage = InfinityConnectPendingEnrollment.Stage.PENDING)
                         else -> return Result.failure()
                     }
@@ -78,7 +72,7 @@ internal class InfinityConnectEnrollmentResumeWorker(
             }
             val statusConnection = open(
                 record.enrollmentBaseUrl,
-                "/v1/enrollment/requests/${record.requestId}",
+                "/v1/enrollment/requests/${record.requestId}?androidDeviceId=${record.deviceId}",
                 tls
             )
             val status = try {
@@ -92,11 +86,11 @@ internal class InfinityConnectEnrollmentResumeWorker(
                 statusConnection.disconnect()
             }
             if (status.optString("requestId") != record.requestId ||
-                status.optString("deviceId") != record.deviceId ||
+                status.optString("androidDeviceId") != record.deviceId ||
                 !status.optString("csrSha256").equals(record.csrSha256, ignoreCase = true)) {
                 return Result.failure()
             }
-            when (status.optString("status")) {
+            when (status.optString("state")) {
                 "pending" -> return Result.retry()
                 "rejected", "expired" -> {
                     store.clear()
@@ -105,7 +99,7 @@ internal class InfinityConnectEnrollmentResumeWorker(
                 "approved" -> {
                     val certificate = open(
                         record.enrollmentBaseUrl,
-                        "/v1/enrollment/requests/${record.requestId}/certificate",
+                        "/v1/enrollment/requests/${record.requestId}/certificate?androidDeviceId=${record.deviceId}&csrSha256=${record.csrSha256}",
                         tls
                     )
                     val chain = try {
@@ -159,8 +153,11 @@ internal class InfinityConnectEnrollmentResumeWorker(
     private fun open(base: String, path: String, tls: javax.net.ssl.SSLContext): HttpsURLConnection {
         val root = URL(base.trimEnd('/') + "/")
         val url = URL(root, path)
+        val allowedQuery = url.query == null || url.query.matches(
+            Regex("androidDeviceId=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:&csrSha256=[A-Fa-f0-9]{64})?")
+        )
         require(url.protocol == "https" && url.host == root.host && url.port == root.port &&
-            url.userInfo == null && url.query == null && url.ref == null &&
+            url.userInfo == null && url.ref == null && allowedQuery &&
             url.path.startsWith("/v1/enrollment/")) {
             "Resume URL is outside the isolated enrollment listener."
         }

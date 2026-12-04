@@ -355,12 +355,43 @@ internal fun InfinityConnectEnrollmentPanel(
                                     .putString("ca_pin", caPin)
                                     .commit()
                                 require(metadataSaved) { "No se pudo guardar la identidad de la solicitud para recuperar el enrolamiento." }
-                                withContext(Dispatchers.IO) {
+                                val caFingerprint = descriptor.authoritySha256.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+                                require(caPin.replace(":", "").replace(" ", "").equals(caFingerprint, ignoreCase = true)) {
+                                    "La autoridad del QR firmado no coincide con el pin CA guardado."
+                                }
+                                val checkpointStore = InfinityConnectPendingEnrollmentStore(context.applicationContext)
+                                val checkpoint = InfinityConnectPendingEnrollment(
+                                    requestId = onlineEnrollmentRequestId,
+                                    deviceId = onlineEnrollmentDeviceId,
+                                    csrSha256 = onlineEnrollmentCsrSha256,
+                                    companionDeviceId = descriptor.companionDeviceId.toString(),
+                                    expiresAtEpochMillis = System.currentTimeMillis() + 24L * 60L * 60L * 1_000L,
+                                    enrollmentBaseUrl = "https://${descriptor.host}:${descriptor.port + 1}/",
+                                    serverCertificateSha256 = descriptorPin,
+                                    caSha256 = caFingerprint,
+                                    stage = InfinityConnectPendingEnrollment.Stage.SUBMITTING,
+                                    clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS
+                                )
+                                require(checkpointStore.save(checkpoint, requestBytes)) {
+                                    "No se pudo guardar cifrada la solicitud exacta; no se enviará por red."
+                                }
+                                // The encrypted checkpoint is committed before POST. WorkManager
+                                // is the fallback if Android is interrupted during certificate issuance.
+                                InfinityConnectEnrollmentResumeWorker.scheduleIfPending(
+                                    context.applicationContext,
+                                    initialDelayMillis = 31L * 60L * 1_000L,
+                                    replaceExisting = true
+                                )
+                                val accepted = withContext(Dispatchers.IO) {
                                     InfinityConnectOnlineEnrollmentTransport().submit(
                                         descriptor.host, descriptor.port + 1, descriptorPin,
                                         onlineEnrollmentRequestId, onlineEnrollmentDeviceId, requestBytes
                                     )
                                 }
+                                require(checkpointStore.updatePreservingEncryptedSubmission(
+                                    checkpoint.copy(stage = InfinityConnectPendingEnrollment.Stage.PENDING)
+                                )) { "Windows recibió la solicitud, pero no se pudo actualizar el checkpoint cifrado." }
+                                accepted
                             }
                             busy = false
                             if (result.isSuccess) {
@@ -403,6 +434,9 @@ internal fun InfinityConnectEnrollmentPanel(
                                                 CONNECT_CLIENT_KEY_ALIAS, chain, caPin
                                             )
                                         } finally { chain.fill(0) }
+                                    }
+                                    if (current.state == "approved" || current.state == "rejected") {
+                                        InfinityConnectPendingEnrollmentStore(context.applicationContext).clear()
                                     }
                                     current
                                 }
