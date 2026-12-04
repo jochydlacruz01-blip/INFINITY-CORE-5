@@ -128,6 +128,7 @@ internal fun InfinityGlassDashboard(
                     accent = themeAccent,
                     onHome = { dashboardScope.launch { dashboardScrollState.animateScrollTo(0) } },
                     onWork = { onWorkspaceChange(2) },
+                    onFiles = { onOpenWindow("files") },
                     onCreate = { onOpenWindow("notes") },
                     onGames = { onOpenWindow("apps") },
                     onAllApps = { onOpenWindow("apps") },
@@ -331,7 +332,7 @@ private fun GlassThemePicker(
 private fun GlassSidebar(
     sidebarWidth: androidx.compose.ui.unit.Dp,
     accent: Color,
-    onHome: () -> Unit, onWork: () -> Unit, onCreate: () -> Unit,
+    onHome: () -> Unit, onWork: () -> Unit, onFiles: () -> Unit, onCreate: () -> Unit,
     onGames: () -> Unit, onAllApps: () -> Unit,
     onSettings: () -> Unit, onAbout: () -> Unit, onPower: () -> Unit,
     onConnect: () -> Unit, onRemote: () -> Unit, onSpaces: () -> Unit,
@@ -353,7 +354,7 @@ private fun GlassSidebar(
         GlassSideItem("▣", "Escritorios", false, accent, onPower)
         GlassSideItem("⌁", "Conectar", false, accent, onConnect)
         GlassSideItem("◉", "Remoto · desactivado", false, accent, onRemote)
-        GlassSideAssetItem(R.drawable.archivos, "Archivos", false, accent, onWork)
+        GlassSideAssetItem(R.drawable.archivos, "Archivos", false, accent, onFiles)
         GlassSideItem("▦", "Espacios", false, accent, onSpaces)
         GlassSideItem("⬡", "Seguridad", false, accent, onSecurity)
         GlassSideItem("✧", "INFINITY AI", false, accent, onAi)
