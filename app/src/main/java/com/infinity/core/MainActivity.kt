@@ -375,6 +375,21 @@ private fun Infinity08App(resumeSignal: Int) {
     var controlSnapshot by remember { mutableStateOf(InfinityControlCenterSnapshot.unavailable()) }
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
     var contextMenuExpanded by remember { mutableStateOf(false) }
+
+    // Launch external Android apps for a result so returning from Mail, Calendar,
+    // the browser, or another native app restores the INFINITY desktop task.
+    var externalAppPending by rememberSaveable { mutableStateOf(false) }
+    val externalAppLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        externalAppPending = false
+        dashboardOpen = true
+        startOpen = false
+        orbitOpen = false
+        controlOpen = false
+        advancedOpen = false
+        contextMenuExpanded = false
+    }
     var desktopIconsVisible by remember(workspace) { mutableStateOf(prefs.getBoolean("desktop_icons_visible_workspace_$workspace", prefs.getBoolean("desktop_icons_visible", true))) }
     var desktopContextState by remember(workspace) {
         mutableStateOf(
@@ -1012,8 +1027,11 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             return
         }
         runCatching {
-            context.startActivity(launchIntent)
+            externalAppPending = true
+            externalAppLauncher.launch(launchIntent)
         }.onFailure {
+            externalAppPending = false
+            dashboardOpen = true
             android.widget.Toast.makeText(
                 context,
                 "No se pudo abrir la aplicación. Comprueba que siga instalada.",
@@ -1468,10 +1486,14 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                                     "video" -> Intent.createChooser(externalIntent, "Seleccionar vídeo")
                                     else -> externalIntent
                                 }
-                                context.startActivity(launchIntent)
+                                externalAppPending = true
+                                externalAppLauncher.launch(launchIntent)
                             } catch (_: ActivityNotFoundException) {
+                                externalAppPending = false
                                 Toast.makeText(context, "No hay una aplicación compatible instalada para esta función.", Toast.LENGTH_LONG).show()
                             } catch (_: Exception) {
+                                externalAppPending = false
+                                dashboardOpen = true
                                 Toast.makeText(context, "No se pudo abrir esta aplicación.", Toast.LENGTH_LONG).show()
                             }
                         } else {
