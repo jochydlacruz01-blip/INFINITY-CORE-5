@@ -619,14 +619,16 @@ internal fun BeyondLimitsReferenceDesktop(
                     }
                     // El selector vive en el área principal para que también sea accesible
                     // en móvil y tablet; cada espacio conserva su identidad y estado propios.
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 14.dp)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        GlassWorkspaceChip("PRINCIPAL", workspace == 1, accent) { onWorkspaceChange(1) }
-                        GlassWorkspaceChip("TRABAJO", workspace == 2, accent) { onWorkspaceChange(2) }
-                        GlassWorkspaceChip("PERSONAL", workspace == 3, accent) { onWorkspaceChange(3) }
+                    if (!wide) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 14.dp)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            GlassWorkspaceChip("PRINCIPAL", workspace == 1, accent) { onWorkspaceChange(1) }
+                            GlassWorkspaceChip("TRABAJO", workspace == 2, accent) { onWorkspaceChange(2) }
+                            GlassWorkspaceChip("PERSONAL", workspace == 3, accent) { onWorkspaceChange(3) }
+                        }
                     }
                     if (!wide) {
                         Column(
@@ -771,6 +773,42 @@ internal fun BeyondLimitsReferenceDesktop(
                                         }.padding(9.dp),
                                     color = white, fontSize = 9.sp
                                 )
+                            }
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
+                                .border(1.dp, line, RoundedCornerShape(17.dp)).padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Espacios de trabajo", color = white, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f))
+                                Text("$workspace / 3", color = accent, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(
+                                    Triple(1, "PRINCIPAL", listOf(Color(0xFF1C75B9), Color(0xFF152B66))),
+                                    Triple(2, "TRABAJO", listOf(Color(0xFF176F75), Color(0xFF142F48))),
+                                    Triple(3, "PERSONAL", listOf(Color(0xFF6D3A9C), Color(0xFF29214F)))
+                                ).forEach { (id, label, colors) ->
+                                    Column(
+                                        Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                                            .background(Brush.verticalGradient(colors))
+                                            .border(if (workspace == id) 1.5.dp else 1.dp,
+                                                if (workspace == id) accent else Color(0x665B86B4), RoundedCornerShape(9.dp))
+                                            .clickable { onWorkspaceChange(id) }.padding(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(Modifier.fillMaxWidth().height(35.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(Brush.linearGradient(listOf(Color(0x553FE0FF), Color(0x222D1D76))))) {
+                                            Text("∞", color = Color.White.copy(alpha = .85f), fontSize = 17.sp,
+                                                modifier = Modifier.align(Alignment.Center))
+                                        }
+                                        Text(label, color = Color.White, fontSize = 6.sp, fontWeight = FontWeight.Bold,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
                             }
                         }
                         GlassWeatherPanel(Modifier.fillMaxWidth(), accent)
