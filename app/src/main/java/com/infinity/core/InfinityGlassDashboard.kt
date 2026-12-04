@@ -374,11 +374,12 @@ internal fun BeyondLimitsReferenceDesktop(
         Triple("Acerca de", "ⓘ", "about")
     )
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF06142C))) {
-        val wide = maxWidth >= 900.dp
-        val tablet = maxWidth >= 600.dp
+        val desktopCanvasWidth = maxWidth
+        val wide = desktopCanvasWidth >= 900.dp
+        val tablet = desktopCanvasWidth >= 600.dp
         // Landscape phones have plenty of width but very limited vertical space.
         // Keep the reference desktop composition while compressing its vertical rhythm.
-        val compactLandscape = maxWidth >= 600.dp && maxHeight <= 480.dp
+        val compactLandscape = desktopCanvasWidth >= 600.dp && maxHeight <= 480.dp
         InfinityFuturisticScene(backgroundPreset = scenePreset, modifier = Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().background(Color(0x55030B1B))) {
             Row(
@@ -552,9 +553,9 @@ internal fun BeyondLimitsReferenceDesktop(
                     // On narrow landscape/tablet widths, four columns keep labels readable
                     // instead of compressing each app tile between the side rails.
                     val columns = when {
-                        wide && maxWidth >= 1200.dp -> 6
+                        wide && desktopCanvasWidth >= 1200.dp -> 6
                         wide -> 4
-                        compactLandscape && maxWidth >= 1050.dp -> 6
+                        compactLandscape && desktopCanvasWidth >= 1050.dp -> 6
                         compactLandscape || tablet -> 4
                         else -> 3
                     }
