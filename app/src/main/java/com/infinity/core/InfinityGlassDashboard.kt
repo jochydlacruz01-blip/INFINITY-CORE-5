@@ -344,6 +344,9 @@ internal fun BeyondLimitsReferenceDesktop(
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF06142C))) {
         val wide = maxWidth >= 900.dp
         val tablet = maxWidth >= 600.dp
+        // Landscape phones have plenty of width but very limited vertical space.
+        // Keep the reference desktop composition while compressing its vertical rhythm.
+        val compactLandscape = maxWidth >= 600.dp && maxHeight <= 480.dp
         InfinityFuturisticScene(backgroundPreset = scenePreset, modifier = Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().background(Color(0x55030B1B))) {
             Row(
@@ -419,12 +422,12 @@ internal fun BeyondLimitsReferenceDesktop(
                 }
                 Column(
                     Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
-                        .padding(horizontal = if (wide) 14.dp else 9.dp, vertical = 10.dp)
+                        .padding(horizontal = if (wide) 14.dp else 9.dp, vertical = if (compactLandscape) 4.dp else 10.dp)
                 ) {
                     if (!wide) {
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            horizontalArrangement = Arrangement.spacedBy(if (compactLandscape) 5.dp else 7.dp)
                         ) {
                             listOf("Inicio", "Trabajo", "Creación", "Juegos", "Apps", "Connect", "Ajustes").forEach { label ->
                                 Text(
@@ -437,15 +440,15 @@ internal fun BeyondLimitsReferenceDesktop(
                                             "Connect" -> onOpenWindow("connect")
                                             "Ajustes" -> onOpenWindow("settings")
                                         }
-                                    }.padding(10.dp),
-                                    color = white, fontSize = 10.sp
+                                    }.padding(horizontal = if (compactLandscape) 8.dp else 10.dp, vertical = if (compactLandscape) 7.dp else 10.dp),
+                                    color = white, fontSize = if (compactLandscape) 9.sp else 10.sp
                                 )
                             }
                         }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column {
-                            Text(clock, color = white, fontSize = if (wide) 42.sp else 30.sp,
+                            Text(clock, color = white, fontSize = if (wide) 42.sp else if (compactLandscape) 24.sp else 30.sp,
                                 fontWeight = FontWeight.Black)
                             Text(date, color = muted, fontSize = if (wide) 11.sp else 9.sp)
                         }
@@ -459,9 +462,9 @@ internal fun BeyondLimitsReferenceDesktop(
                         }
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(24.dp))
+                        Modifier.fillMaxWidth().padding(top = if (compactLandscape) 6.dp else 12.dp).clip(RoundedCornerShape(24.dp))
                             .background(panel).border(1.dp, line, RoundedCornerShape(24.dp))
-                            .clickable { onOpenWindow("apps") }.padding(12.dp),
+                            .clickable { onOpenWindow("apps") }.padding(if (compactLandscape) 8.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("⌕", color = accent, fontSize = 20.sp)
@@ -469,10 +472,10 @@ internal fun BeyondLimitsReferenceDesktop(
                             modifier = Modifier.padding(start = 10.dp).weight(1f))
                         Text("↵", color = white)
                     }
-                    val columns = if (wide) 6 else if (tablet) 4 else 3
+                    val columns = if (wide || compactLandscape) 6 else if (tablet) 4 else 3
                     apps.chunked(columns).forEach { group ->
                         Row(
-                            Modifier.fillMaxWidth().padding(top = 13.dp),
+                            Modifier.fillMaxWidth().padding(top = if (compactLandscape) 5.dp else 13.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             val emptyCells = columns - group.size
@@ -506,7 +509,7 @@ internal fun BeyondLimitsReferenceDesktop(
                                         else -> 0
                                     }
                                     Box(
-                                        Modifier.size(if (wide) 48.dp else 42.dp)
+                                        Modifier.size(if (wide) 48.dp else if (compactLandscape) 34.dp else 42.dp)
                                             .clip(RoundedCornerShape(14.dp))
                                             .background(Brush.linearGradient(
                                                 listOf(Color(0xFF147FD4), Color(0xFF5426B9))
@@ -518,13 +521,13 @@ internal fun BeyondLimitsReferenceDesktop(
                                             Image(
                                                 painter = painterResource(iconResource),
                                                 contentDescription = name,
-                                                modifier = Modifier.size(if (wide) 30.dp else 26.dp)
+                                                modifier = Modifier.size(if (wide) 30.dp else if (compactLandscape) 22.dp else 26.dp)
                                             )
                                         } else {
-                                            Text(glyph, color = white, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                            Text(glyph, color = white, fontSize = if (compactLandscape) 18.sp else 24.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
-                                    Text(name, color = white, fontSize = if (wide) 9.sp else 8.sp,
+                                    Text(name, color = white, fontSize = if (wide) 9.sp else if (compactLandscape) 7.sp else 8.sp,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
@@ -533,7 +536,7 @@ internal fun BeyondLimitsReferenceDesktop(
                             if (trailingSpace > 0f) Spacer(Modifier.weight(trailingSpace))
                         }
                     }
-                    if (!wide) {
+                    if (!wide && !compactLandscape) {
                         Column(
                             Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp))
                                 .background(panel).border(1.dp, line, RoundedCornerShape(16.dp)).padding(12.dp)
@@ -647,18 +650,18 @@ internal fun BeyondLimitsReferenceDesktop(
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (compactLandscape) 3.dp else 7.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
                     Modifier.clip(RoundedCornerShape(22.dp)).background(panel)
                         .border(1.dp, line, RoundedCornerShape(22.dp))
-                        .padding(horizontal = 18.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(17.dp), verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = if (compactLandscape) 12.dp else 18.dp, vertical = if (compactLandscape) 5.dp else 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (compactLandscape) 11.dp else 17.dp), verticalAlignment = Alignment.CenterVertically
                 ) {
                     listOf("▦", "▰", "∞", "▣", "⚙", "⬡", "◉").forEachIndexed { index, glyph ->
                         Text(
-                            glyph, color = if (index == 2) accent else white, fontSize = 19.sp,
+                            glyph, color = if (index == 2) accent else white, fontSize = if (compactLandscape) 16.sp else 19.sp,
                             modifier = Modifier.clickable {
                                 when (index) {
                                     0 -> startMenuOpen.value = !startMenuOpen.value
@@ -724,7 +727,8 @@ internal fun BeyondLimitsReferenceDesktop(
             }
         }
         Box(
-            Modifier.align(Alignment.BottomEnd).padding(10.dp).clip(RoundedCornerShape(20.dp))
+            Modifier.align(if (compactLandscape) Alignment.TopEnd else Alignment.BottomEnd)
+                .padding(10.dp).clip(RoundedCornerShape(20.dp))
                 .background(panel).border(1.dp, line, RoundedCornerShape(20.dp))
                 .clickable { onOpenWindow("connect") }.padding(horizontal = 13.dp, vertical = 8.dp)
         ) {
