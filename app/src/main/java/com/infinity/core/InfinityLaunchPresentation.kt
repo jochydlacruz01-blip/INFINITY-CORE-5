@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,17 +68,23 @@ internal fun InfinityLaunchPresentation(content: @Composable () -> Unit) {
             verticalArrangement = Arrangement.Center
         ) {
             Canvas(Modifier.size(190.dp)) {
+                val factor = size.minDimension / 108f
+                val offsetX = (size.width - 108f * factor) / 2f
+                val offsetY = (size.height - 108f * factor) / 2f
+                fun x(value: Float) = offsetX + value * factor
+                fun y(value: Float) = offsetY + value * factor
+
                 val left = Path().apply {
-                    moveTo(54f, 54f)
-                    cubicTo(42f, 36f, 32f, 28f, 22f, 34f)
-                    cubicTo(10f, 41f, 12f, 58f, 22f, 68f)
-                    cubicTo(33f, 78f, 43f, 68f, 54f, 54f)
+                    moveTo(x(54f), y(54f))
+                    cubicTo(x(42f), y(36f), x(32f), y(28f), x(22f), y(34f))
+                    cubicTo(x(10f), y(41f), x(12f), y(58f), x(22f), y(68f))
+                    cubicTo(x(33f), y(78f), x(43f), y(68f), x(54f), y(54f))
                 }
                 val right = Path().apply {
-                    moveTo(54f, 54f)
-                    cubicTo(65f, 40f, 75f, 30f, 86f, 36f)
-                    cubicTo(98f, 43f, 96f, 60f, 86f, 68f)
-                    cubicTo(75f, 78f, 65f, 68f, 54f, 54f)
+                    moveTo(x(54f), y(54f))
+                    cubicTo(x(65f), y(40f), x(75f), y(30f), x(86f), y(36f))
+                    cubicTo(x(98f), y(43f), x(96f), y(60f), x(86f), y(68f))
+                    cubicTo(x(75f), y(78f), x(65f), y(68f), x(54f), y(54f))
                 }
                 val leftMeasure = PathMeasure().apply { setPath(left, false) }
                 val rightMeasure = PathMeasure().apply { setPath(right, false) }
@@ -88,9 +93,6 @@ internal fun InfinityLaunchPresentation(content: @Composable () -> Unit) {
                 leftMeasure.getSegment(0f, leftMeasure.length * progress, leftSegment, true)
                 rightMeasure.getSegment(0f, rightMeasure.length * progress, rightSegment, true)
 
-                val factor = size.minDimension / 108f
-                val offsetX = (size.width - 108f * factor) / 2f
-                val offsetY = (size.height - 108f * factor) / 2f
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(Color(0x5540DFFF), Color(0x229D5CFF), Color.Transparent),
@@ -100,22 +102,16 @@ internal fun InfinityLaunchPresentation(content: @Composable () -> Unit) {
                     radius = size.minDimension * 0.49f,
                     center = center
                 )
-                scale(factor, pivot = Offset.Zero) {
-                    val dx = offsetX / factor
-                    val dy = offsetY / factor
-                    drawContext.transform.translate(dx, dy)
-                    drawPath(
-                        leftSegment,
-                        color = Color(0xFF24D9FF),
-                        style = Stroke(width = 7.5f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-                    )
-                    drawPath(
-                        rightSegment,
-                        color = Color(0xFFA45CFF),
-                        style = Stroke(width = 7.5f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-                    )
-                    drawContext.transform.translate(-dx, -dy)
-                }
+                drawPath(
+                    leftSegment,
+                    color = Color(0xFF24D9FF),
+                    style = Stroke(width = 7.5f * factor, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                )
+                drawPath(
+                    rightSegment,
+                    color = Color(0xFFA45CFF),
+                    style = Stroke(width = 7.5f * factor, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
+                )
             }
             Spacer(Modifier.height(22.dp))
             Text(
