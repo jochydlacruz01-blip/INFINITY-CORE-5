@@ -30,6 +30,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import java.util.Locale
 import java.util.Date
 import java.text.SimpleDateFormat
@@ -308,6 +310,8 @@ internal fun BeyondLimitsReferenceDesktop(
     val white = Color(0xFFF5F8FF)
     val muted = Color(0xFFB8C8E3)
     val telemetry = rememberOrbitSystemSnapshot()
+    // The Start menu is an explicit user surface, not a permanently visible overlay.
+    val startMenuOpen = remember { mutableStateOf(false) }
     val now = produceState(initialValue = Date()) {
         while (true) {
             value = Date()
@@ -646,7 +650,7 @@ internal fun BeyondLimitsReferenceDesktop(
                             glyph, color = if (index == 2) accent else white, fontSize = 19.sp,
                             modifier = Modifier.clickable {
                                 when (index) {
-                                    0 -> onShowDesktop()
+                                    0 -> startMenuOpen.value = !startMenuOpen.value
                                     1 -> onOpenWindow("files")
                                     2 -> onShowDesktop()
                                     3 -> onOpenWindow("connect")
@@ -660,7 +664,7 @@ internal fun BeyondLimitsReferenceDesktop(
                 }
             }
         }
-        if (wide) {
+        if (wide && startMenuOpen.value) {
             Column(
                 Modifier.align(Alignment.BottomStart).padding(start = 158.dp, bottom = 62.dp)
                     .width(278.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xF0081832))
