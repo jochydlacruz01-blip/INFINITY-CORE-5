@@ -253,7 +253,7 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val CHECKPOINT_KEY_ALIAS = "infinity-connect-enrollment-checkpoint-aes-v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val AAD_VERSION = "INFINITY-CONNECT-CHECKPOINT-V1"
+        private const val AAD_VERSION = "INFINITY-CONNECT-CHECKPOINT-V2"
         private const val GCM_IV_BYTES = 12
         private const val GCM_TAG_BYTES = 128
         private const val MAX_SUBMISSION_BYTES = 32 * 1024
