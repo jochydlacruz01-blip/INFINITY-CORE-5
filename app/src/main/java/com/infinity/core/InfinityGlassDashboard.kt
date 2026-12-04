@@ -943,7 +943,7 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
             Text("Tu centro de operaciones", color = GlassText, fontSize = if (compact) 17.sp else 22.sp,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("Un entorno. Todos tus dispositivos.", color = GlassMuted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("CLIMA · DATOS NO DISPONIBLES", color = GlassMuted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("SANTO DOMINGO  ·  REPÚBLICA DOMINICANA", color = GlassMuted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         val clockNow = produceState(initialValue = Date()) {
             while (true) {
