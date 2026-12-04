@@ -43,7 +43,20 @@ internal class InfinityConnectEnrollmentResumeWorker(
             // Check durable server state before attempting POST so a lost response never
             // causes a replay to be mistaken for a new enrollment.
             var status = readStatus(record, tls)
-            if (record.stage == InfinityConnectPendingEnrollment.Stage.SUBMITTING && status == null) {
+            if (status == null &&
+                record.stage == InfinityConnectPendingEnrollment.Stage.SUBMITTING &&
+                record.challengeExpiresAtEpochMillis <= System.currentTimeMillis()) {
+                // Keep polling the exact request ID: the foreground POST may have reached
+                // Windows just before interruption even though its response was lost.
+                // Never replay an expired one-time challenge.
+                return Result.retry()
+            }
+            if (infinityMaySubmitEnrollmentChallenge(
+                    record.stage,
+                    serverRequestFound = status != null,
+                    challengeExpiresAtEpochMillis = record.challengeExpiresAtEpochMillis,
+                    nowMillis = System.currentTimeMillis()
+                )) {
                 val submit = open(record.enrollmentBaseUrl, "/v1/enrollment/requests", tls)
                 try {
                     submit.requestMethod = "POST"
@@ -72,9 +85,9 @@ internal class InfinityConnectEnrollmentResumeWorker(
                 } finally {
                     submit.disconnect()
                 }
-                status = readStatus(record, tls) ?: return Result.failure()
+                status = readStatus(record, tls) ?: return Result.retry()
             }
-            if (status == null) return Result.failure()
+            if (status == null) return Result.retry()
             if (record.stage == InfinityConnectPendingEnrollment.Stage.SUBMITTING &&
                 !store.updatePreservingEncryptedSubmission(
                     record.copy(stage = InfinityConnectPendingEnrollment.Stage.PENDING)
