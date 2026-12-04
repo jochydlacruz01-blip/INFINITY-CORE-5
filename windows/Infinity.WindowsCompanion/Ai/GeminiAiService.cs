@@ -37,7 +37,7 @@ public sealed class GeminiAiService
                 !(char.IsAsciiLetterOrDigit(character) || character is '-' or '_' or '.')))
             throw new InvalidOperationException("The configured Gemini model name is invalid.");
 
-        var requestUri = new Uri(Endpoint, $"{Uri.EscapeDataString(model)}:generateContent");
+        var requestUri = new Uri($"{Endpoint}{Uri.EscapeDataString(model)}:generateContent");
         using var request = new HttpRequestMessage(HttpMethod.Post, requestUri);
         request.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey);
         request.Headers.Accept.ParseAdd("application/json");
