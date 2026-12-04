@@ -3495,6 +3495,7 @@ private fun openInfinityWindow(
         "files" to "Explorador de archivos",
         "notes" to "Notas rápidas",
         "apps" to "Aplicaciones instaladas",
+        "tools" to "Herramientas INFINITY",
         "connect" to "INFINITY CONNECT",
         "settings" to "Preferencias",
         "about" to "Acerca de INFINITY"
@@ -4327,6 +4328,58 @@ private fun Infinity08Window(
                                 HorizontalDivider(color = Color.Gray.copy(.18f))
                             }
                         }
+                    }
+                }
+                "tools" -> {
+                    var firstValue by remember(win.id) { mutableStateOf("") }
+                    var secondValue by remember(win.id) { mutableStateOf("") }
+                    var operation by remember(win.id) { mutableStateOf("+") }
+                    var result by remember(win.id) { mutableStateOf<String?>(null) }
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("HERRAMIENTAS INFINITY", color = accent, fontWeight = FontWeight.Black, fontSize = 17.sp)
+                        Text("Calculadora básica", color = foreground, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(
+                            value = firstValue, onValueChange = { firstValue = it; result = null },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("Primer valor") }, placeholder = { Text("Ej. 125.50") }
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("+", "−", "×", "÷").forEach { symbol ->
+                                FilterChip(selected = operation == symbol, onClick = { operation = symbol; result = null },
+                                    label = { Text(symbol) })
+                            }
+                        }
+                        OutlinedTextField(
+                            value = secondValue, onValueChange = { secondValue = it; result = null },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("Segundo valor") }, placeholder = { Text("Ej. 24") }
+                        )
+                        Button(onClick = {
+                            val a = firstValue.trim().replace(',', '.').toDoubleOrNull()
+                            val b = secondValue.trim().replace(',', '.').toDoubleOrNull()
+                            result = when {
+                                a == null || b == null -> "Introduce dos números válidos."
+                                operation == "÷" && b == 0.0 -> "No se puede dividir entre cero."
+                                else -> {
+                                    val value = when (operation) {
+                                        "+" -> a + b
+                                        "−" -> a - b
+                                        "×" -> a * b
+                                        else -> a / b
+                                    }
+                                    value.toBigDecimal().stripTrailingZeros().toPlainString()
+                                }
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("CALCULAR") }
+                        result?.let {
+                            Text("Resultado", color = accent, fontWeight = FontWeight.Bold)
+                            Text(it, color = foreground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text("Más utilidades se incorporarán aquí como herramientas independientes, no como accesos duplicados.",
+                            color = foreground.copy(alpha = .65f), fontSize = 11.sp)
                     }
                 }
                 "connect" -> InfinityConnectPanel()
