@@ -715,12 +715,27 @@ internal fun BeyondLimitsReferenceDesktop(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(panel)
                                 .border(1.dp, line, RoundedCornerShape(17.dp)).padding(12.dp)
                         ) {
+                            val network = rememberInfinityNetworkSnapshot()
                             Text("◉  CONEXIÓN PRIVADA", color = accent, fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold)
-                            Text("VPN / Tailscale", color = white, fontSize = 10.sp,
+                            Text("Estado de red del dispositivo", color = white, fontSize = 10.sp,
                                 modifier = Modifier.padding(top = 7.dp))
-                            Text("Estado no verificado desde el escritorio. No se muestra como conectada hasta recibir confirmación real.",
-                                color = muted, fontSize = 8.sp, modifier = Modifier.padding(top = 5.dp))
+                            Text(network.summary, color = muted, fontSize = 8.sp,
+                                modifier = Modifier.padding(top = 5.dp))
+                            Row(Modifier.fillMaxWidth().padding(top = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text("Internet", color = muted, fontSize = 8.sp, modifier = Modifier.weight(1f))
+                                Text(network.internetLabel, color = if (network.validated) GlassGreen else Color(0xFFFFC875),
+                                    fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Row(Modifier.fillMaxWidth().padding(top = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text("VPN del sistema", color = muted, fontSize = 8.sp, modifier = Modifier.weight(1f))
+                                Text(network.vpnLabel, color = if (network.vpnActive) GlassGreen else muted,
+                                    fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Text("La VPN activa no confirma por sí sola un emparejamiento Tailscale/CONNECT.",
+                                color = muted, fontSize = 7.sp, modifier = Modifier.padding(top = 6.dp))
                             Text("Escritorio remoto: DESACTIVADO", color = Color(0xFFFFC875),
                                 fontSize = 8.sp, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(top = 7.dp))
