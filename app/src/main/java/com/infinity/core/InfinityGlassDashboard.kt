@@ -350,6 +350,7 @@ internal fun BeyondLimitsReferenceDesktop(
     val date = SimpleDateFormat("EEEE, d 'de' MMMM 'de' yyyy", Locale("es", "DO"))
         .format(now).replaceFirstChar { it.uppercase(Locale("es", "DO")) }
     val searchText = remember { mutableStateOf("") }
+    val selectedCategory = remember { mutableStateOf("Todas") }
     val desktopScrollState = rememberScrollState()
     val desktopScope = rememberCoroutineScope()
     // Cada acceso representa una función distinta. Las categorías y los espacios
@@ -375,6 +376,14 @@ internal fun BeyondLimitsReferenceDesktop(
         Triple("Configuración", "⚙", "settings"),
         Triple("Acerca de", "ⓘ", "about")
     )
+    val categoryForAction: (String) -> String = { action ->
+        when (action) {
+            "connect" -> "Conexión"
+            "tools", "calendar", "mail", "browser", "files", "notes" -> "Productividad"
+            "photos", "music", "video", "playstore" -> "Multimedia"
+            else -> "Sistema"
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF06142C))) {
         val desktopCanvasWidth = maxWidth
         val wide = desktopCanvasWidth >= 900.dp
@@ -486,18 +495,39 @@ internal fun BeyondLimitsReferenceDesktop(
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column {
-                            Text(clock, color = white, fontSize = if (wide) 42.sp else if (compactLandscape) 24.sp else 30.sp,
-                                fontWeight = FontWeight.Black)
-                            Text(date, color = muted, fontSize = if (wide) 11.sp else 9.sp)
-                        }
-                        if (wide) {
-                            Box(Modifier.padding(horizontal = 18.dp).width(1.dp).height(48.dp).background(line))
-                            Column {
-                                Text("Conecta. Trabaja. Disfruta.", color = white, fontSize = 20.sp,
-                                    fontWeight = FontWeight.Bold)
-                                Text("Todo en un solo lugar.", color = muted, fontSize = 14.sp)
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = if (compactLandscape) 3.dp else 10.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Brush.linearGradient(listOf(
+                                Color(0xE91B4771), Color(0xD9172851), Color(0xD90B1732)
+                            )))
+                            .border(1.dp, accent.copy(alpha = .72f), RoundedCornerShape(24.dp))
+                            .padding(horizontal = if (wide) 20.dp else 14.dp,
+                                vertical = if (compactLandscape) 8.dp else if (wide) 17.dp else 13.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("PROJECT INFINITY  /  BEYOND LIMITS", color = accent,
+                                    fontSize = if (compactLandscape) 7.sp else 8.sp,
+                                    fontWeight = FontWeight.Black, letterSpacing = 1.4.sp)
+                                Text("Conecta. Trabaja. Disfruta.", color = white,
+                                    fontSize = if (wide) 23.sp else if (compactLandscape) 13.sp else 17.sp,
+                                    fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Todo tu mundo digital en un solo lugar.", color = muted,
+                                    fontSize = if (wide) 10.sp else 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(when (workspace) { 2 -> "ESPACIO DE TRABAJO"; 3 -> "ESPACIO PERSONAL"; else -> "ESCRITORIO PRINCIPAL" },
+                                    color = accent, fontSize = 7.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(top = 2.dp))
+                            }
+                            Column(horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(clock, color = white,
+                                    fontSize = if (wide) 39.sp else if (compactLandscape) 19.sp else 25.sp,
+                                    fontWeight = FontWeight.Black)
+                                Text(date, color = muted, fontSize = if (wide) 9.sp else 7.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("●  SISTEMA ACTIVO", color = Color(0xFF68E7B0),
+                                    fontSize = 7.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -527,6 +557,19 @@ internal fun BeyondLimitsReferenceDesktop(
                             Text("⌕", color = white)
                         }
                     }
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = if (compactLandscape) 7.dp else 12.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf("Todas", "Productividad", "Multimedia", "Sistema", "Conexión").forEach { category ->
+                            GlassWorkspaceChip(category.uppercase(Locale("es", "DO")),
+                                selectedCategory.value == category, accent) {
+                                selectedCategory.value = category
+                            }
+                        }
+                    }
                     // En pantallas compactas, clima e INFINITY AI aparecen en la primera
                     // sección del escritorio; no quedan enterrados después del catálogo.
                     if (!wide) {
@@ -549,8 +592,11 @@ internal fun BeyondLimitsReferenceDesktop(
                         }
                     }
                     val visibleApps = apps.filter { app ->
-                        app.first.contains(searchText.value.trim(), ignoreCase = true) ||
+                        val matchesSearch = app.first.contains(searchText.value.trim(), ignoreCase = true) ||
                             app.third.contains(searchText.value.trim(), ignoreCase = true)
+                        val matchesCategory = selectedCategory.value == "Todas" ||
+                            categoryForAction(app.third) == selectedCategory.value
+                        matchesSearch && matchesCategory
                     }
                     Row(
                         Modifier.fillMaxWidth().padding(top = if (compactLandscape) 7.dp else 16.dp),
@@ -585,9 +631,14 @@ internal fun BeyondLimitsReferenceDesktop(
                             if (leadingSpace > 0f) Spacer(Modifier.weight(leadingSpace))
                             group.forEach { (name, glyph, action) ->
                                 Column(
-                                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0x3320395C))
-                                        .border(1.dp, Color(0x554E9DD5), RoundedCornerShape(12.dp))
+                                    Modifier.weight(1f)
+                                        .heightIn(min = if (wide) 112.dp else if (compactLandscape) 76.dp else 94.dp)
+                                        .clip(RoundedCornerShape(17.dp))
+                                        .background(Brush.linearGradient(listOf(
+                                            Color(0xCC173B60), Color(0xAA182B50), Color(0x99202A48)
+                                        )))
+                                        .border(1.dp, if (wide) accent.copy(alpha = .48f) else Color(0x6658A8D8),
+                                            RoundedCornerShape(17.dp))
                                         .clickable(role = Role.Button) {
                                             when (action) {
                                                 "files", "connect", "notes", "apps", "settings", "about", "tools",
@@ -599,8 +650,9 @@ internal fun BeyondLimitsReferenceDesktop(
                                                 "spaces" -> onWorkspaceChange(if (workspace >= 3) 1 else workspace + 1)
                                                 "desktop" -> onShowDesktop()
                                             }
-                                        }.padding(vertical = 5.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                                        }.padding(vertical = if (compactLandscape) 5.dp else 9.dp, horizontal = 3.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     val iconResource = when (action) {
                                         "files" -> R.drawable.archivos
@@ -624,8 +676,8 @@ internal fun BeyondLimitsReferenceDesktop(
                                         else -> listOf(Color(0xFF147FD4), Color(0xFF5426B9))
                                     }
                                     Box(
-                                        Modifier.size(if (wide) 54.dp else if (compactLandscape) 34.dp else 42.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                        Modifier.size(if (wide) 60.dp else if (compactLandscape) 36.dp else 48.dp)
+                                            .clip(RoundedCornerShape(16.dp))
                                             .background(Brush.linearGradient(iconGradient))
                                             .border(1.dp, Color(0x9958DFFF), RoundedCornerShape(14.dp)),
                                         contentAlignment = Alignment.Center
@@ -634,14 +686,14 @@ internal fun BeyondLimitsReferenceDesktop(
                                             Image(
                                                 painter = painterResource(iconResource),
                                                 contentDescription = name,
-                                                modifier = Modifier.size(if (wide) 30.dp else if (compactLandscape) 22.dp else 26.dp)
+                                                modifier = Modifier.size(if (wide) 35.dp else if (compactLandscape) 23.dp else 30.dp)
                                             )
                                         } else {
-                                            Text(glyph, color = white, fontSize = if (compactLandscape) 18.sp else 24.sp, fontWeight = FontWeight.Bold)
+                                            Text(glyph, color = white, fontSize = if (compactLandscape) 19.sp else 27.sp, fontWeight = FontWeight.Bold)
                                         }
                                     }
-                                    Text(name, color = white, fontSize = if (wide) 9.sp else if (compactLandscape) 7.sp else 8.sp,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    Text(name, color = white, fontSize = if (wide) 10.sp else if (compactLandscape) 7.sp else 9.sp,
+                                        fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                 }
                             }
