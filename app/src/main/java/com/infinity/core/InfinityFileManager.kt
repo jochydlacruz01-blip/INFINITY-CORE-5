@@ -388,31 +388,55 @@ internal fun InfinityFileManager(
         }
     }
 
+    val navigationPlaces = listOf(
+        "Inicio", "Escritorio", "Documentos", "Descargas", "Imágenes",
+        "Música", "Vídeos", "Almacenamiento interno", "Unidades y dispositivos"
+    )
+    val navigateToPlace: (String) -> Unit = { place ->
+        if (place == "Inicio" && rootUri != null) {
+            currentId = rootDocumentId
+            folderIds = listOfNotNull(rootDocumentId)
+            folderPath = listOf("Inicio")
+            selected = emptySet()
+        } else {
+            message = "Selecciona la ubicación de " + place + " en el selector seguro de Android."
+            onChooseFolder()
+        }
+    }
+
     Row(Modifier.fillMaxSize().background(Color(0xFF0B1220))) {
-        Column(Modifier.width(when {
-            screenWidth < 400 -> 80.dp
-            screenWidth < 600 -> 104.dp
-            else -> 150.dp
-        }).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 6.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("INFINITY", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
-            Text("NAVEGACIÓN", color = Color(0xFF8FA6BF), fontSize = 9.sp)
-            listOf("Inicio", "Escritorio", "Documentos", "Descargas", "Imágenes", "Música", "Vídeos", "Almacenamiento interno", "Unidades y dispositivos").forEach { place ->
-                TextButton(onClick = {
-                    if (place == "Inicio" && rootUri != null) {
-                        currentId = rootDocumentId
-                        folderIds = listOfNotNull(rootDocumentId)
-                        folderPath = listOf("Inicio")
-                        selected = emptySet()
-                    } else {
-                        message = "Selecciona la ubicación de " + place + " en el selector seguro de Android."
-                        onChooseFolder()
+        if (screenWidth >= 600) {
+            Column(Modifier.width(150.dp).fillMaxHeight().verticalScroll(rememberScrollState())
+                .padding(start = 6.dp, top = 14.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("INFINITY", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                Text("NAVEGACIÓN", color = Color(0xFF8FA6BF), fontSize = 9.sp)
+                navigationPlaces.forEach { place ->
+                    TextButton(onClick = { navigateToPlace(place) },
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 4.dp)) {
+                        Text(place, color = if (place == "Inicio" && folderIds.size == 1) accent else Color(0xFFD7E2EF),
+                            fontSize = 10.sp, maxLines = 2)
                     }
-                }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 5.dp, vertical = 4.dp)) {
-                    Text(place, color = if (place == "Inicio" && folderIds.size == 1) accent else Color(0xFFD7E2EF), fontSize = if (screenWidth < 400) 8.sp else if (screenWidth < 600) 9.sp else 10.sp, maxLines = 2)
                 }
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(10.dp)) {
+        if (screenWidth < 600) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                navigationPlaces.forEach { place ->
+                    TextButton(onClick = { navigateToPlace(place) },
+                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 3.dp)) {
+                        Text(place, color = if (place == "Inicio" && folderIds.size == 1) accent else Color(0xFFD7E2EF),
+                            fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("INFINITY FILE MANAGER", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
