@@ -993,21 +993,24 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             val density = LocalDensity.current
             // The measured Dock top is authoritative; use a conservative estimate for frame one.
             var dockSafeBottom by remember(maxW, maxH, futuristicDesktop, iconPack, taskbarStyle, dockVisible, dockPosition) {
-                val reservedHeight = if (fluentTaskbar) 88f
-                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack, maxH.value)
+                val reservedHeight = infinityDockReservedHeightDp(
+                    maxW.value, futuristicDesktop, iconPack, maxH.value, fluentTaskbar
+                )
                 mutableFloatStateOf(
                     if (dockVisible && dockPosition == InfinityDockPosition.BOTTOM) (maxH.value - reservedHeight).coerceAtLeast(0f)
                     else maxH.value
                 )
             }
             var dockSafeTop by remember(maxW, maxH, dockVisible, dockPosition, futuristicDesktop, iconPack, taskbarStyle) {
-                val reservedHeight = if (fluentTaskbar) 88f
-                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack, maxH.value)
+                val reservedHeight = infinityDockReservedHeightDp(
+                    maxW.value, futuristicDesktop, iconPack, maxH.value, fluentTaskbar
+                )
                 mutableFloatStateOf(if (dockVisible && dockPosition == InfinityDockPosition.TOP) reservedHeight else 0f)
             }
             LaunchedEffect(dockVisible, dockPosition, maxH, maxW, futuristicDesktop, iconPack, taskbarStyle) {
-                val reservedHeight = if (fluentTaskbar) 88f
-                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack, maxH.value)
+                val reservedHeight = infinityDockReservedHeightDp(
+                    maxW.value, futuristicDesktop, iconPack, maxH.value, fluentTaskbar
+                )
                 dockSafeTop = if (dockVisible && dockPosition == InfinityDockPosition.TOP) reservedHeight else 0f
                 dockSafeBottom = if (dockVisible && dockPosition == InfinityDockPosition.BOTTOM) {
                     (maxH.value - reservedHeight).coerceAtLeast(dockSafeTop)
@@ -1186,46 +1189,31 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                 )
                 Spacer(Modifier.height(9.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    (1..3).forEach { targetWorkspace ->
-                        val selected = workspace == targetWorkspace
-                        Box(
-                            Modifier
-                                .widthIn(min = 48.dp)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (selected) accent.copy(alpha = .20f)
-                                    else Color(0x55101D30)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (selected) accent.copy(alpha = .72f)
-                                    else Color.White.copy(alpha = .14f),
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .selectable(selected = selected, role = Role.RadioButton) {
-                                    switchWorkspace(targetWorkspace)
-                                }
-                                .semantics { contentDescription = infinityWorkspaceAccessibilityLabel(targetWorkspace) }
-                                .testTag("infinity-workspace-selector-$targetWorkspace")
-                                .padding(horizontal = 11.dp, vertical = 7.dp)
-                        ) {
-                            Text(
-                                "0$targetWorkspace",
-                                color = if (selected) accent else Color.White.copy(alpha = .76f),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accent.copy(alpha = .16f))
+                            .border(1.dp, accent.copy(alpha = .48f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            infinityWorkspaceDisplayName(workspace).uppercase(Locale.ROOT),
+                            color = accent,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            maxLines = 1
+                        )
                     }
                     Text(
-                        "ESPACIOS",
+                        "DESLIZA PARA CAMBIAR DE ESPACIO",
                         color = InfinityMuted,
                         fontSize = 8.sp,
-                        letterSpacing = 1.sp
+                        letterSpacing = .7.sp,
+                        maxLines = 1
                     )
                 }
             }
@@ -1384,18 +1372,21 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     },
                     onOpenOrbit = {
                         orbitOpen = true
+                        dashboardOpen = false
                         startOpen = false
                         controlOpen = false
                         advancedOpen = false
                     },
                     onOpenAdvanced = {
                         advancedOpen = true
+                        dashboardOpen = false
                         startOpen = false
                         orbitOpen = false
                         controlOpen = false
                     },
                     onOpenControl = {
                         controlOpen = true
+                        dashboardOpen = false
                         startOpen = false
                         orbitOpen = false
                         advancedOpen = false
@@ -1948,12 +1939,14 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                 DockAction(if (futuristicDesktop && maxW >= 600.dp) "⬡" else "☷", "CONTROL", Color(0xFFFFC27A), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = controlOpen) {
                     controlOpen = !controlOpen
                     if (controlOpen) controlMode = "personalization"
+                    dashboardOpen = false
                     startOpen = false
                     orbitOpen = false
                     advancedOpen = false
                 }
 DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED", accent, iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = advancedOpen) {
     advancedOpen = !advancedOpen
+    dashboardOpen = false
     startOpen = false
     orbitOpen = false
     controlOpen = false

@@ -21,6 +21,9 @@ class InfinityDockResponsivePolicyTest {
         assertEquals(64f, infinityDockReservedHeightDp(1099f, false, "windows11", 419f), 0f)
         assertEquals(112f, infinityDockReservedHeightDp(915f, true, "infinity", 420f), 0f)
         assertEquals(112f, infinityDockReservedHeightDp(1200f, true, "infinity", 380f), 0f)
+        assertEquals(64f, infinityDockReservedHeightDp(915f, true, "infinity", 412f, fluentTaskbar = true), 0f)
+        assertEquals(88f, infinityDockReservedHeightDp(915f, true, "infinity", 420f, fluentTaskbar = true), 0f)
+        assertEquals(88f, infinityDockReservedHeightDp(1440f, true, "infinity", 900f, fluentTaskbar = true), 0f)
     }
 
     @Test fun startPanelBottomTracksTheMeasuredDockAcrossAdaptiveLayouts() {

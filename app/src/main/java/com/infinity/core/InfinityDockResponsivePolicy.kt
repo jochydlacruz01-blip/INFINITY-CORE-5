@@ -12,10 +12,12 @@ internal fun infinityDockReservedHeightDp(
     viewportWidthDp: Float,
     futuristicDesktop: Boolean,
     iconPack: String,
-    viewportHeightDp: Float = Float.NaN
+    viewportHeightDp: Float = Float.NaN,
+    fluentTaskbar: Boolean = false
 ): Float = when {
     viewportWidthDp.isFinite() && viewportHeightDp.isFinite() &&
         viewportWidthDp in 600f..<1100f && viewportHeightDp < 420f -> 64f
+    fluentTaskbar -> 88f
     viewportWidthDp >= 600f && futuristicDesktop -> 112f
     iconPack == "windows11" -> 74f
     viewportWidthDp < 600f -> 84f
