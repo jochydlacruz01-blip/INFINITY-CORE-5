@@ -31,6 +31,21 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+private fun readInfinityDocumentFlags(resolver: android.content.ContentResolver, uri: Uri): Long? {
+    val cursor = resolver.query(
+        uri,
+        arrayOf(DocumentsContract.Document.COLUMN_FLAGS),
+        null,
+        null,
+        null
+    ) ?: throw IllegalStateException("El proveedor no permitió verificar las capacidades del elemento.")
+    return cursor.use {
+        check(it.moveToFirst()) { "El proveedor no devolvió los permisos del elemento." }
+        val flagsColumn = it.getColumnIndex(DocumentsContract.Document.COLUMN_FLAGS)
+        if (flagsColumn < 0 || it.isNull(flagsColumn)) null else it.getLong(flagsColumn)
+    }
+}
+
 internal data class InfinityFileEntry(
     val id: String,
     val name: String,
@@ -330,6 +345,10 @@ internal fun InfinityFileManager(
                     targets.forEach { id ->
                         try {
                             val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                            val flags = readInfinityDocumentFlags(resolver, uri)
+                            check(infinitySupportsDocumentFlag(flags, DocumentsContract.Document.FLAG_SUPPORTS_DELETE.toLong())) {
+                                "El proveedor no permite eliminar este elemento."
+                            }
                             check(DocumentsContract.deleteDocument(resolver, uri)) {
                                 "El proveedor no confirmó la eliminación."
                             }
@@ -364,31 +383,70 @@ internal fun InfinityFileManager(
         }
     }
 
+    val navigationPlaces = listOf(
+        "Inicio", "Escritorio", "Documentos", "Descargas", "Imágenes",
+        "Música", "Vídeos", "Almacenamiento interno", "Unidades y dispositivos"
+    )
+    val navigateToPlace: (String) -> Unit = { place ->
+        if (place == "Inicio" && rootUri != null) {
+            currentId = rootDocumentId
+            folderIds = listOfNotNull(rootDocumentId)
+            folderPath = listOf("Inicio")
+            selected = emptySet()
+        } else {
+            message = "Selecciona la ubicación de " + place + " en el selector seguro de Android."
+            onChooseFolder()
+        }
+    }
+
     Row(Modifier.fillMaxSize().background(Color(0xFF0B1220))) {
-        Column(Modifier.width(when {
-            screenWidth < 400 -> 80.dp
-            screenWidth < 600 -> 104.dp
-            else -> 150.dp
-        }).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 6.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("INFINITY", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
-            Text("NAVEGACIÓN", color = Color(0xFF8FA6BF), fontSize = 9.sp)
-            listOf("Inicio", "Escritorio", "Documentos", "Descargas", "Imágenes", "Música", "Vídeos", "Almacenamiento interno", "Unidades y dispositivos").forEach { place ->
-                TextButton(onClick = {
-                    if (place == "Inicio" && rootUri != null) {
-                        currentId = rootDocumentId
-                        folderIds = listOfNotNull(rootDocumentId)
-                        folderPath = listOf("Inicio")
-                        selected = emptySet()
-                    } else {
-                        message = "Selecciona la ubicación de " + place + " en el selector seguro de Android."
-                        onChooseFolder()
+        if (screenWidth >= 600) {
+            Column(
+                Modifier.width(150.dp).fillMaxHeight().verticalScroll(rememberScrollState())
+                    .padding(start = 6.dp, top = 14.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text("INFINITY", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                Text("NAVEGACIÓN", color = Color(0xFF8FA6BF), fontSize = 9.sp)
+                navigationPlaces.forEach { place ->
+                    TextButton(
+                        onClick = { navigateToPlace(place) },
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            place,
+                            color = if (place == "Inicio" && folderIds.size == 1) accent else Color(0xFFD7E2EF),
+                            fontSize = 10.sp,
+                            maxLines = 2
+                        )
                     }
-                }, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 5.dp, vertical = 4.dp)) {
-                    Text(place, color = if (place == "Inicio" && folderIds.size == 1) accent else Color(0xFFD7E2EF), fontSize = if (screenWidth < 400) 8.sp else if (screenWidth < 600) 9.sp else 10.sp, maxLines = 2)
                 }
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(10.dp)) {
+            if (screenWidth < 600) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    navigationPlaces.forEach { place ->
+                        TextButton(
+                            onClick = { navigateToPlace(place) },
+                            contentPadding = PaddingValues(horizontal = 7.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                place,
+                                color = if (place == "Inicio" && folderIds.size == 1) accent else Color(0xFFD7E2EF),
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("INFINITY FILE MANAGER", color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
@@ -409,18 +467,21 @@ internal fun InfinityFileManager(
                 placeholder = { Text("Buscar archivos…", fontSize = 11.sp) }
             )
             Row(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                OutlinedButton(onClick = { refreshKey++ }, enabled = !isBusy) {
+                    Text("Actualizar")
+                }
                 OutlinedButton(onClick = {
                     gridView = !gridView
                     viewPreferences.edit().putBoolean("grid_view", gridView).apply()
-                }) {
+                }, enabled = !isBusy) {
                     Text(if (gridView) "Lista" else "Cuadrícula")
                 }
                 Box {
-                    OutlinedButton(onClick = { sortMenu = true }) { Text("Ordenar") }
+                    OutlinedButton(onClick = { sortMenu = true }, enabled = !isBusy) { Text("Ordenar") }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                         listOf("Nombre", "Tipo", "Tamaño", "Fecha").forEach { option ->
                             DropdownMenuItem(text = { Text(option) }, onClick = {
@@ -648,6 +709,10 @@ internal fun InfinityFileManager(
                         scope.launch {
                             try {
                                 val created = withContext(Dispatchers.IO) {
+                                    val parentFlags = readInfinityDocumentFlags(resolver, parent)
+                                    check(infinitySupportsDocumentFlag(parentFlags, DocumentsContract.Document.FLAG_DIR_SUPPORTS_CREATE.toLong())) {
+                                        "El proveedor no permite crear carpetas en esta ubicación."
+                                    }
                                     val result = DocumentsContract.createDocument(
                                         resolver, parent,
                                         DocumentsContract.Document.MIME_TYPE_DIR,
@@ -690,6 +755,10 @@ internal fun InfinityFileManager(
                         scope.launch {
                             try {
                                 val renamed = withContext(Dispatchers.IO) {
+                                    val flags = readInfinityDocumentFlags(resolver, target)
+                                    check(infinitySupportsDocumentFlag(flags, DocumentsContract.Document.FLAG_SUPPORTS_RENAME.toLong())) {
+                                        "El proveedor no permite renombrar este elemento."
+                                    }
                                     val result = DocumentsContract.renameDocument(resolver, target, requestedName)
                                     checkNotNull(result) { "El proveedor no confirmó el cambio de nombre." }
                                 }
