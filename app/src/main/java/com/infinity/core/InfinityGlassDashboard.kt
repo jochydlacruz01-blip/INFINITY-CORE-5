@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -337,6 +338,7 @@ internal fun BeyondLimitsReferenceDesktop(
     val clock = SimpleDateFormat(if (is24HourClock) "HH:mm" else "h:mm a", Locale("es", "DO")).format(now)
     val date = SimpleDateFormat("EEEE, d 'de' MMMM 'de' yyyy", Locale("es", "DO"))
         .format(now).replaceFirstChar { it.uppercase(Locale("es", "DO")) }
+    val searchText = remember { mutableStateOf("") }
     val apps = listOf(
         Triple("Archivos", "▰", "files"),
         Triple("INFINITY Connect", "⌁", "connect"),
@@ -483,16 +485,39 @@ internal fun BeyondLimitsReferenceDesktop(
                     Row(
                         Modifier.fillMaxWidth().padding(top = if (compactLandscape) 6.dp else 12.dp).clip(RoundedCornerShape(24.dp))
                             .background(panel).border(1.dp, line, RoundedCornerShape(24.dp))
-                            .clickable { onOpenWindow("apps") }.padding(if (compactLandscape) 8.dp else 12.dp),
+                            .padding(horizontal = 12.dp, vertical = if (compactLandscape) 8.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("⌕", color = accent, fontSize = 20.sp)
-                        Text("Buscar aplicaciones y herramientas...", color = muted, fontSize = 11.sp,
-                            modifier = Modifier.padding(start = 10.dp).weight(1f))
-                        Text("↵", color = white)
+                        Box(Modifier.padding(start = 10.dp).weight(1f)) {
+                            if (searchText.value.isBlank()) {
+                                Text("Buscar aplicaciones y herramientas...", color = muted, fontSize = 11.sp)
+                            }
+                            BasicTextField(
+                                value = searchText.value,
+                                onValueChange = { searchText.value = it },
+                                singleLine = true,
+                                textStyle = androidx.compose.ui.text.TextStyle(color = white, fontSize = 11.sp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (searchText.value.isNotEmpty()) {
+                            Text("×", color = white, fontSize = 18.sp,
+                                modifier = Modifier.clickable { searchText.value = "" }.padding(start = 8.dp))
+                        } else {
+                            Text("⌕", color = white)
+                        }
+                    }
+                    val visibleApps = apps.filter { app ->
+                        app.first.contains(searchText.value.trim(), ignoreCase = true) ||
+                            app.third.contains(searchText.value.trim(), ignoreCase = true)
                     }
                     val columns = if (wide || compactLandscape) 6 else if (tablet) 4 else 3
-                    apps.chunked(columns).forEach { group ->
+                    if (visibleApps.isEmpty()) {
+                        Text("No se encontraron aplicaciones.", color = muted, fontSize = 10.sp,
+                            modifier = Modifier.fillMaxWidth().padding(top = 18.dp))
+                    }
+                    visibleApps.chunked(columns).forEach { group ->
                         Row(
                             Modifier.fillMaxWidth().padding(top = if (compactLandscape) 5.dp else 13.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
