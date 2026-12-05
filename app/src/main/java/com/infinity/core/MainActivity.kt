@@ -26,6 +26,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Image
@@ -1921,16 +1922,16 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         focusedWindowId = openInfinityWindow("files", windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
                         dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
                     }
-                    DockAction("∞", "ORBIT", Color(0xFFB69CFF), iconPack, referenceStyle = true, active = orbitOpen) {
-                        orbitOpen = true
-                        dashboardOpen = false; startOpen = false; controlOpen = false; advancedOpen = false
+                    DockAction("∞", "APPS", Color(0xFFB69CFF), iconPack, referenceStyle = true) {
+                        focusedWindowId = openInfinityWindow("apps", windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
+                        dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
                     }
                     DockAction("▷", "STORE", Color(0xFF7FE0B5), iconPack, referenceStyle = true) { launchApp("com.android.vending") }
                     DockAction("⚙", "CONTROL", Color(0xFFFFC27A), iconPack, referenceStyle = true, active = controlOpen) {
                         controlOpen = true; controlMode = "personalization"
                         dashboardOpen = false; startOpen = false; orbitOpen = false; advancedOpen = false
                     }
-                    DockAction("⬡", "ADVANCED", Color(0xFF70D7FF), iconPack, referenceStyle = true, active = advancedOpen) {
+                    DockAction("⬡", "SECURITY", Color(0xFF70D7FF), iconPack, referenceStyle = true, active = advancedOpen) {
                         advancedOpen = true
                         dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false
                     }
@@ -3494,6 +3495,7 @@ private fun DockAction(
         "CONNECT" -> R.drawable.infinity_connect
         "FILES" -> R.drawable.archivos
         "APPS" -> R.drawable.aplicaciones
+        "SECURITY" -> R.drawable.configuracion
         "NOTES" -> R.drawable.notas
         "CONTROL", "ADVANCED" -> R.drawable.configuracion
         else -> 0
@@ -3645,11 +3647,32 @@ private fun DockInstalledAppAction(
             bitmap.asImageBitmap()
         }.getOrNull()
     }
+    val installedDockInteraction = remember { MutableInteractionSource() }
+    val installedDockHovered by installedDockInteraction.collectIsHoveredAsState()
+    val installedDockPressed by installedDockInteraction.collectIsPressedAsState()
+    val installedDockScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = when {
+            installedDockPressed -> 0.92f
+            installedDockHovered -> 1.14f
+            else -> 1f
+        },
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+        ),
+        label = "infinity-installed-dock-${app.packageName}"
+    )
     Column(
         Modifier
             .widthIn(min = 48.dp * iconScale)
             .clip(RoundedCornerShape(13.dp))
-            .clickable(role = Role.Button, onClick = onClick)
+            .hoverable(installedDockInteraction)
+            .clickable(interactionSource = installedDockInteraction, indication = null, role = Role.Button, onClick = onClick)
+            .graphicsLayer {
+                scaleX = installedDockScale
+                scaleY = installedDockScale
+                translationY = if (installedDockHovered) -6.dp.toPx() else 0f
+            }
             .padding(horizontal = 4.dp * iconScale, vertical = 3.dp * iconScale)
             .testTag("infinity-dock-app-${app.packageName}")
             .semantics(mergeDescendants = true) {
