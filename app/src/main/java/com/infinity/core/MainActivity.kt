@@ -2052,9 +2052,9 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         DockAction(
                             "", "SETTINGS", Color(0xFFFFC27A), iconPack,
                             iconScale = dockIconScale, referenceStyle = true,
-                            active = controlOpen, actionTag = "infinity-dock-settings"
+                            active = controlOpen && !controlMinimized, actionTag = "infinity-dock-settings"
                         ) {
-                            controlOpen = true; controlMode = "personalization"
+                            controlOpen = true; controlMinimized = false; controlMode = "personalization"
                             dashboardOpen = false; startOpen = false; orbitOpen = false; advancedOpen = false
                         }
                         DockAction(
@@ -2426,6 +2426,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                 InfinityReferenceSystemTray(
                     modifier = Modifier.padding(horizontal = 6.dp).clickable {
                         controlOpen = true
+                        controlMinimized = false
                         controlMode = "personalization"
                         startOpen = false
                         orbitOpen = false
@@ -2437,7 +2438,12 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable(role = Role.Button) {
-                            controlOpen = !controlOpen
+                            if (controlOpen && controlMinimized) {
+                                controlMinimized = false
+                            } else {
+                                controlOpen = !controlOpen
+                                controlMinimized = false
+                            }
                             if (controlOpen) controlMode = "personalization"
                             startOpen = false
                             orbitOpen = false
@@ -3285,6 +3291,7 @@ Spacer(Modifier.height(14.dp))
                                 val opened = InfinityControlCenterActions.openSettings(context, destination)
                                 if (opened) {
                                     controlOpen = false
+                                    controlMinimized = false
                                 } else {
                                     Toast.makeText(
                                         context,
