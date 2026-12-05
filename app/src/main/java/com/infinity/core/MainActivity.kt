@@ -41,6 +41,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Store
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Settings
@@ -69,6 +73,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -1822,7 +1827,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     dockSpacing.dp.coerceIn(2.dp, 24.dp)
                 )
             ) {
-                DockAction(if (futuristicDesktop && maxW >= 600.dp) "▦" else "⌂", "HOME", accent, iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = dashboardOpen) {
+                DockAction("⌂", "HOME", accent, iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = dashboardOpen, icon = Icons.Filled.Home) {
                     dashboardOpen = true
                     startOpen = false
                     orbitOpen = false
@@ -1830,63 +1835,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     advancedOpen = false
                 }
 
-                DockAction(if (futuristicDesktop && maxW >= 600.dp) "⌕" else "✦", "START", accent, iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = startOpen) {
-                    startOpen = !startOpen
-                    if (startOpen) {
-                        search = ""
-                        startCategory = "all"
-                    }
-                    orbitOpen = false
-                    controlOpen = false
-                    advancedOpen = false
-                }
-                if (maxW >= 600.dp && futuristicDesktop) {
-                    Row(
-                        Modifier.widthIn(min = 150.dp, max = 260.dp).height(42.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xDD102B49), Color(0xCC101A35), Color(0xDD1A2450))))
-                            .border(1.dp, Brush.horizontalGradient(listOf(Color(0xAA38DFFF), Color(0x887E79FF))), RoundedCornerShape(14.dp))
-                            .clickable {
-                                startOpen = true
-                                search = ""
-                                startCategory = "all"
-                                orbitOpen = false
-                                controlOpen = false
-                                advancedOpen = false
-                            }
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Default.Search, contentDescription = "Buscar", tint = Color(0xFF62D8FF), modifier = Modifier.size(19.dp))
-                        Text("Buscar en INFINITY...", color = Color(0xFFB8D5EF), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
-                    }
-                }
-
-                DockAction(if (futuristicDesktop && maxW >= 600.dp) "∞" else "◎", "ORBIT", Color(0xFFB69CFF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = orbitOpen) {
-                    // ORBIT is an explicit launcher command: repeated activation must never
-                    // cancel the opening transition while accessibility dispatch is settling.
-                    orbitOpen = true
-                    startOpen = false
-                    controlOpen = false
-                    advancedOpen = false
-                }
-
-                DockAction("◉", "CONNECT", Color(0xFF37D8FF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = windows.any { it.kind == "connect" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id }) {
-                    // INFINITY CONNECT is a first-class desktop workspace module, not
-                    // an external-app shortcut. Reuse the existing AURORA window identity
-                    // so the Dock task entry, focus order and persisted geometry stay unified.
-                    focusedWindowId = openInfinityWindow(
-                        "connect", windows, auroraWindowManager, workspace,
-                        maxW.value, maxH.value, dockSafeBottom, dockSafeTop
-                    )
-                    dashboardOpen = false
-                    startOpen = false
-                    orbitOpen = false
-                    controlOpen = false
-                    advancedOpen = false
-                }
-
-                DockAction("▣", "FILES", Color(0xFF71C8FF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = windows.any { it.kind == "files" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id }) {
+                DockAction("▣", "FILES", Color(0xFF71C8FF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = windows.any { it.kind == "files" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id }, icon = Icons.Filled.FolderOpen) {
                     focusedWindowId = openInfinityWindow(
                         "files", windows, auroraWindowManager, workspace,
                         maxW.value, maxH.value, dockSafeBottom, dockSafeTop
@@ -1898,9 +1847,30 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     advancedOpen = false
                 }
 
-                DockAction("◈", "APPS", Color(0xFF9DABFF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = windows.any { it.kind == "apps" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id }) {
+                DockAction("∞", "INFINITY", Color(0xFF55DFFF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = startOpen, icon = Icons.Filled.AllInclusive) {
+                    startOpen = !startOpen
+                    if (startOpen) {
+                        search = ""
+                        startCategory = "all"
+                    }
+                    dashboardOpen = false
+                    orbitOpen = false
+                    controlOpen = false
+                    advancedOpen = false
+                }
+
+                DockAction("▤", "STORE", Color(0xFF6BD5A7), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, icon = Icons.Filled.Store) {
+                    launchApp("com.android.vending")
+                    dashboardOpen = false
+                    startOpen = false
+                    orbitOpen = false
+                    controlOpen = false
+                    advancedOpen = false
+                }
+
+                DockAction("⚙", "SETTINGS", accent, iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = windows.any { it.kind == "settings" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id }, icon = Icons.Filled.Settings) {
                     focusedWindowId = openInfinityWindow(
-                        "apps", windows, auroraWindowManager, workspace,
+                        "settings", windows, auroraWindowManager, workspace,
                         maxW.value, maxH.value, dockSafeBottom, dockSafeTop
                     )
                     dashboardOpen = false
@@ -1910,37 +1880,61 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     advancedOpen = false
                 }
 
-                DockAction("✎", "NOTES", Color(0xFFFFD27A), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = windows.any { it.kind == "notes" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id }) {
-                    focusedWindowId = openInfinityWindow(
-                        "notes", windows, auroraWindowManager, workspace,
-                        maxW.value, maxH.value, dockSafeBottom, dockSafeTop
-                    )
-                    dashboardOpen = false
-                    startOpen = false
-                    orbitOpen = false
-                    controlOpen = false
-                    advancedOpen = false
+                DockAction("⬡", "SECURITY", Color(0xFF53D68A), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, icon = Icons.Filled.Security) {
+                    runCatching {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS))
+                    }.onFailure {
+                        android.widget.Toast.makeText(context, "La configuración de seguridad no está disponible.", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
 
-                DockAction(if (futuristicDesktop && maxW >= 600.dp) "⬡" else "☷", "CONTROL", Color(0xFFFFC27A), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = controlOpen) {
-                    controlOpen = !controlOpen
-                    if (controlOpen) controlMode = "personalization"
-                    startOpen = false
-                    orbitOpen = false
-                    advancedOpen = false
+                val chromeDockApp = installedApps.firstOrNull { it.packageName == "com.android.chrome" }
+                if (chromeDockApp != null) {
+                    DockInstalledAppAction(
+                        app = chromeDockApp,
+                        accent = accent,
+                        iconScale = dockIconScale,
+                        compact = maxW < 390.dp,
+                        onClick = { launchApp(chromeDockApp.packageName) }
+                    )
+                } else {
+                    DockAction("C", "CHROME", Color(0xFF5AB8FF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, icon = Icons.Filled.Explore) {
+                        android.widget.Toast.makeText(context, "Chrome no está instalado en este dispositivo.", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
-DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED", accent, iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = advancedOpen) {
-    advancedOpen = !advancedOpen
-    startOpen = false
-    orbitOpen = false
-    controlOpen = false
-}
+
+                val zoomDockApp = installedApps.firstOrNull { it.packageName == "us.zoom.videomeetings" }
+                if (zoomDockApp != null) {
+                    DockInstalledAppAction(
+                        app = zoomDockApp,
+                        accent = accent,
+                        iconScale = dockIconScale,
+                        compact = maxW < 390.dp,
+                        onClick = { launchApp(zoomDockApp.packageName) }
+                    )
+                } else {
+                    DockAction("Z", "ZOOM", Color(0xFF62A9FF), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, icon = Icons.Filled.Computer) {
+                        android.widget.Toast.makeText(context, "Zoom no está instalado en este dispositivo.", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+
                 Box(
-                    Modifier
-                        .width(1.dp)
-                        .height(38.dp)
-                        .background(Color.White.copy(alpha = 0.30f))
+                    Modifier.width(1.dp).height(38.dp).background(Color.White.copy(alpha = 0.30f))
                 )
+
+                DockAction("×", "CERRAR TODO", Color(0xFFFF8B9A), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, icon = Icons.Filled.DeleteSweep) {
+                    val targets = infinityDockCloseTargets(
+                        windows.map { it.id },
+                        windows.associate { it.id to it.workspace },
+                        workspace
+                    )
+                    targets.forEach(::closeDesktopWindow)
+                    dashboardOpen = false
+                    startOpen = false
+                    orbitOpen = false
+                    controlOpen = false
+                    advancedOpen = false
+                }
 
                 dockFavorites.mapNotNull { packageName ->
                     installedApps.firstOrNull { it.packageName == packageName }
@@ -3238,6 +3232,7 @@ private fun DockAction(
     running: Boolean = active,
     showRunningIndicator: Boolean = true,
     iconScale: Float = 1f,
+    icon: ImageVector? = null,
     onClick: () -> Unit
 ) {
     val actionRadius = when {
@@ -3292,7 +3287,7 @@ private fun DockAction(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            val dockIcon = if (referenceStyle || fluentStyle) when (description) {
+            val dockIcon = icon ?: if (referenceStyle || fluentStyle) when (description) {
                 "HOME" -> Icons.Filled.Apps
                 "START" -> Icons.Filled.Search
                 "CONTROL" -> Icons.Filled.Computer
