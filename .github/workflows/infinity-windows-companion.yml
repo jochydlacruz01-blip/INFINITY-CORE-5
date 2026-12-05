@@ -101,6 +101,17 @@ jobs:
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $script), [ref]$tokens, [ref]$errors) | Out-Null
             if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }
           }
+          $installerScript = Get-Content -Raw ".\windows\scripts\Install-INFINITYCompanion.ps1"
+          if ($installerScript -match '(?m)^\s*\[string\]\$RemoteAddress' -or
+              $installerScript -match '-RemoteAddress\s+\$RemoteAddress') {
+            throw "The Companion installer must not accept a broad caller-supplied firewall remote scope."
+          }
+          $tailnetRules = [regex]::Matches($installerScript, '-RemoteAddress\s+\$tailnetRemoteAddresses\s+-Profile\s+Any')
+          if ($tailnetRules.Count -ne 2 -or
+              $installerScript -notmatch '100\.64\.0\.0/10' -or
+              $installerScript -notmatch 'fd7a:115c:a1e0::/48') {
+            throw "Both Companion HTTPS listeners must be restricted to the IPv4 and IPv6 Tailscale address ranges."
+          }
 
       - name: Publish Windows x64 companion (self-contained)
         run: dotnet publish .\windows\Infinity.WindowsCompanion\Infinity.WindowsCompanion.csproj --configuration Release --runtime win-x64 --self-contained true --output .\artifacts\infinity-windows-companion
