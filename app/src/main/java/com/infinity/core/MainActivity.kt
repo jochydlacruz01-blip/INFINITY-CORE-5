@@ -400,6 +400,7 @@ private fun Infinity08App(resumeSignal: Int) {
     var startOpen by remember { mutableStateOf(false) }
     var orbitOpen by remember { mutableStateOf(false) }
     var controlOpen by remember { mutableStateOf(false) }
+    var controlMinimized by remember { mutableStateOf(false) }
     var controlMode by remember { mutableStateOf("personalization") }
     var controlSnapshot by remember { mutableStateOf(InfinityControlCenterSnapshot.unavailable()) }
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
@@ -937,7 +938,7 @@ private fun Infinity08App(resumeSignal: Int) {
     // Android Back must navigate within INFINITY instead of finishing MainActivity.
     // Close transient panels first; from an INFINITY app window, return to the desktop.
     BackHandler(
-        enabled = !dashboardOpen || startOpen || orbitOpen || controlOpen || advancedOpen || contextMenuExpanded
+        enabled = !dashboardOpen || startOpen || orbitOpen || (controlOpen && !controlMinimized) || advancedOpen || contextMenuExpanded
     ) {
         when {
             contextMenuExpanded -> contextMenuExpanded = false
@@ -2308,9 +2309,14 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     advancedOpen = false
                 }
 
-                DockAction(if (futuristicDesktop && maxW >= 600.dp) "⬡" else "☷", "CONTROL", Color(0xFFFFC27A), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = controlOpen) {
-                    controlOpen = !controlOpen
-                    if (controlOpen) controlMode = "personalization"
+                DockAction(if (futuristicDesktop && maxW >= 600.dp) "⬡" else "☷", "CONTROL", Color(0xFFFFC27A), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = controlOpen && !controlMinimized) {
+                    if (controlOpen && controlMinimized) {
+                        controlMinimized = false
+                    } else {
+                        controlOpen = !controlOpen
+                        controlMinimized = false
+                        if (controlOpen) controlMode = "personalization"
+                    }
                     dashboardOpen = false
                     startOpen = false
                     orbitOpen = false
@@ -3253,7 +3259,7 @@ Spacer(Modifier.height(14.dp))
  
 
             // INFINITY CONTROL CENTER: personalización nativa y controles Android reales.
-            if (controlOpen && controlMode == "device") {
+            if (controlOpen && !controlMinimized && controlMode == "device") {
                 LaunchedEffect(controlOpen, controlMode, resumeSignal) {
                     controlSnapshot = InfinityControlCenterSnapshot.read(context)
                 }
@@ -3316,11 +3322,11 @@ Spacer(Modifier.height(14.dp))
                                 ).show()
                             }
                         },
-                        onClose = { controlOpen = false },
+                        onClose = { controlOpen = false; controlMinimized = false; dashboardOpen = true },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-            } else if (controlOpen) {
+            } else if (controlOpen && !controlMinimized) {
                 val controlRadius = if (iconPack == "windows11") 16.dp else 24.dp
                 val controlSurface = when (iconPack) {
                     "windows11" -> Color(0xF0273D58)
@@ -3362,7 +3368,7 @@ Spacer(Modifier.height(14.dp))
                             }
                             TextButton(
                                 onClick = {
-                                    controlOpen = false
+                                    controlMinimized = true
                                     dashboardOpen = true
                                 },
                                 modifier = Modifier.testTag("infinity-control-minimize")
@@ -3370,6 +3376,7 @@ Spacer(Modifier.height(14.dp))
                             TextButton(
                                 onClick = {
                                     controlOpen = false
+                                    controlMinimized = false
                                     dashboardOpen = true
                                 },
                                 modifier = Modifier.testTag("infinity-control-close")
