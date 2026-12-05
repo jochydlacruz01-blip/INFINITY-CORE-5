@@ -925,6 +925,7 @@ private fun Infinity08App(resumeSignal: Int) {
         startOpen = false
         orbitOpen = false
         controlOpen = false
+        controlMinimized = false
         advancedOpen = false
         contextMenuExpanded = false
         dashboardOpen = true
@@ -944,7 +945,7 @@ private fun Infinity08App(resumeSignal: Int) {
             contextMenuExpanded -> contextMenuExpanded = false
             startOpen -> startOpen = false
             orbitOpen -> { orbitOpen = false; dashboardOpen = true }
-            controlOpen -> { controlOpen = false; dashboardOpen = true }
+            controlOpen -> { controlOpen = false; controlMinimized = false; dashboardOpen = true }
             advancedOpen -> { advancedOpen = false; dashboardOpen = true }
             !dashboardOpen -> {
                 val activeWindow = focusedWindowId
@@ -1571,6 +1572,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     },
                     onOpenControl = {
                         controlOpen = true
+                        controlMinimized = false
                         dashboardOpen = false
                         startOpen = false
                         orbitOpen = false
@@ -1757,6 +1759,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                                     }
                                     "settings" -> {
                                         controlOpen = true
+                                        controlMinimized = false
                                         controlMode = "device"
                                         startOpen = false
                                         orbitOpen = false
