@@ -29,8 +29,10 @@ internal fun infinityDesktopViewportPlacement(
     val uniqueIds = ids.distinct()
     if (uniqueIds.isEmpty()) return InfinityDesktopViewportPlacement(emptyMap(), emptyList())
 
+    // Keep finite-but-extreme values bounded too: Float.MAX_VALUE can overflow
+    // when viewport, inset, cell and gap values are combined below.
     fun safe(value: Float, fallback: Float, min: Float = 0f) =
-        value.takeIf { it.isFinite() && it >= min } ?: fallback
+        (value.takeIf { it.isFinite() && it >= min } ?: fallback).coerceAtMost(1_000_000f)
 
     // Invalid viewport measurements use a conservative portrait fallback rather than
     // collapsing the desktop to a 1x1 area and incorrectly overflowing valid items.

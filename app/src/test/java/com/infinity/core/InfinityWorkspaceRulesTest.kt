@@ -124,6 +124,30 @@ class InfinityWorkspaceRulesTest {
         assertEquals(1, infinityWorkspaceWindowCount(ids, workspaces, 3))
     }
 
+
+    @Test fun selectingCurrentWorkspaceDoesNotTriggerAWorkspaceTransition() {
+        assertEquals(false, infinityWorkspaceChangeRequired(1, 1))
+        assertEquals(false, infinityWorkspaceChangeRequired(0, 1))
+        assertEquals(false, infinityWorkspaceChangeRequired(4, 3))
+        assertEquals(true, infinityWorkspaceChangeRequired(1, 2))
+        assertEquals(true, infinityWorkspaceChangeRequired(3, 1))
+    }
+
+    @Test fun horizontalWorkspaceSwipeMovesOneSpaceAndStopsAtEdges() {
+        assertEquals(2, infinityWorkspaceForHorizontalSwipe(1, -90f, 72f))
+        assertEquals(3, infinityWorkspaceForHorizontalSwipe(2, -90f, 72f))
+        assertEquals(2, infinityWorkspaceForHorizontalSwipe(3, 90f, 72f))
+        assertEquals(1, infinityWorkspaceForHorizontalSwipe(2, 90f, 72f))
+        assertNull(infinityWorkspaceForHorizontalSwipe(1, 90f, 72f))
+        assertNull(infinityWorkspaceForHorizontalSwipe(3, -90f, 72f))
+    }
+
+    @Test fun horizontalWorkspaceSwipeIgnoresShortOrInvalidGestures() {
+        assertNull(infinityWorkspaceForHorizontalSwipe(1, -40f, 72f))
+        assertNull(infinityWorkspaceForHorizontalSwipe(2, Float.NaN, 72f))
+        assertNull(infinityWorkspaceForHorizontalSwipe(2, -90f, 0f))
+    }
+
     @Test fun workspaceWindowFilterNormalizesWorkspaceAndPreservesOrder() {
         assertEquals(listOf("b", "d"), infinityWorkspaceWindowIds(listOf("a", "b", "c", "d"), mapOf("a" to 1, "b" to 2, "c" to 3, "d" to 2), 2))
         assertEquals(listOf("a"), infinityWorkspaceWindowIds(listOf("a", "b"), mapOf("a" to 0, "b" to 3), 1))
@@ -202,6 +226,8 @@ class InfinityWorkspaceRulesTest {
         assertEquals(240f, infinityNormalizeWindowDimension(10f, 370f, 240f, 900f), 0f)
         assertEquals(900f, infinityNormalizeWindowDimension(1200f, 370f, 240f, 900f), 0f)
         assertEquals(330f, infinityNormalizeWindowDimension(Float.POSITIVE_INFINITY, 330f, 180f, 900f), 0f)
+        assertEquals(900f, infinityNormalizeWindowDimension(Float.NaN, 2000f, 240f, 900f), 0f)
+        assertEquals(240f, infinityNormalizeWindowDimension(Float.NaN, -50f, 240f, 900f), 0f)
     }
 
     @Test fun closingFocusedWindowMovesFocusToMostRecentVisibleWindowInSameWorkspace() {

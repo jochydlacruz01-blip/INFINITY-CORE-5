@@ -691,6 +691,17 @@ internal class InfinityConnectMtlsTransport(
         }
     }
 
+    /** Server-authenticated TLS 1.3 context for the isolated enrollment listener.
+     * Deliberately supplies no client KeyManager: enrollment must not use the existing mTLS API identity.
+     */
+    internal fun createEnrollmentTls13Context(serverCertificateSha256: String): SSLContext {
+        val serverPin = normalizePin(serverCertificateSha256)
+            ?: throw IllegalArgumentException("A valid enrollment server SHA-256 fingerprint is required.")
+        return SSLContext.getInstance("TLSv1.3").apply {
+            init(null, arrayOf<TrustManager>(PinnedServerTrustManager(serverPin)), null)
+        }
+    }
+
     private fun openMtlsConnection(
         endpoint: String,
         clientKeyAlias: String,

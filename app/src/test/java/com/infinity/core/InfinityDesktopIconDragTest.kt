@@ -27,6 +27,26 @@ class InfinityDesktopIconDragTest {
         assertTrue(moved.currentPositions.getValue("files").y + 150f <= 500f)
     }
 
+    @Test fun moveRespectsResolvedSafeTopInsetOnNotchedOrInsetScreens() {
+        val resolvedSafeTop = 168f
+        val tx = infinityBeginDesktopIconDrag(
+            2,
+            linkedMapOf("files" to Offset(24f, 190f)),
+            "files"
+        )!!
+        val moved = infinityMoveDesktopIconDrag(
+            tx,
+            Offset(0f, -900f),
+            viewportWidth = 500f,
+            safeDesktopHeight = 620f,
+            itemWidth = 108f,
+            itemHeight = 150f,
+            topInset = resolvedSafeTop
+        )
+        assertEquals(resolvedSafeTop, moved.currentPositions.getValue("files").y)
+        assertTrue(moved.currentPositions.getValue("files").y >= resolvedSafeTop)
+    }
+
     @Test fun cancelRestoresExactOriginalPositions() {
         val tx = infinityBeginDesktopIconDrag(3, linkedMapOf(
             "files" to Offset(20f, 130f), "notes" to Offset(150f, 130f)
