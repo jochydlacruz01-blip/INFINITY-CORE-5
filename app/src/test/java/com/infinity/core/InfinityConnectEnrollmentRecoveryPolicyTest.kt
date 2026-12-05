@@ -33,4 +33,10 @@ class InfinityConnectEnrollmentRecoveryPolicyTest {
             InfinityConnectPendingEnrollment.Stage.SUBMITTING, true, 900L, 1_000L
         ))
     }
+    @Test fun checkpointExpiryIsTerminalAtTheExactDeadline() {
+        val deadline = 50_000L
+        assertFalse(infinityEnrollmentCheckpointExpired(deadline + 1, deadline))
+        assertTrue(infinityEnrollmentCheckpointExpired(deadline, deadline))
+        assertTrue(infinityEnrollmentCheckpointExpired(deadline - 1, deadline))
+    }
 }
