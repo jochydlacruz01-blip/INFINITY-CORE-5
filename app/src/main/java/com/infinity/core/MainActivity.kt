@@ -346,6 +346,16 @@ private fun Infinity08App(resumeSignal: Int) {
                 .putBoolean("beyond_limits_migration_v1", true)
                 .apply()
         }
+        // The selected BEYOND LIMITS capsule must not be suppressed by a stale
+        // per-workspace visibility flag left by the legacy Dock implementation.
+        // Apply once so a user's later hide/show choice remains respected.
+        if (!prefs.getBoolean("beyond_limits_dock_capsule_v1", false)) {
+            val editor = prefs.edit()
+                .putBoolean("dock_visible", true)
+                .putBoolean("beyond_limits_dock_capsule_v1", true)
+            (1..3).forEach { editor.putBoolean("dock_visible_workspace_$it", true) }
+            editor.apply()
+        }
         true
     }
 
@@ -2319,7 +2329,12 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                 Button(
                     onClick = {
                         dockVisible = true
-                        prefs.edit().putBoolean("dock_visible", true).apply()
+                        // Keep workspace and legacy values aligned; the workspace
+                        // key takes precedence when the desktop is recreated.
+                        prefs.edit()
+                            .putBoolean("dock_visible_workspace_$workspace", true)
+                            .putBoolean("dock_visible", true)
+                            .apply()
                     },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).zIndex(30f).testTag("infinity-dock-show"),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF173653))
