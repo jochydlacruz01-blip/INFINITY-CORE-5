@@ -155,7 +155,7 @@ New-NetFirewallRule -DisplayName $firewallRule -Direction Inbound -Action Allow 
 # bind address plus tailnet-only remote CIDRs keep this rule narrow even on Public profiles.
 New-NetFirewallRule -DisplayName $enrollmentFirewallRule -Direction Inbound -Action Allow `
     -Program $exe -Protocol TCP -LocalAddress $BindAddress -LocalPort $enrollmentPort `
-    -RemoteAddress $RemoteAddress -Profile Private | Out-Null
+    -RemoteAddress $tailnetRemoteAddresses -Profile Any | Out-Null
 
 Invoke-Sc @("start", $serviceName)
 $deadline = (Get-Date).AddSeconds(30)
