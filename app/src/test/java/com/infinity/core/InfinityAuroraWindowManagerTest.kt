@@ -49,6 +49,22 @@ class InfinityAuroraWindowManagerTest {
         assertFalse(manager.close("missing"))
     }
 
+    @Test fun closeAllIsScopedToRequestedWorkspace() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+
+        assertEquals(2, manager.closeAll(workspace = 1))
+        assertEquals(listOf("notes-w2"), backing.map { it.id })
+    }
+
+    @Test fun closeAllWithoutWorkspaceClosesEveryManagedWindow() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+
+        assertEquals(3, manager.closeAll())
+        assertTrue(backing.isEmpty())
+    }
+
     @Test fun minimizeAllHonorsRequestedIdsAcrossWorkspaces() {
         val backing = windows()
         val manager = InfinityAuroraWindowManager(backing)
