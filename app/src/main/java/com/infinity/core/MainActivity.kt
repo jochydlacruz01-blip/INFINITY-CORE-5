@@ -57,6 +57,9 @@ import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Minimize
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -354,6 +357,15 @@ private fun Infinity08App(resumeSignal: Int) {
                 .putBoolean("dock_visible", true)
                 .putBoolean("beyond_limits_dock_capsule_v1", true)
             (1..3).forEach { editor.putBoolean("dock_visible_workspace_$it", true) }
+            editor.apply()
+        }
+        // BEYOND LIMITS keeps its approved capsule bottom-centered. Normalize any
+        // stale legacy top position once; the compact mobile Dock retains its setting.
+        if (!prefs.getBoolean("beyond_limits_dock_capsule_v2", false)) {
+            val editor = prefs.edit()
+                .putString("dock_position", "BOTTOM")
+                .putBoolean("beyond_limits_dock_capsule_v2", true)
+            (1..3).forEach { editor.putString("dock_position_workspace_$it", "BOTTOM") }
             editor.apply()
         }
         true
@@ -1904,85 +1916,189 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             val dockScrollState = rememberScrollState()
             // Measure natural content width so the Dock scrolls only when actions overflow.
             var dockContentWidthPx by remember(workspace) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
-            // BEYOND LIMITS — dock flotante único, siguiendo la selección visual confirmada.
+            // BEYOND LIMITS — cápsula de cristal única, centrada en el borde inferior.
+            // Scroll is enabled only when needed or requested; actions are never clipped.
             if (dockVisible && maxW >= 600.dp) {
-                Row(
+                Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .zIndex(20f)
                         .testTag("infinity-dock")
-                        .widthIn(max = 560.dp)
+                        .widthIn(max = (minOf(maxW, 560.dp) / dockScale.coerceAtLeast(0.75f)))
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .graphicsLayer { scaleX = dockScale; scaleY = dockScale }
+                        .onGloballyPositioned { coordinates ->
+                            val measuredTop = with(density) { coordinates.positionInParent().y.toDp().value }
+                            val nextSafeBottom = (measuredTop - 8f).coerceIn(0f, maxH.value)
+                            if (kotlin.math.abs(dockSafeBottom - nextSafeBottom) > 0.5f) dockSafeBottom = nextSafeBottom
+                            if (dockSafeTop != 0f) dockSafeTop = 0f
+                        }
                         .shadow(24.dp, CircleShape)
                         .clip(CircleShape)
                         .background(
-                            Brush.verticalGradient(listOf(Color(0xE91B3150), Color(0xF20A1830), Color(0xE91B3150))),
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xE91B3150).copy(alpha = .91f * (1f - dockTransparency)),
+                                    Color(0xF20A1830).copy(alpha = 1f - dockTransparency),
+                                    Color(0xE91B3150).copy(alpha = .91f * (1f - dockTransparency))
+                                )
+                            ),
                             CircleShape
                         )
-                        .border(1.dp, Brush.horizontalGradient(listOf(Color(0xAA42DFFF), Color(0x668F78FF), Color(0xAA42DFFF))), CircleShape)
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    DockAction("", "HOME", Color(0xFF53DFFF), iconPack, referenceStyle = true, active = dashboardOpen) {
-                        dashboardOpen = true
-                        startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
-                    }
-                    DockAction("", "FILES", Color(0xFF73CFFF), iconPack, referenceStyle = true) {
-                        focusedWindowId = openInfinityWindow("files", windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
-                        dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
-                    }
-                    DockAction("", "INFINITY", Color(0xFFB69CFF), iconPack, referenceStyle = true) {
-                        focusedWindowId = openInfinityWindow("apps", windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
-                        dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
-                    }
-                    val playStoreDockApp = installedApps.firstOrNull { it.packageName == "com.android.vending" }
-                    if (playStoreDockApp != null) {
-                        DockInstalledAppAction(app = playStoreDockApp, accent = Color(0xFF7FE0B5), compact = true, onClick = { launchApp(playStoreDockApp.packageName) })
-                    } else {
-                        DockAction("", "STORE", Color(0xFF7FE0B5), iconPack, referenceStyle = true) { launchApp("com.android.vending") }
-                    }
-                    DockAction("", "SETTINGS", Color(0xFFFFC27A), iconPack, referenceStyle = true, active = controlOpen) {
-                        controlOpen = true; controlMode = "personalization"
-                        dashboardOpen = false; startOpen = false; orbitOpen = false; advancedOpen = false
-                    }
-                    DockAction("", "SECURITY", Color(0xFF70D7FF), iconPack, referenceStyle = true, active = advancedOpen) {
-                        advancedOpen = true
-                        dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false
-                    }
-                    val chromeDockApp = installedApps.firstOrNull { it.label.contains("Chrome", ignoreCase = true) }
-                    if (chromeDockApp != null) {
-                        DockInstalledAppAction(app = chromeDockApp, accent = Color(0xFF69CFFF), compact = true, onClick = { launchApp(chromeDockApp.packageName) })
-                    } else {
-                        DockAction("", "CHROME", Color(0xFF69CFFF), iconPack, referenceStyle = true) { launchApp("com.android.chrome") }
-                    }
-                    val zoomDockApp = installedApps.firstOrNull { it.label.contains("Zoom", ignoreCase = true) }
-                    if (zoomDockApp != null) {
-                        DockInstalledAppAction(app = zoomDockApp, accent = Color(0xFF70A8FF), compact = true, onClick = { launchApp(zoomDockApp.packageName) })
-                    } else {
-                        DockAction("", "ZOOM", Color(0xFF70A8FF), iconPack, referenceStyle = true) { launchApp("us.zoom.videomeetings") }
-                    }
-                    Box(
-                        Modifier.width(1.dp).height(34.dp)
-                            .background(Color.White.copy(alpha = .28f))
-                            .padding(horizontal = 2.dp)
-                    )
-                    Column(
-                        modifier = Modifier
-                            .width(38.dp)
-                            .semantics(mergeDescendants = true) {
-                                contentDescription = "Papelera; función de papelera aún no implementada"
-                            },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Delete,
-                            contentDescription = null,
-                            tint = Color(0xFFB7C7D9).copy(alpha = .72f),
-                            modifier = Modifier.size(27.dp)
+                        .border(
+                            1.dp,
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color(0xAA42DFFF).copy(alpha = .66f * (1f - dockTransparency)),
+                                    Color(0x668F78FF).copy(alpha = .40f * (1f - dockTransparency)),
+                                    Color(0xAA42DFFF).copy(alpha = .66f * (1f - dockTransparency))
+                                )
+                            ),
+                            CircleShape
                         )
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .horizontalScroll(
+                                dockScrollState,
+                                enabled = infinityDockScrollEnabled(
+                                    dockScrollEnabled,
+                                    dockContentWidthPx,
+                                    with(density) {
+                                        (minOf(maxW, 560.dp) / dockScale.coerceAtLeast(0.75f) - 48.dp)
+                                            .coerceAtLeast(1.dp).toPx()
+                                    },
+                                    maxW.value,
+                                    maxH.value
+                                )
+                            )
+                            .onSizeChanged { dockContentWidthPx = it.width.toFloat() },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(dockSpacing.dp)
+                    ) {
+                        DockAction(
+                            "", "HOME", Color(0xFF53DFFF), iconPack,
+                            iconScale = dockIconScale, referenceStyle = true,
+                            active = dashboardOpen, actionTag = "infinity-dock-home"
+                        ) {
+                            dashboardOpen = true
+                            startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
+                        }
+                        DockAction(
+                            "", "FILES", Color(0xFF73CFFF), iconPack,
+                            iconScale = dockIconScale, referenceStyle = true,
+                            active = windows.any { it.kind == "files" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id },
+                            running = windows.any { it.kind == "files" && it.workspace == workspace && !it.minimized },
+                            showRunningIndicator = dockIndicatorsEnabled,
+                            actionTag = "infinity-dock-files"
+                        ) {
+                            focusedWindowId = openInfinityWindow("files", windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
+                            dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
+                        }
+                        DockAction(
+                            "", "INFINITY", Color(0xFFB69CFF), iconPack,
+                            iconScale = dockIconScale, referenceStyle = true,
+                            active = startOpen, actionTag = "infinity-dock-infinity"
+                        ) {
+                            startOpen = true
+                            search = ""
+                            startCategory = "all"
+                            dashboardOpen = false
+                            orbitOpen = false; controlOpen = false; advancedOpen = false
+                        }
+                        val playStoreDockApp = installedApps.firstOrNull { it.packageName == "com.android.vending" }
+                        if (playStoreDockApp != null) {
+                            DockInstalledAppAction(
+                                app = playStoreDockApp, accent = Color(0xFF7FE0B5),
+                                compact = true, iconScale = dockIconScale, referenceStyle = true,
+                                actionTag = "infinity-dock-store",
+                                onClick = { launchApp(playStoreDockApp.packageName) }
+                            )
+                        } else {
+                            DockAction(
+                                "", "STORE", Color(0xFF7FE0B5), iconPack,
+                                iconScale = dockIconScale, referenceStyle = true,
+                                actionTag = "infinity-dock-store"
+                            ) { launchApp("com.android.vending") }
+                        }
+                        DockAction(
+                            "", "SETTINGS", Color(0xFFFFC27A), iconPack,
+                            iconScale = dockIconScale, referenceStyle = true,
+                            active = controlOpen, actionTag = "infinity-dock-settings"
+                        ) {
+                            controlOpen = true; controlMode = "personalization"
+                            dashboardOpen = false; startOpen = false; orbitOpen = false; advancedOpen = false
+                        }
+                        DockAction(
+                            "", "SECURITY", Color(0xFF70D7FF), iconPack,
+                            iconScale = dockIconScale, referenceStyle = true,
+                            active = advancedOpen, actionTag = "infinity-dock-security"
+                        ) {
+                            advancedOpen = true
+                            dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false
+                        }
+                        val chromeDockApp = installedApps.firstOrNull {
+                            it.packageName == "com.android.chrome" || it.label.contains("Chrome", ignoreCase = true)
+                        }
+                        if (chromeDockApp != null) {
+                            DockInstalledAppAction(
+                                app = chromeDockApp, accent = Color(0xFF69CFFF),
+                                compact = true, iconScale = dockIconScale, referenceStyle = true,
+                                actionTag = "infinity-dock-chrome",
+                                onClick = { launchApp(chromeDockApp.packageName) }
+                            )
+                        } else {
+                            DockAction(
+                                "", "CHROME", Color(0xFF69CFFF), iconPack,
+                                iconScale = dockIconScale, referenceStyle = true,
+                                actionTag = "infinity-dock-chrome"
+                            ) { launchApp("com.android.chrome") }
+                        }
+                        val zoomDockApp = installedApps.firstOrNull {
+                            it.packageName == "us.zoom.videomeetings" || it.label.contains("Zoom", ignoreCase = true)
+                        }
+                        if (zoomDockApp != null) {
+                            DockInstalledAppAction(
+                                app = zoomDockApp, accent = Color(0xFF70A8FF),
+                                compact = true, iconScale = dockIconScale, referenceStyle = true,
+                                actionTag = "infinity-dock-zoom",
+                                onClick = { launchApp(zoomDockApp.packageName) }
+                            )
+                        } else {
+                            DockAction(
+                                "", "ZOOM", Color(0xFF70A8FF), iconPack,
+                                iconScale = dockIconScale, referenceStyle = true,
+                                actionTag = "infinity-dock-zoom"
+                            ) { launchApp("us.zoom.videomeetings") }
+                        }
+                        Box(
+                            Modifier
+                                .width(1.dp)
+                                .height(34.dp)
+                                .background(Color.White.copy(alpha = .28f))
+                                .testTag("infinity-dock-separator")
+                        )
+                        Column(
+                            modifier = Modifier
+                                .width(38.dp * dockIconScale)
+                                .testTag("infinity-dock-trash")
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = "Papelera; función de papelera aún no implementada"
+                                    stateDescription = "No disponible todavía"
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = null,
+                                tint = Color(0xFFB7C7D9).copy(alpha = .72f),
+                                modifier = Modifier.size(27.dp * dockIconScale)
+                            )
+                        }
                     }
                 }
             }
@@ -3356,17 +3472,19 @@ Spacer(Modifier.height(14.dp))
                                 }
                             )
                         }
-                        Text("Posición del Dock", color = InfinityMuted, fontSize = 10.sp)
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(InfinityDockPosition.BOTTOM to "Inferior", InfinityDockPosition.TOP to "Superior").forEach { option ->
-                                FilterChip(
-                                    selected = dockPosition == option.first,
-                                    onClick = {
-                                        dockPosition = option.first
-                                        prefs.edit().putString("dock_position_workspace_$workspace", option.first.name).apply()
-                                    },
-                                    label = { Text(option.second) }
-                                )
+                        if (maxW < 600.dp) {
+                            Text("Posición del Dock", color = InfinityMuted, fontSize = 10.sp)
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(InfinityDockPosition.BOTTOM to "Inferior", InfinityDockPosition.TOP to "Superior").forEach { option ->
+                                    FilterChip(
+                                        selected = dockPosition == option.first,
+                                        onClick = {
+                                            dockPosition = option.first
+                                            prefs.edit().putString("dock_position_workspace_$workspace", option.first.name).apply()
+                                        },
+                                        label = { Text(option.second) }
+                                    )
+                                }
                             }
                         }
                         Text("La ocultación automática se mantiene desactivada en pantallas táctiles para evitar accesos inaccesibles.", color = InfinityMuted, fontSize = 9.sp)
@@ -3489,6 +3607,7 @@ private fun DockAction(
     running: Boolean = active,
     showRunningIndicator: Boolean = true,
     iconScale: Float = 1f,
+    actionTag: String? = null,
     onClick: () -> Unit
 ) {
     val actionRadius = when {
@@ -3562,9 +3681,19 @@ private fun DockAction(
                 horizontal = (if (fluentStyle) 4.dp else if (referenceStyle) 1.dp else if (compact) 2.dp else 5.dp) * iconScale,
                 vertical = (if (fluentStyle) 4.dp else if (referenceStyle) 1.dp else if (compact) 4.dp else 6.dp) * iconScale
             )
-            .testTag("infinity-dock-${description.lowercase()}")
+            .testTag(actionTag ?: "infinity-dock-${description.lowercase()}")
             .semantics(mergeDescendants = true) {
-                contentDescription = description
+                contentDescription = when (description) {
+                    "HOME" -> "Inicio"
+                    "FILES" -> "Explorador de archivos"
+                    "INFINITY" -> "INFINITY"
+                    "STORE" -> "Tienda"
+                    "SETTINGS" -> "Configuración"
+                    "SECURITY" -> "Seguridad"
+                    "CHROME" -> "Google Chrome"
+                    "ZOOM" -> "Videollamadas Zoom"
+                    else -> description
+                }
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp * iconScale)
@@ -3596,6 +3725,18 @@ private fun DockAction(
                     imageVector = Icons.Outlined.Security,
                     contentDescription = null,
                     tint = Color(0xFF70D7FF),
+                    modifier = Modifier.size(30.dp * iconScale)
+                )
+            } else if (referenceStyle && description in setOf("STORE", "CHROME", "ZOOM")) {
+                val fallbackIcon = when (description) {
+                    "STORE" -> Icons.Filled.ShoppingCart
+                    "CHROME" -> Icons.Filled.Language
+                    else -> Icons.Filled.VideoCall
+                }
+                Icon(
+                    imageVector = fallbackIcon,
+                    contentDescription = null,
+                    tint = tint,
                     modifier = Modifier.size(30.dp * iconScale)
                 )
             } else if (referenceStyle && dockDrawable != 0) {
@@ -3672,6 +3813,8 @@ private fun DockInstalledAppAction(
     active: Boolean = false,
     compact: Boolean = false,
     iconScale: Float = 1f,
+    referenceStyle: Boolean = false,
+    actionTag: String? = null,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -3708,8 +3851,8 @@ private fun DockInstalledAppAction(
     )
     Column(
         Modifier
-            .widthIn(min = 48.dp * iconScale)
-            .clip(RoundedCornerShape(13.dp))
+            .widthIn(min = (if (referenceStyle) 42.dp else 48.dp) * iconScale)
+            .clip(RoundedCornerShape(if (referenceStyle) 14.dp else 13.dp))
             .hoverable(installedDockInteraction)
             .clickable(interactionSource = installedDockInteraction, indication = null, role = Role.Button, onClick = onClick)
             .graphicsLayer {
@@ -3717,8 +3860,11 @@ private fun DockInstalledAppAction(
                 scaleY = installedDockScale
                 translationY = if (installedDockHovered) -6.dp.toPx() else 0f
             }
-            .padding(horizontal = 4.dp * iconScale, vertical = 3.dp * iconScale)
-            .testTag("infinity-dock-app-${app.packageName}")
+            .padding(
+                horizontal = (if (referenceStyle) 1.dp else 4.dp) * iconScale,
+                vertical = (if (referenceStyle) 1.dp else 3.dp) * iconScale
+            )
+            .testTag(actionTag ?: "infinity-dock-app-${app.packageName}")
             .semantics(mergeDescendants = true) {
                 contentDescription = "Abrir ${app.label}"
             },
@@ -3726,17 +3872,22 @@ private fun DockInstalledAppAction(
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Box(
-            Modifier.size(38.dp * iconScale)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF22364F))
-                .border(1.dp, accent.copy(alpha = .48f), RoundedCornerShape(10.dp)),
+            Modifier
+                .size(38.dp * iconScale)
+                .then(
+                    if (referenceStyle) Modifier
+                    else Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF22364F))
+                        .border(1.dp, accent.copy(alpha = .48f), RoundedCornerShape(10.dp))
+                ),
             contentAlignment = Alignment.Center
         ) {
             if (appIcon != null) {
                 Image(
                     bitmap = appIcon,
                     contentDescription = null,
-                    modifier = Modifier.fillMaxSize().padding(2.dp),
+                    modifier = Modifier.fillMaxSize().padding(if (referenceStyle) 0.dp else 2.dp),
                     contentScale = ContentScale.Fit
                 )
             } else {

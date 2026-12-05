@@ -13,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import org.junit.Assert.assertTrue
+import kotlin.math.abs
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,11 +72,17 @@ class InfinityBeyondLimitsDesktopUiInstrumentedTest {
         assertTrue("Swipe right must return to workspace 2", activeWorkspace() == 2)
     }
 
+    private fun openNotesFromInfinityLauncher() {
+        composeRule.onNodeWithTag("infinity-dock-infinity").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("infinity-start-app-notes").performClick()
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun notesWindows_remainBoundToTheirOwningWorkspace() {
         moveToWorkspaceOne()
-        composeRule.onNodeWithTag("infinity-dock-notes").performClick()
-        composeRule.waitForIdle()
+        openNotesFromInfinityLauncher()
         composeRule.onNodeWithTag("infinity-window-notes-1").assertIsDisplayed()
 
         composeRule.onNodeWithTag("infinity-desktop-root")
@@ -83,8 +90,7 @@ class InfinityBeyondLimitsDesktopUiInstrumentedTest {
         composeRule.waitForIdle()
         assertTrue(activeWorkspace() == 2)
         assertTrue("Notes window from workspace 1 must be hidden", composeRule.onAllNodesWithTag("infinity-window-notes-1").fetchSemanticsNodes().isEmpty())
-        composeRule.onNodeWithTag("infinity-dock-notes").performClick()
-        composeRule.waitForIdle()
+        openNotesFromInfinityLauncher()
         composeRule.onNodeWithTag("infinity-window-notes-2").assertIsDisplayed()
 
         composeRule.onNodeWithTag("infinity-desktop-root")
@@ -113,13 +119,53 @@ class InfinityBeyondLimitsDesktopUiInstrumentedTest {
     fun desktopDockAndShortcuts_arePresentInTheRenderedUi() {
         composeRule.onNodeWithTag("infinity-desktop-root").assertIsDisplayed()
         composeRule.onNodeWithTag("infinity-dock").assertIsDisplayed()
-        composeRule.onNodeWithTag("infinity-dock-home").assertIsDisplayed()
-        composeRule.onNodeWithTag("infinity-dock-notes").assertIsDisplayed()
+        listOf(
+            "infinity-dock-home",
+            "infinity-dock-files",
+            "infinity-dock-infinity",
+            "infinity-dock-store",
+            "infinity-dock-settings",
+            "infinity-dock-security",
+            "infinity-dock-chrome",
+            "infinity-dock-zoom",
+            "infinity-dock-separator",
+            "infinity-dock-trash"
+        ).forEach { tag -> composeRule.onNodeWithTag(tag).assertIsDisplayed() }
 
         val shortcuts = composeRule
             .onAllNodesWithTag("infinity-desktop-shortcut-files", useUnmergedTree = true)
             .fetchSemanticsNodes()
         assertTrue("The desktop must render its Files shortcut", shortcuts.isNotEmpty())
+    }
+
+    @Test
+    fun dockCapsule_isCenteredBottomAndKeepsTheApprovedActionOrder() {
+        val root = composeRule.onNodeWithTag("infinity-desktop-root")
+            .fetchSemanticsNode().boundsInRoot
+        val dock = composeRule.onNodeWithTag("infinity-dock")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue("Dock capsule must be horizontally centered", abs(dock.center.x - root.center.x) <= 2f)
+        assertTrue("Dock capsule must float above the bottom edge", dock.bottom < root.bottom)
+
+        val orderedTags = listOf(
+            "infinity-dock-home",
+            "infinity-dock-files",
+            "infinity-dock-infinity",
+            "infinity-dock-store",
+            "infinity-dock-settings",
+            "infinity-dock-security",
+            "infinity-dock-chrome",
+            "infinity-dock-zoom",
+            "infinity-dock-separator",
+            "infinity-dock-trash"
+        )
+        val centers = orderedTags.map { tag ->
+            composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.center.x
+        }
+        assertTrue(
+            "Dock actions, separator and Trash must remain in the approved left-to-right order",
+            centers.zipWithNext().all { (left, right) -> left < right }
+        )
     }
 
     @Test
