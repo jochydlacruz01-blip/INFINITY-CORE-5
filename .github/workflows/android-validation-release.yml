@@ -23,7 +23,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      INFINITY_KEYSTORE_FILE: ${{ runner.temp }}/infinity-release.jks
       INFINITY_KEYSTORE_PASSWORD: ${{ secrets.INFINITY_KEYSTORE_PASSWORD }}
       INFINITY_KEY_ALIAS: ${{ secrets.INFINITY_KEY_ALIAS }}
       INFINITY_KEY_PASSWORD: ${{ secrets.INFINITY_KEY_PASSWORD }}
@@ -112,9 +111,11 @@ jobs:
             echo "Release signing secrets are incomplete; configure all four before building." >&2
             exit 1
           fi
-          printf '%s' "${INFINITY_KEYSTORE_BASE64}" | base64 --decode > "${INFINITY_KEYSTORE_FILE}"
-          chmod 600 "${INFINITY_KEYSTORE_FILE}"
-          test -s "${INFINITY_KEYSTORE_FILE}"
+          KEYSTORE_PATH="${RUNNER_TEMP}/infinity-release.jks"
+          printf '%s' "${INFINITY_KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_PATH}"
+          chmod 600 "${KEYSTORE_PATH}"
+          test -s "${KEYSTORE_PATH}"
+          echo "INFINITY_KEYSTORE_FILE=${KEYSTORE_PATH}" >> "${GITHUB_ENV}"
           echo "INFINITY_RELEASE_SIGNING_CONFIGURED=true" >> "${GITHUB_ENV}"
           echo "Protected Release keystore prepared in runner temporary storage."
 
