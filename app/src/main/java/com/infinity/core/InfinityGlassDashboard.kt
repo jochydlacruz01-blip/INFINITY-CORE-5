@@ -51,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1492,7 +1493,7 @@ private fun BeyondLimitsRamHistoryPanel(
 }
 @Composable
 private fun GlassActivityGraph(modifier: Modifier, accent: Color, expanded: Boolean = false) {
-    Card(modifier, shape = RoundedCornerShape(18.dp),
+    Card(modifier.border(1.dp, GlassLine.copy(alpha = .48f), RoundedCornerShape(18.dp)), shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Column(Modifier.padding(13.dp)) {
             Text("DYNAMIC INSIGHTS", color = GlassCyan, fontSize = 10.sp, fontWeight = FontWeight.Black)
@@ -1545,7 +1546,8 @@ private fun GlassSystemCard(
     accent: Color,
     snapshot: OrbitSystemSnapshot?
 ) {
-    Card(modifier.clickable(role = Role.Button, onClick = onOpenOrbit)
+    Card(modifier.border(1.dp, GlassLine.copy(alpha = .48f), RoundedCornerShape(18.dp))
+        .clickable(role = Role.Button, onClick = onOpenOrbit)
         .semantics { contentDescription = "Estado real del sistema. Abrir ORBIT para más detalles" }, shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1616,9 +1618,10 @@ private fun GlassModuleCard(title: String, subtitle: String, icon: String, tint:
 
 @Composable
 private fun GlassWorkspaceChip(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(12.dp))
-        .background(if (selected) accent.copy(alpha = .20f) else Color(0x4420304A))
-        .border(1.dp, if (selected) accent else GlassLine, RoundedCornerShape(12.dp))
+    Box(Modifier.shadow(if (selected) 7.dp else 0.dp, RoundedCornerShape(12.dp))
+        .clip(RoundedCornerShape(12.dp))
+        .background(if (selected) accent.copy(alpha = .24f) else Color(0x4420304A))
+        .border(if (selected) 1.5.dp else 1.dp, if (selected) accent else GlassLine.copy(alpha = .58f), RoundedCornerShape(12.dp))
         .clickable(role = Role.Button, onClick = onClick)
         .semantics { contentDescription = "$label, ${if (selected) "seleccionado" else "no seleccionado"}" }
         .padding(horizontal = 12.dp, vertical = 9.dp)) {
@@ -1707,8 +1710,9 @@ private fun GlassInfinityAiPanel(modifier: Modifier, accent: Color, onOpenNotes:
 
 @Composable
 private fun GlassNoticePanel(modifier: Modifier, onOpenAdvanced: () -> Unit, accent: Color) {
-    Card(modifier.clickable(role = Role.Button, onClick = onOpenAdvanced)
-        .semantics { contentDescription = "INFINITY ADVANCED. Abrir privacidad y controles avanzados" }, shape = RoundedCornerShape(17.dp),
+    Card(modifier.border(1.dp, GlassLine.copy(alpha = .48f), RoundedCornerShape(18.dp))
+        .clickable(role = Role.Button, onClick = onOpenAdvanced)
+        .semantics { contentDescription = "INFINITY ADVANCED. Abrir privacidad y controles avanzados" }, shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = GlassPanel)) {
         Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("INFINITY ADVANCED", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Black)
