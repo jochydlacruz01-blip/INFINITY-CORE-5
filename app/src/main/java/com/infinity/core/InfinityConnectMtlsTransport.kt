@@ -219,6 +219,65 @@ internal class InfinityConnectMtlsTransport(
         setOf("identity.read", "remote.display", "remote.input")
     )
 
+    fun createAiChatSession(
+        baseUrl: String,
+        clientKeyAlias: String,
+        trustedServerSha256: String,
+        expectedDeviceId: String
+    ): AuthorizedIdentitySession = createIdentitySession(
+        baseUrl,
+        clientKeyAlias,
+        trustedServerSha256,
+        expectedDeviceId,
+        setOf("identity.read", "ai.chat")
+    )
+
+    data class AiChatReply(val answer: String, val provider: String)
+
+    fun sendAiChat(
+        baseUrl: String,
+        clientKeyAlias: String,
+        trustedServerSha256: String,
+        expectedDeviceId: String,
+        sessionId: String,
+        sessionToken: String,
+        prompt: String
+    ): AiChatReply {
+        validateSessionCredentials(sessionId, sessionToken)
+        require(prompt.isNotBlank() && prompt.length <= 8_000) {
+            "El mensaje debe contener entre 1 y 8000 caracteres."
+        }
+        require(fetchWindowsIdentity(baseUrl, clientKeyAlias, trustedServerSha256, expectedDeviceId).deviceId == expectedDeviceId) {
+            "La identidad de Windows cambió antes de enviar el mensaje."
+        }
+        val connection = openMtlsConnection(
+            baseUrl.trimEnd('/') + "/v1/ai/chat",
+            clientKeyAlias,
+            trustedServerSha256
+        )
+        try {
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Authorization", "Bearer $sessionToken")
+            connection.setRequestProperty("X-INFINITY-Session-ID", sessionId)
+            val payload = JSONObject().put("prompt", prompt).toString().toByteArray(Charsets.UTF_8)
+            connection.outputStream.use { it.write(payload) }
+            require(connection.responseCode == 200) {
+                "Windows rechazó la solicitud de INFINITY AI (HTTP ${connection.responseCode})."
+            }
+            val json = JSONObject(readBoundedResponse(connection, 32 * 1024).toString(Charsets.UTF_8))
+            val answer = json.getString("answer")
+            require(answer.isNotBlank() && answer.length <= 20_000) {
+                "Windows devolvió una respuesta de IA inválida."
+            }
+            return AiChatReply(answer, json.optString("provider", "gemini"))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun createFileTransferSession(
         baseUrl: String,
         clientKeyAlias: String,
@@ -702,6 +761,15 @@ internal class InfinityConnectMtlsTransport(
         }
     }
 
+    /** TLS server authentication for the isolated enrollment listener; deliberately sends no client certificate. */
+    internal fun createEnrollmentBootstrapTlsContext(trustedServerSha256: String): SSLContext {
+        val serverPin = normalizePin(trustedServerSha256)
+            ?: throw IllegalArgumentException("A valid Windows server SHA-256 fingerprint is required.")
+        return SSLContext.getInstance("TLSv1.3").apply {
+            init(null, arrayOf<TrustManager>(PinnedServerTrustManager(serverPin)), null)
+        }
+    }
+
     private fun openMtlsConnection(
         endpoint: String,
         clientKeyAlias: String,
@@ -855,6 +923,6 @@ internal class InfinityConnectMtlsTransport(
         private const val MAX_FILE_LIST_RESPONSE_BYTES = 128 * 1024
         private const val MAX_REMOTE_FILES = 100
         private const val FILE_TRANSFER_TIMEOUT_MS = 60_000
-        private val KNOWN_CAPABILITIES = setOf("identity.read", "remote.display", "remote.input", "file.transfer")
+        private val KNOWN_CAPABILITIES = setOf("identity.read", "remote.display", "remote.input", "file.transfer", "ai.chat")
     }
 }

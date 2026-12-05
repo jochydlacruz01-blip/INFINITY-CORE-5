@@ -1,6 +1,13 @@
 name: INFINITY Windows Companion
 
 on:
+  pull_request:
+    branches:
+      - INFINITY-BEYOND-LIMITS-0.11-RECOVERY
+    paths:
+      - "windows/**"
+      - "app/src/main/**"
+      - "app/build.gradle.kts"
   push:
     branches:
       - INFINITY-PACK-12-WINDOWS-COMPANION

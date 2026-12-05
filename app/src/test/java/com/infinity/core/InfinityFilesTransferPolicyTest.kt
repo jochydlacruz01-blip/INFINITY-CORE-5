@@ -39,4 +39,44 @@ class InfinityFilesTransferPolicyTest {
             InfinityFilesTransferPolicy.validate("", "folder-a", "folder-b")
         )
     }
+
+    @Test
+    fun rejectsMovingDirectoryIntoDescendant() {
+        assertEquals(
+            "No se puede copiar o mover una carpeta dentro de sí misma o de una subcarpeta.",
+            InfinityFilesTransferPolicy.validate(
+                sourceDocumentId = "source-folder",
+                sourceParentDocumentId = "folder-a",
+                destinationDocumentId = "child-folder",
+                sourceIsDirectory = true,
+                destinationIsDescendant = true
+            )
+        )
+    }
+
+    @Test
+    fun allowsFileWhenDestinationIsReportedAsDescendant() {
+        assertNull(
+            InfinityFilesTransferPolicy.validate(
+                sourceDocumentId = "source-file",
+                sourceParentDocumentId = "folder-a",
+                destinationDocumentId = "folder-b",
+                sourceIsDirectory = false,
+                destinationIsDescendant = true
+            )
+        )
+    }
+
+    @Test
+    fun allowsDirectoryInUnrelatedFolder() {
+        assertNull(
+            InfinityFilesTransferPolicy.validate(
+                sourceDocumentId = "source-folder",
+                sourceParentDocumentId = "folder-a",
+                destinationDocumentId = "folder-b",
+                sourceIsDirectory = true,
+                destinationIsDescendant = false
+            )
+        )
+    }
 }

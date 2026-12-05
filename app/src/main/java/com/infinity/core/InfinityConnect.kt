@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 private data class InfinityConnectionProfile(
@@ -215,7 +217,10 @@ fun InfinityConnectPanel() {
 
         key(enrollmentRevision) {
             InfinityConnectEnrollmentPanel(
-                onRemoteAuthorizationChanged = { remoteAuthorization = it }
+                onRemoteAuthorizationChanged = {
+                    remoteAuthorization = it
+                    InfinityConnectAiAuthorizationStore.update(it)
+                }
             )
         }
 
@@ -232,9 +237,14 @@ fun InfinityConnectPanel() {
                 remoteDesktopEnabled = InfinityConnectFeatureGates.isRemoteDesktopEnabled(),
                 onSessionRevoked = {
                     remoteAuthorization = null
+                    InfinityConnectAiAuthorizationStore.update(null)
                     enrollmentRevision++
                 }
             )
+        }
+
+        remoteAuthorization?.let { authorization ->
+            InfinityGeminiChatPanel(authorization)
         }
 
         Card(
@@ -613,5 +623,105 @@ fun InfinityConnectPanel() {
                 }
             }
         )
+    }
+}
+
+
+@Composable
+internal fun InfinityGeminiChatPanel(
+    authorization: InfinityConnectRemoteAuthorization,
+    modifier: Modifier = Modifier.fillMaxWidth()
+) {
+    val scope = rememberCoroutineScope()
+    var prompt by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("La IA requiere que Windows habilite ai.chat y configure su clave Gemini.") }
+    var busy by remember { mutableStateOf(false) }
+    var aiSession by remember { mutableStateOf<InfinityConnectMtlsTransport.AuthorizedIdentitySession?>(null) }
+    val transport = remember { InfinityConnectMtlsTransport() }
+    val baseUrl = remember(authorization.companionHost, authorization.companionPort) {
+        "https://${authorization.companionHost}:${authorization.companionPort}"
+    }
+
+    DisposableEffect(authorization.expectedWindowsDeviceId) {
+        onDispose { aiSession = null }
+    }
+
+    Card(modifier = modifier) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("✧  INFINITY AI · GEMINI", style = MaterialTheme.typography.titleMedium)
+            Text(status, style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                value = prompt,
+                onValueChange = { if (it.length <= 8_000) prompt = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Escribe tu mensaje") },
+                enabled = !busy,
+                minLines = 2,
+                maxLines = 5
+            )
+            Button(
+                enabled = !busy && prompt.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    val message = prompt.trim()
+                    busy = true
+                    answer = ""
+                    status = "Autorizando la sesión de IA mediante CONNECT…"
+                    scope.launch {
+                        try {
+                            val session = withContext(Dispatchers.IO) {
+                                aiSession ?: transport.createAiChatSession(
+                                    baseUrl,
+                                    authorization.clientKeyAlias,
+                                    authorization.companionServerPin,
+                                    authorization.expectedWindowsDeviceId
+                                )
+                            }
+                            aiSession = session
+                            status = "Consulta protegida por TLS 1.3, certificado y sesión CONNECT."
+                            val reply = withContext(Dispatchers.IO) {
+                                transport.sendAiChat(
+                                    baseUrl,
+                                    authorization.clientKeyAlias,
+                                    authorization.companionServerPin,
+                                    authorization.expectedWindowsDeviceId,
+                                    session.sessionId,
+                                    session.token,
+                                    message
+                                )
+                            }
+                            answer = reply.answer
+                            prompt = ""
+                            status = "Respuesta recibida de Gemini."
+                        } catch (failure: Exception) {
+                            aiSession = null
+                            status = when {
+                                failure.message?.contains("HTTP 403") == true ->
+                                    "Windows no autorizó ai.chat. Comprueba la política del administrador."
+                                failure.message?.contains("HTTP 503") == true ->
+                                    "Gemini no está configurado o el servicio gratuito alcanzó su límite."
+                                else -> "No se pudo completar la consulta segura. Verifica CONNECT y la configuración de Gemini."
+                            }
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
+            ) {
+                Text(if (busy) "PROCESANDO…" else "ENVIAR A GEMINI")
+            }
+            if (answer.isNotBlank()) {
+                Text("RESPUESTA", style = MaterialTheme.typography.labelLarge)
+                Text(answer, style = MaterialTheme.typography.bodyMedium)
+            }
+            Text(
+                "La clave Gemini permanece en Windows. El token de esta sesión se mantiene solo en memoria y no se guarda en el perfil.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
     }
 }

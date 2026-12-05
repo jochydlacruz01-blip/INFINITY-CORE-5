@@ -22,6 +22,7 @@ internal data class InfinityConnectPendingEnrollment(
     val csrSha256: String,
     val companionDeviceId: String,
     val expiresAtEpochMillis: Long,
+    val challengeExpiresAtEpochMillis: Long = expiresAtEpochMillis,
     val enrollmentBaseUrl: String,
     val serverCertificateSha256: String,
     val caSha256: String,
@@ -45,6 +46,10 @@ internal data class InfinityConnectPendingEnrollment(
         require(expiresAtEpochMillis > nowMillis &&
             expiresAtEpochMillis <= nowMillis + 24L * 60 * 60 * 1000 + 60_000) {
             "Enrollment checkpoint is expired or has an invalid lifetime."
+        }
+        require(challengeExpiresAtEpochMillis > 0 &&
+            challengeExpiresAtEpochMillis <= expiresAtEpochMillis) {
+            "Signed enrollment challenge expiry is invalid."
         }
         return this
     }
@@ -114,6 +119,7 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
             .putString(KEY_CSR_SHA256, record.csrSha256.uppercase())
             .putString(KEY_COMPANION_ID, record.companionDeviceId)
             .putLong(KEY_EXPIRES_AT, record.expiresAtEpochMillis)
+            .putLong(KEY_CHALLENGE_EXPIRES_AT, record.challengeExpiresAtEpochMillis)
             .putString(KEY_BASE_URL, record.enrollmentBaseUrl)
             .putString(KEY_SERVER_PIN, record.serverCertificateSha256.uppercase())
             .putString(KEY_CA_PIN, record.caSha256.uppercase())
@@ -132,6 +138,7 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
             left.deviceId == right.deviceId &&
             left.csrSha256.equals(right.csrSha256, ignoreCase = true) &&
             left.companionDeviceId == right.companionDeviceId &&
+            left.challengeExpiresAtEpochMillis == right.challengeExpiresAtEpochMillis &&
             left.enrollmentBaseUrl == right.enrollmentBaseUrl &&
             left.serverCertificateSha256.equals(right.serverCertificateSha256, ignoreCase = true) &&
             left.caSha256.equals(right.caSha256, ignoreCase = true) &&
@@ -194,7 +201,8 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
     private fun associatedData(record: InfinityConnectPendingEnrollment): ByteArray =
         listOf(
             AAD_VERSION, record.requestId, record.deviceId, record.csrSha256.uppercase(),
-            record.companionDeviceId, record.enrollmentBaseUrl,
+            record.companionDeviceId, record.challengeExpiresAtEpochMillis.toString(),
+            record.enrollmentBaseUrl,
             record.serverCertificateSha256.uppercase(), record.caSha256.uppercase(),
             record.clientKeyAlias
         ).joinToString("|").toByteArray(Charsets.UTF_8)
@@ -203,12 +211,14 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
     fun load(nowMillis: Long = System.currentTimeMillis()): InfinityConnectPendingEnrollment? {
         if (!prefs.contains(KEY_REQUEST_ID)) return null
         return runCatching {
+            val checkpointExpiry = prefs.getLong(KEY_EXPIRES_AT, 0L)
             InfinityConnectPendingEnrollment(
                 requestId = requireNotNull(prefs.getString(KEY_REQUEST_ID, null)),
                 deviceId = requireNotNull(prefs.getString(KEY_DEVICE_ID, null)),
                 csrSha256 = requireNotNull(prefs.getString(KEY_CSR_SHA256, null)),
                 companionDeviceId = requireNotNull(prefs.getString(KEY_COMPANION_ID, null)),
-                expiresAtEpochMillis = prefs.getLong(KEY_EXPIRES_AT, 0L),
+                expiresAtEpochMillis = checkpointExpiry,
+                challengeExpiresAtEpochMillis = prefs.getLong(KEY_CHALLENGE_EXPIRES_AT, 0L),
                 enrollmentBaseUrl = requireNotNull(prefs.getString(KEY_BASE_URL, null)),
                 serverCertificateSha256 = requireNotNull(prefs.getString(KEY_SERVER_PIN, null)),
                 caSha256 = requireNotNull(prefs.getString(KEY_CA_PIN, null)),
@@ -233,6 +243,7 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
         private const val KEY_CSR_SHA256 = "csr_sha256"
         private const val KEY_COMPANION_ID = "companion_device_id"
         private const val KEY_EXPIRES_AT = "expires_at_epoch_ms"
+        private const val KEY_CHALLENGE_EXPIRES_AT = "challenge_expires_at_epoch_ms"
         private const val KEY_BASE_URL = "enrollment_base_url"
         private const val KEY_SERVER_PIN = "server_certificate_sha256"
         private const val KEY_CA_PIN = "ca_sha256"
@@ -242,7 +253,7 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val CHECKPOINT_KEY_ALIAS = "infinity-connect-enrollment-checkpoint-aes-v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
-        private const val AAD_VERSION = "INFINITY-CONNECT-CHECKPOINT-V1"
+        private const val AAD_VERSION = "INFINITY-CONNECT-CHECKPOINT-V2"
         private const val GCM_IV_BYTES = 12
         private const val GCM_TAG_BYTES = 128
         private const val MAX_SUBMISSION_BYTES = 32 * 1024

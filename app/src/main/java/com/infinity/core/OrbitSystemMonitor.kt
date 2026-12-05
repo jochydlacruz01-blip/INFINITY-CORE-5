@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
 
 private const val ORBIT_REFRESH_INTERVAL_MS = 15_000L
 
-private data class OrbitSystemSnapshot(
+internal data class OrbitSystemSnapshot(
     val batteryPercent: Int,
     val ramPercent: Int?,
     val storagePercent: Int?,
@@ -120,6 +120,28 @@ private fun readOrbitSystemSnapshot(context: Context): OrbitSystemSnapshot {
         thermalState = thermalState,
         storageDetail = storageDetail
     )
+}
+
+
+/** Shared live telemetry snapshot for the BEYOND LIMITS home dashboard. */
+@Composable
+internal fun rememberOrbitSystemSnapshot(): OrbitSystemSnapshot? {
+    val context = LocalContext.current.applicationContext
+    val snapshot = remember(context) { mutableStateOf<OrbitSystemSnapshot?>(null) }
+    LaunchedEffect(context) {
+        while (true) {
+            val nextSnapshot = try {
+                withContext(Dispatchers.IO) { readOrbitSystemSnapshot(context) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            snapshot.value = nextSnapshot
+            delay(ORBIT_REFRESH_INTERVAL_MS)
+        }
+    }
+    return snapshot.value
 }
 
 @Composable

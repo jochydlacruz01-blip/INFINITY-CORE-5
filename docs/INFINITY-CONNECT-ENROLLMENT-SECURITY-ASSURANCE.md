@@ -2,15 +2,15 @@
 
 **Estado del documento:** informe técnico intermedio; NO constituye certificación ni aceptación final.  
 **Repositorio:** `jochydlacruz01-blip/INFINITY-CORE-5`  
-**Rama:** `INFINITY-RECOVERY-CONNECT`  
-**PR:** #95 (abierto; no fusionado)  
-**Commit de referencia de pruebas:** `2cf24df0d1cbf59816f1832a9658cca7bb514a50`  
+**Rama:** `INFINITY-CONNECT-RECOVERY-INTEGRATION`  
+**PR:** #97 (Draft, abierto; no fusionado)  
+**Commit de referencia de CI:** `0aa04a8c314e9451a367038d4b12ccd40a27bb4c`  
 **Workflow Windows anterior:** [run 46548988937](https://github.com/jochydlacruz01-blip/INFINITY-CORE-5/actions/runs/46548988937) — SUCCESS, 78 pruebas aprobadas.  
 **Primera ejecución HTTPS:** [run 46549525780](https://github.com/jochydlacruz01-blip/INFINITY-CORE-5/actions/runs/46549525780) — FAILURE: build correcto, 78 pruebas aprobadas y 1 fallida. La prueba de aislamiento intentó acceder al listener principal sin certificado cliente; el listener mTLS la rechazó durante el handshake TLS, antes de llegar al middleware.  
 **Corrección aplicada:** `a4c1335a9113a00394106b6d0da0d380628d369b` actualiza esa prueba para presentar un certificado autorizado en el listener principal.  
 **Revalidación HTTPS/TLS 1.3:** [run 46549814137](https://github.com/jochydlacruz01-blip/INFINITY-CORE-5/actions/runs/46549814137) — SUCCESS; 79 pruebas aprobadas, 0 fallidas, 0 omitidas.  
 **Revisión de advertencias y regresión Companion:** [run 46550275760](https://github.com/jochydlacruz01-blip/INFINITY-CORE-5/actions/runs/46550275760) — SUCCESS; compilación correcta, 79 pruebas aprobadas, 0 fallidas, 0 omitidas. El log de compilación no contiene advertencias `CS8601` ni `CS0162`.  
-**Fecha de revisión:** 2026-11-30
+**Fecha de revisión:** 2026-12-05
 
 ## 1. Dictamen ejecutivo
 
@@ -119,19 +119,17 @@ La aprobación/rechazo administrativa debe conservar además la salida de la her
 
 ## 8. Persistencia y recuperación del enrolamiento Android
 
-La revisión del flujo Android (InfinityConnectEnrollmentTransport.enroll) confirma que el cliente envía la solicitud y realiza polling cada 3 segundos durante un máximo de 30 minutos dentro de la misma operación. El almacén Windows mantiene la solicitud hasta su expiración (hasta 24 horas), pero Android no persiste actualmente el RequestId/DeviceId/CSR hash/fecha de expiración para reanudar la consulta tras cerrar el panel, terminar el proceso o perder la conectividad durante el polling. Si el transporte falla después de que Windows haya consumido el desafío, no debe asumirse que volver a enviar el mismo desafío sea válido: el nonce es de un solo uso.
+**Actualización de implementación en `0aa04a8c314e9451a367038d4b12ccd40a27bb4c`:** Android ya dispone de un checkpoint privado cifrado con AES-256-GCM y clave no exportable de Android Keystore. El checkpoint vincula por AAD la identidad inmutable de la solicitud (RequestId, DeviceId, hash CSR, Companion ID, expiración del desafío, URL/puerto de enrolamiento, pin del servidor, pin CA y alias de clave cliente). El cuerpo POST original se conserva cifrado; no se serializa la clave privada ni se guarda CSR/nonce/PoP en claro.
 
-**Impacto:** una pérdida de LTE/VPN o la terminación de la app durante la espera puede dejar una solicitud Pending válida en Windows sin una vía Android de recuperación desde la UI. No es un bypass de autenticación, pero sí un problema de disponibilidad y experiencia operativa que bloquea la aceptación LTE↔VPN.
+Antes del primer efecto de red se confirma el checkpoint y se programa `InfinityConnectEnrollmentResumeWorker` con WorkManager. Tras reinicio de proceso, el worker consulta primero el RequestId exacto en el listener de enrolamiento. Solo puede enviar el cuerpo POST original si el checkpoint sigue en `SUBMITTING`, el servidor no encuentra esa solicitud y el desafío de un solo uso continúa vigente. Si el servidor ya aceptó la solicitud, no reenvía el desafío: actualiza el checkpoint a `PENDING` y consulta el estado. Descarga el certificado únicamente con estado autenticado `approved`, valida e instala la cadena mediante el instalador idempotente y persiste el estado UI terminal antes de borrar el checkpoint. Los fallos de red/timeout/HTTP 429/5xx usan reintento acotado de WorkManager; fallos TLS, pin, identidad, URL, certificado o estado no válido fallan cerrados.
 
-**Cierre requerido antes de aceptación física:**
-1. Separar el envío inicial de la consulta de estado y exponer un RequestId solo después de validar la respuesta HTTP 202.
-2. Persistir de forma mínima y no secreta RequestId, DeviceId, CSR SHA-256, Companion ID y expiración UTC en almacenamiento privado Android.
-3. Implementar acción explícita “Reanudar solicitud pendiente” que consulte el RequestId existente; nunca volver a enviar CSR/PoP ni reutilizar el desafío consumido.
-4. Aplicar timeout/reintentos acotados solo a fallos transitorios de red/timeout/servidor; no reintentar errores de autenticación, configuración o estados terminales.
-5. Borrar el registro local solo tras estado terminal confirmado o expiración; conservar una indicación de error recuperable si la red se interrumpe.
-6. Añadir pruebas de unidad para persistencia, expiración, reanudación, solicitud terminal y no duplicación; probar cierre forzado y cambio LTE↔VPN en dispositivo real.
+La pantalla conserva el RequestId y ofrece consulta manual del estado. El worker automático proporciona recuperación tras interrupción del proceso/red, siempre ligada al mismo RequestId y al cuerpo cifrado original. El test `InfinityConnectEnrollmentRecoveryPolicyTest` cubre que el challenge no se reenvía cuando ya existe solicitud en servidor, cuando el stage no es `SUBMITTING` o cuando el challenge expiró.
 
-No se debe persistir CSR completo, nonce, firma PoP, token de sesión, clave privada ni material de CA. La clave Android permanece en Android Keystore.
+**Evidencia disponible:** compilación, tests unitarios, Lint, ensamblado APK/AAB sin firma de producción y verificación de payload nativo completados en el workflow Android del commit indicado. No se debe presentar esa evidencia CI como prueba de reinicio forzado, interrupción LTE↔VPN ni operación real de Android Keystore en la tablet física.
+
+**Pendiente para cerrar IC-08:** pruebas instrumentadas/operativas en Galaxy Tab S7 FE que maten el proceso en los puntos previos y posteriores al POST, interrumpan/restauren conectividad durante polling, confirmen que el RequestId no cambia ni se duplica y comprueben instalación única tras aprobación. Mantener secretos y datos criptográficos fuera de logs/evidencias. La tablet no estuvo disponible durante esta validación; por tanto, IC-08 queda implementado en fuente y cubierto parcialmente por tests de política/CI, pero NO aceptado físicamente.
+
+No persistir CSR completo, nonce, firma PoP, token de sesión, clave privada ni material de CA en claro. La clave Android permanece en Android Keystore.
 
 ## 9. Operación en redes independientes
 
@@ -156,7 +154,7 @@ No se ha ejecutado todavía una sesión física LTE↔VPN; no se afirma independ
 | IC-04 | Falta prueba E2E LTE Android ↔ Windows VPN | Alta | Ejecutar en tablet y PC reales, adjuntar logs anonimizados |
 | IC-05 | El flujo UI de enrolamiento automático está integrado en fuente, pero falta validar UX/lifecycle y recuperación tras cierre de app | Media | Prueba en dispositivo, reanudación de solicitudes pendientes |
 | IC-06 | Validar resolución y SAN cuando se use MagicDNS; el control de host Android actualmente admite direcciones privadas numéricas | Media | Probar IP privada VPN y documentar nombre/IP usado |
-| IC-07 | Cuatro advertencias anteriores (CS8601 y tres CS0162) corregidas en código; el log de build del run 46550275760 no muestra esas advertencias | Baja | Mantener análisis de warnings en futuras compilaciones y evitar supresiones globales |\n| IC-08 | Android no persiste RequestId ni ofrece reanudación del polling si la app se cierra o cae LTE/VPN durante el enrolamiento | Media | Implementar persistencia mínima del estado y acción de reanudación sin reutilizar challenge/nonce; añadir pruebas de lifecycle y red |
+| IC-07 | Cuatro advertencias anteriores (CS8601 y tres CS0162) corregidas en código; el log de build del run 46550275760 no muestra esas advertencias | Baja | Mantener análisis de warnings en futuras compilaciones y evitar supresiones globales |\n| IC-08 | Checkpoint AES-GCM + Android Keystore y worker WorkManager de recuperación por RequestId implementados; cobertura unitaria de política y CI aprobada | Media | Pruebas físicas/instrumentadas de process death, cambio LTE↔VPN, no duplicación e instalación idempotente en la tablet
 
 ## 11. Resultado de cumplimiento
 
@@ -165,8 +163,8 @@ No se ha ejecutado todavía una sesión física LTE↔VPN; no se afirma independ
 - **Aislamiento de rutas:** dos listeners Kestrel HTTPS/TLS 1.3 probados y aprobados en CI (79/79).
 - **Política mTLS:** handshake TCP/TLS real con `SslStream`; certificado aprobado aceptado, certificado ausente y CA no confiable rechazados. Prueba ejecutada con TLS 1.2.
 - **TLS 1.3:** negociación demostrada por requests exitosas con Kestrel y HttpClient restringidos a TLS 1.3; pinning/hostname/redirect Android siguen pendientes de prueba física E2E.
-- **LTE ↔ VPN:** no probado. La recuperación de polling tras pérdida de red/cierre de proceso aún no está implementada; la aceptación física debe esperar a cerrar IC-08.
-- **CI Windows:** run 46549814137 SUCCESS (79/79) y run 46550275760 SUCCESS (79/79). El segundo corresponde al commit `2cf24df0d1cbf59816f1832a9658cca7bb514a50`. Evidencia de test subida por workflow; no es APK ni artefacto de distribución.
+- **Recuperación Android:** implementada en fuente mediante checkpoint AES-GCM/Keystore y WorkManager; política unitaria incluida. No se ha demostrado todavía con cierre forzado ni LTE↔VPN físico; IC-08 sigue abierto para aceptación.
+- **CI actual del commit `0aa04a8`:** PR Verification run `47533912392` SUCCESS; FreeRDP ARM64 run `47533912401` SUCCESS; Windows Companion run `47533912533` SUCCESS; Android closeout run `47533912784` SUCCESS. El job Android completó tests, compilación, Lint, APK DEBUG, APK RELEASE sin firma de producción, AAB sin firma y verificación de payload nativo. Los artefactos son evidencia técnica, no una versión firmada lista para distribución.
 - **Advertencias de compilación:** las cuatro advertencias observadas anteriormente no aparecen en el log de compilación de run 46550275760; continuar vigilando regresiones.
 - **Certificación final:** NO APROBADO / PENDIENTE DE EVIDENCIA.
 

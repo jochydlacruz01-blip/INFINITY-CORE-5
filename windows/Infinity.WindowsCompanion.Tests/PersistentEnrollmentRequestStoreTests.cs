@@ -1,0 +1,279 @@
+using System.Security.Cryptography;
+using Microsoft.Win32;
+using Infinity.WindowsCompanion.Security;
+using Xunit;
+
+namespace Infinity.WindowsCompanion.Tests;
+
+public sealed class PersistentEnrollmentRequestStoreTests : IDisposable
+{
+    private readonly string registryPath = $@"SOFTWARE\INFINITY\Tests\EnrollmentQueue-{Guid.NewGuid():N}";
+
+    [Fact]
+    public void PersistsVerifiedRequestAndRejectsApprovalWithoutIssuedCertificate()
+    {
+        var csr = RandomNumberGenerator.GetBytes(128);
+        var request = new PairingRequestV1.VerifiedRequest(
+            Guid.NewGuid(), Guid.NewGuid(), csr, Convert.ToHexString(SHA256.HashData(csr)),
+            new string('A', 64), DateTimeOffset.UtcNow.AddMinutes(4).ToUnixTimeMilliseconds());
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var first = new PersistentEnrollmentRequestStore(registryPath);
+        first.SavePending(request, now);
+
+        var reopened = new PersistentEnrollmentRequestStore(registryPath);
+        var stored = Assert.Single(reopened.List());
+        Assert.Equal(request.RequestId, stored.RequestId);
+        Assert.Equal(request.AndroidDeviceId, stored.AndroidDeviceId);
+        Assert.Equal(PersistentEnrollmentRequestStore.RequestState.Pending, stored.State);
+        Assert.Equal(csr, stored.CsrDer);
+
+        Assert.False(reopened.SetState(request.RequestId, PersistentEnrollmentRequestStore.RequestState.Approved));
+        Assert.True(first.SetState(request.RequestId, PersistentEnrollmentRequestStore.RequestState.Rejected));
+        Assert.False(first.SetState(request.RequestId, PersistentEnrollmentRequestStore.RequestState.Approved));
+        Assert.Throws<InvalidOperationException>(() =>
+            first.GetOrCreateIssuedCertificate(request.RequestId, request.CsrSha256,
+                _ => throw new InvalidOperationException("Rejected requests cannot issue certificates.")));
+        var final = Assert.Single(first.List());
+        Assert.Equal(PersistentEnrollmentRequestStore.RequestState.Rejected, final.State);
+        CryptographicOperations.ZeroMemory(final.CsrDer);
+        CryptographicOperations.ZeroMemory(stored.CsrDer);
+        CryptographicOperations.ZeroMemory(csr);
+    }
+
+    [Fact]
+    public void RejectsDuplicateRequestIdsAndTamperedCsrMetadata()
+    {
+        var csr = RandomNumberGenerator.GetBytes(64);
+        var store = new PersistentEnrollmentRequestStore(registryPath);
+        var request = new PairingRequestV1.VerifiedRequest(
+            Guid.NewGuid(), Guid.NewGuid(), csr, Convert.ToHexString(SHA256.HashData(csr)),
+            new string('B', 64), DateTimeOffset.UtcNow.AddMinutes(3).ToUnixTimeMilliseconds());
+        store.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        Assert.Throws<EnrollmentRequestConflictException>(() =>
+            store.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        var invalid = request with { CsrSha256 = new string('0', 64) };
+        Assert.Throws<CryptographicException>(() =>
+            new PersistentEnrollmentRequestStore(registryPath + "Other").SavePending(
+                invalid, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        CryptographicOperations.ZeroMemory(csr);
+    }
+
+    [Fact]
+    public void PersistsIssuedCertificateAndMakesExactRetryIdempotent()
+    {
+        var csr = RandomNumberGenerator.GetBytes(96);
+        var certificate = RandomNumberGenerator.GetBytes(512);
+        var chain = RandomNumberGenerator.GetBytes(1024);
+        var csrHash = Convert.ToHexString(SHA256.HashData(csr));
+        var certificateHash = Convert.ToHexString(SHA256.HashData(certificate));
+        var authorityHash = new string('C', 64);
+        var request = new PairingRequestV1.VerifiedRequest(
+            Guid.NewGuid(), Guid.NewGuid(), csr, csrHash, new string('D', 64),
+            DateTimeOffset.UtcNow.AddMinutes(3).ToUnixTimeMilliseconds());
+        var store = new PersistentEnrollmentRequestStore(registryPath);
+        store.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+        Assert.True(store.SaveIssuedCertificate(request.RequestId, csrHash, certificate, chain,
+            certificateHash, authorityHash, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+        var reopened = new PersistentEnrollmentRequestStore(registryPath);
+        var persisted = Assert.IsType<PersistentEnrollmentRequestStore.IssuedCertificateRecord>(
+            reopened.GetIssuedCertificate(request.RequestId));
+        Assert.Equal(certificate, persisted.ClientCertificateDer);
+        Assert.Equal(chain, persisted.CertificateChainDer);
+        Assert.False(reopened.SaveIssuedCertificate(request.RequestId, csrHash, certificate, chain,
+            certificateHash, authorityHash, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+
+        var replacement = RandomNumberGenerator.GetBytes(512);
+        Assert.Throws<CryptographicException>(() => reopened.SaveIssuedCertificate(
+            request.RequestId, csrHash, replacement, chain,
+            Convert.ToHexString(SHA256.HashData(replacement)), authorityHash,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+
+        CryptographicOperations.ZeroMemory(persisted.ClientCertificateDer);
+        CryptographicOperations.ZeroMemory(persisted.CertificateChainDer);
+        CryptographicOperations.ZeroMemory(csr);
+        CryptographicOperations.ZeroMemory(certificate);
+        CryptographicOperations.ZeroMemory(chain);
+        CryptographicOperations.ZeroMemory(replacement);
+    }
+
+    [Fact]
+    public async Task ConcurrentRecoveryUsesOnePersistedCertificateAndRejectsTerminalIssuance()
+    {
+        var csr = RandomNumberGenerator.GetBytes(96);
+        var csrHash = Convert.ToHexString(SHA256.HashData(csr));
+        var request = new PairingRequestV1.VerifiedRequest(
+            Guid.NewGuid(), Guid.NewGuid(), csr, csrHash, new string('E', 64),
+            DateTimeOffset.UtcNow.AddMinutes(3).ToUnixTimeMilliseconds());
+        var store = new PersistentEnrollmentRequestStore(registryPath);
+        store.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        var issueCount = 0;
+
+        PersistentEnrollmentRequestStore.IssuedCertificateRecord Issue(ReadOnlyMemory<byte> persistedCsr)
+        {
+            Assert.Equal(csrHash, Convert.ToHexString(SHA256.HashData(persistedCsr.Span)));
+            Interlocked.Increment(ref issueCount);
+            Thread.Sleep(100);
+            var certificate = RandomNumberGenerator.GetBytes(256);
+            var chain = RandomNumberGenerator.GetBytes(512);
+            return new PersistentEnrollmentRequestStore.IssuedCertificateRecord(
+                request.RequestId, csrHash, Convert.ToHexString(SHA256.HashData(certificate)),
+                new string('F', 64), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), certificate, chain);
+        }
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
+            new PersistentEnrollmentRequestStore(registryPath)
+                .GetOrCreateIssuedCertificate(request.RequestId, csrHash, Issue))));
+
+        Assert.Equal(1, issueCount);
+        Assert.Single(results.Select(item => item.ClientCertificateSha256).Distinct());
+        var reopened = new PersistentEnrollmentRequestStore(registryPath);
+        Assert.True(reopened.HasIssuedCertificate(request.RequestId));
+        var persisted = Assert.IsType<PersistentEnrollmentRequestStore.IssuedCertificateRecord>(
+            reopened.GetIssuedCertificate(request.RequestId));
+        Assert.Equal(results[0].ClientCertificateSha256, persisted.ClientCertificateSha256);
+
+        Assert.True(reopened.SetState(request.RequestId, PersistentEnrollmentRequestStore.RequestState.Approved));
+        Assert.Throws<InvalidOperationException>(() =>
+            reopened.GetOrCreateIssuedCertificate(request.RequestId, csrHash, Issue));
+        Assert.False(reopened.SetState(request.RequestId, PersistentEnrollmentRequestStore.RequestState.Rejected));
+
+        foreach (var item in results)
+        {
+            CryptographicOperations.ZeroMemory(item.ClientCertificateDer);
+            CryptographicOperations.ZeroMemory(item.CertificateChainDer);
+        }
+        CryptographicOperations.ZeroMemory(persisted.ClientCertificateDer);
+        CryptographicOperations.ZeroMemory(persisted.CertificateChainDer);
+        CryptographicOperations.ZeroMemory(csr);
+    }
+
+
+    [Fact]
+    public void RejectsTamperedPersistedCertificateChainAndKeepsRequestPending()
+    {
+        var csr = RandomNumberGenerator.GetBytes(96);
+        var certificate = RandomNumberGenerator.GetBytes(256);
+        var chain = RandomNumberGenerator.GetBytes(512);
+        var csrHash = Convert.ToHexString(SHA256.HashData(csr));
+        var request = new PairingRequestV1.VerifiedRequest(
+            Guid.NewGuid(), Guid.NewGuid(), csr, csrHash, new string('1', 64),
+            DateTimeOffset.UtcNow.AddMinutes(3).ToUnixTimeMilliseconds());
+        var store = new PersistentEnrollmentRequestStore(registryPath);
+        store.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        store.SaveIssuedCertificate(request.RequestId, csrHash, certificate, chain,
+            Convert.ToHexString(SHA256.HashData(certificate)), new string('2', 64),
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+        var tamperedChain = RandomNumberGenerator.GetBytes(512);
+        using (var root = Registry.LocalMachine.OpenSubKey(registryPath, writable: true))
+        using (var entry = root?.OpenSubKey(request.RequestId.ToString("N"), writable: true))
+        {
+            Assert.NotNull(entry);
+            entry!.SetValue("issuedCertificateChainDer", Convert.ToBase64String(tamperedChain), RegistryValueKind.String);
+            entry.Flush();
+        }
+
+        Assert.Throws<CryptographicException>(() => store.GetIssuedCertificate(request.RequestId));
+        Assert.Throws<CryptographicException>(() =>
+            store.SetState(request.RequestId, PersistentEnrollmentRequestStore.RequestState.Approved));
+        var pending = Assert.Single(store.List());
+        Assert.Equal(PersistentEnrollmentRequestStore.RequestState.Pending, pending.State);
+
+        CryptographicOperations.ZeroMemory(pending.CsrDer);
+        CryptographicOperations.ZeroMemory(csr);
+        CryptographicOperations.ZeroMemory(certificate);
+        CryptographicOperations.ZeroMemory(chain);
+        CryptographicOperations.ZeroMemory(tamperedChain);
+    }
+
+    [Fact]
+    public void RecoversAlreadyVerifiedRequestAfterOriginalChallengeExpires()
+    {
+        var csr = RandomNumberGenerator.GetBytes(96);
+        var csrHash = Convert.ToHexString(SHA256.HashData(csr));
+        var request = new PairingRequestV1.VerifiedRequest(
+            Guid.NewGuid(), Guid.NewGuid(), csr, csrHash, new string('3', 64),
+            DateTimeOffset.UtcNow.AddMinutes(2).ToUnixTimeMilliseconds());
+        var store = new PersistentEnrollmentRequestStore(registryPath);
+        store.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+        using (var root = Registry.LocalMachine.OpenSubKey(registryPath, writable: true))
+        using (var entry = root?.OpenSubKey(request.RequestId.ToString("N"), writable: true))
+        {
+            Assert.NotNull(entry);
+            entry!.SetValue("challengeExpiresAtUnixMs",
+                DateTimeOffset.UtcNow.AddMinutes(-10).ToUnixTimeMilliseconds(), RegistryValueKind.QWord);
+            entry.Flush();
+        }
+
+        var issueCount = 0;
+        var issued = store.GetOrCreateIssuedCertificate(request.RequestId, csrHash, persistedCsr =>
+        {
+            Interlocked.Increment(ref issueCount);
+            Assert.Equal(csrHash, Convert.ToHexString(SHA256.HashData(persistedCsr.Span)));
+            var certificate = RandomNumberGenerator.GetBytes(256);
+            var chain = RandomNumberGenerator.GetBytes(512);
+            return new PersistentEnrollmentRequestStore.IssuedCertificateRecord(
+                request.RequestId, csrHash, Convert.ToHexString(SHA256.HashData(certificate)),
+                new string('4', 64), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), certificate, chain);
+        });
+
+        Assert.Equal(1, issueCount);
+        Assert.Equal(request.RequestId, issued.RequestId);
+        Assert.Equal(PersistentEnrollmentRequestStore.RequestState.Pending,
+            Assert.Single(store.List()).State);
+        CryptographicOperations.ZeroMemory(issued.ClientCertificateDer);
+        CryptographicOperations.ZeroMemory(issued.CertificateChainDer);
+        CryptographicOperations.ZeroMemory(csr);
+    }
+
+    [Fact]
+    public void RecoversTheSameIssuedCertificateAfterStoreReopenWithoutReissuing()
+    {
+        var csr = RandomNumberGenerator.GetBytes(96);
+        var csrHash = Convert.ToHexString(SHA256.HashData(csr));
+        var request = new PairingRequestV1.VerifiedRequest(
+            Guid.NewGuid(), Guid.NewGuid(), csr, csrHash, new string('7', 64),
+            DateTimeOffset.UtcNow.AddMinutes(3).ToUnixTimeMilliseconds());
+        var firstStore = new PersistentEnrollmentRequestStore(registryPath);
+        firstStore.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        var issueCount = 0;
+
+        PersistentEnrollmentRequestStore.IssuedCertificateRecord Issue(ReadOnlyMemory<byte> persistedCsr)
+        {
+            Interlocked.Increment(ref issueCount);
+            Assert.Equal(csrHash, Convert.ToHexString(SHA256.HashData(persistedCsr.Span)));
+            var certificate = RandomNumberGenerator.GetBytes(256);
+            var chain = RandomNumberGenerator.GetBytes(512);
+            return new PersistentEnrollmentRequestStore.IssuedCertificateRecord(
+                request.RequestId, csrHash, Convert.ToHexString(SHA256.HashData(certificate)),
+                new string('8', 64), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), certificate, chain);
+        }
+
+        var firstIssue = firstStore.GetOrCreateIssuedCertificate(request.RequestId, csrHash, Issue);
+        var reopenedStore = new PersistentEnrollmentRequestStore(registryPath);
+        var recovered = reopenedStore.GetOrCreateIssuedCertificate(request.RequestId, csrHash, _ =>
+            throw new Xunit.Sdk.XunitException("A persisted certificate must be recovered, not reissued."));
+
+        Assert.Equal(1, issueCount);
+        Assert.Equal(firstIssue.ClientCertificateSha256, recovered.ClientCertificateSha256);
+        Assert.Equal(firstIssue.AuthoritySha256, recovered.AuthoritySha256);
+        Assert.Equal(firstIssue.ClientCertificateDer, recovered.ClientCertificateDer);
+        Assert.Equal(firstIssue.CertificateChainDer, recovered.CertificateChainDer);
+        Assert.Equal(PersistentEnrollmentRequestStore.RequestState.Pending,
+            Assert.Single(reopenedStore.List()).State);
+
+        CryptographicOperations.ZeroMemory(firstIssue.ClientCertificateDer);
+        CryptographicOperations.ZeroMemory(firstIssue.CertificateChainDer);
+        CryptographicOperations.ZeroMemory(recovered.ClientCertificateDer);
+        CryptographicOperations.ZeroMemory(recovered.CertificateChainDer);
+        CryptographicOperations.ZeroMemory(csr);
+    }
+
+    public void Dispose()
+    {
+        try { Registry.LocalMachine.DeleteSubKeyTree(registryPath, throwOnMissingSubKey: false); }
+        catch (UnauthorizedAccessException) { }
+    }
+}

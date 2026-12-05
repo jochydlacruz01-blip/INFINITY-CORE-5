@@ -57,9 +57,31 @@ jobs:
           test -f external/FreeRDP/client/Android/Studio/freeRDPCore/src/main/cpp/CMakeLists.txt
           test "$(git -C external/FreeRDP rev-parse HEAD)" = "65bcca1913a28cbdd7eb913599f692bd2b707991"
 
-      - name: Build native FreeRDP library and Android AAR (no APK)
+      - name: Build native FreeRDP library (no APK)
         run: |
-          gradle -PINFINITY_BUILD_FREERDP_NATIVE=true :freerdpCore:externalNativeBuildDebug :freerdpCore:bundleDebugAar --no-daemon --max-workers=2 --stacktrace
+          set -euo pipefail
+          gradle -PINFINITY_BUILD_FREERDP_NATIVE=true :freerdpCore:externalNativeBuildDebug --no-daemon --max-workers=2 --stacktrace
+
+      - name: Materialize generated shared-library symlinks for Android packaging
+        shell: bash
+        run: |
+          set -euo pipefail
+          JNI_LIBS="external/FreeRDP/client/Android/Studio/freeRDPCore/src/main/jniLibs/arm64-v8a"
+          test -d "$JNI_LIBS"
+          while IFS= read -r -d '' link; do
+            resolved="$(readlink -f "$link")"
+            test -s "$resolved"
+            temporary="${link}.materialized"
+            cp --dereference "$link" "$temporary"
+            chmod 644 "$temporary"
+            mv "$temporary" "$link"
+            echo "Materialized $(basename "$link") from its resolved target."
+          done < <(find "$JNI_LIBS" -maxdepth 1 -type l -name '*.so' -print0)
+
+      - name: Bundle FreeRDP Android AAR (no APK)
+        run: |
+          set -euo pipefail
+          gradle -PINFINITY_BUILD_FREERDP_NATIVE=true :freerdpCore:bundleDebugAar --no-daemon --max-workers=2 --stacktrace
 
       - name: Verify required arm64-v8a shared libraries and ELF architecture
         shell: bash

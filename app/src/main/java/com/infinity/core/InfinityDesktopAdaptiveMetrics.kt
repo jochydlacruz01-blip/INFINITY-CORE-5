@@ -32,9 +32,11 @@ internal fun infinityDesktopAdaptiveMetrics(
         viewportWidthDp < 600f || (viewportHeightDp < 420f && viewportWidthDp < 1100f)
     )
     val largeDesktop = hasValidViewport && viewportWidthDp >= 1200f
+    // Wide split-screen windows can still be very short. Preserve their
+    // desktop/tablet grid width, but reclaim vertical room for the header and Dock.
+    val shortWideViewport = hasValidViewport && viewportWidthDp >= 1100f &&
+        viewportHeightDp < 420f
     return if (compactPhone) {
-        // Short landscape viewports need to reclaim vertical space from the
-        // header and dock so the desktop grid remains usable without scrolling.
         val compactLandscape = viewportHeightDp < 420f
         InfinityDesktopAdaptiveMetrics(
             isCompactPhone = true,
@@ -58,9 +60,9 @@ internal fun infinityDesktopAdaptiveMetrics(
             itemWidthDp = 132f,
             itemHeightDp = 166f,
             leftInsetDp = 24f,
-            topInsetDp = 132f,
+            topInsetDp = if (shortWideViewport) 76f else 132f,
             rightInsetDp = 24f,
-            bottomInsetDp = 184f,
+            bottomInsetDp = if (shortWideViewport) 88f else 184f,
             horizontalGapDp = 18f,
             verticalGapDp = 18f,
             tileWidthDp = 124f,
@@ -74,9 +76,9 @@ internal fun infinityDesktopAdaptiveMetrics(
             itemWidthDp = 116f,
             itemHeightDp = 150f,
             leftInsetDp = 16f,
-            topInsetDp = 118f,
+            topInsetDp = if (shortWideViewport) 76f else 118f,
             rightInsetDp = 16f,
-            bottomInsetDp = 168f,
+            bottomInsetDp = if (shortWideViewport) 88f else 168f,
             horizontalGapDp = 12f,
             verticalGapDp = 14f,
             tileWidthDp = 108f,

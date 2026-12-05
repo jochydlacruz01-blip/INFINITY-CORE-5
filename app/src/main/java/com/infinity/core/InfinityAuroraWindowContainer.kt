@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -64,7 +65,25 @@ internal fun InfinityAuroraWindowContainer(
                         .clip(RoundedCornerShape(18.dp))
                         .border(
                             1.dp,
-                            if (active) Color(0xFF56D6C9) else Color.White.copy(alpha = .22f),
+                            if (active) {
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color(0xFF66F0DF),
+                                        Color(0xFF5BCBFF),
+                                        Color(0xFF9A7CFF),
+                                        Color(0xFF66F0DF)
+                                    )
+                                )
+                            } else {
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = .42f),
+                                        Color(0xFF70BFEA).copy(alpha = .18f),
+                                        Color(0xFFB49AFF).copy(alpha = .30f),
+                                        Color.White.copy(alpha = .16f)
+                                    )
+                                )
+                            },
                             RoundedCornerShape(18.dp)
                         )
                         .pointerInput(modelWindow.id, modelWindow.workspace, bounds) {

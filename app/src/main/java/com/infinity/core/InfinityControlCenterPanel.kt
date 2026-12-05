@@ -21,7 +21,7 @@ import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SignalCellularAlt
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +61,7 @@ internal fun InfinityControlCenterPanel(
     onBrightnessChange: (Int) -> Unit,
     onRequestBrightnessAccess: () -> Unit,
     onVolumeChange: (Int) -> Unit,
+    onMinimize: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -97,8 +99,13 @@ internal fun InfinityControlCenterPanel(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    TextButton(onClick = onClose) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Cerrar")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onMinimize, modifier = Modifier.testTag("infinity-device-control-minimize")) {
+                            Text("—", color = Color(0xFFE7F0FF))
+                        }
+                        TextButton(onClick = onClose, modifier = Modifier.testTag("infinity-device-control-close")) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Cerrar")
+                        }
                     }
                 }
 
@@ -129,14 +136,14 @@ internal fun InfinityControlCenterPanel(
                     title = "Volumen multimedia",
                     value = snapshot.mediaVolumePercent?.toFloat(),
                     valueRange = 0f..100f,
-                    icon = Icons.Outlined.VolumeUp,
+                    icon = Icons.AutoMirrored.Outlined.VolumeUp,
                     enabled = snapshot.mediaVolumeWritable,
                     onValueChange = { onVolumeChange(it.roundToInt()) }
                 )
                 TileGrid(
                     items = listOf(
                         ControlCenterTileData("Pantalla", "Visualización", Icons.Outlined.Brightness6, InfinityControlDestination.DISPLAY),
-                        ControlCenterTileData("Sonido", "Audio del dispositivo", Icons.Outlined.VolumeUp, InfinityControlDestination.SOUND)
+                        ControlCenterTileData("Sonido", "Audio del dispositivo", Icons.AutoMirrored.Outlined.VolumeUp, InfinityControlDestination.SOUND)
                     ),
                     columns = columns,
                     onClick = onDestinationClick

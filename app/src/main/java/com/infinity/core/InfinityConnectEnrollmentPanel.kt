@@ -1,5 +1,8 @@
 package com.infinity.core
 
+import android.annotation.SuppressLint
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -35,11 +38,13 @@ private const val CONNECT_ENROLLMENT_PREFS = "infinity_connect_enrollment"
 private const val CONNECT_CLIENT_KEY_ALIAS = "infinity-connect-client-v1"
 
 /** User-mediated CSR export, certificate-chain installation and real mTLS identity verification. */
+@SuppressLint("ApplySharedPref") // Revocation markers must be durable before reporting their state.
 @Composable
 internal fun InfinityConnectEnrollmentPanel(
     onRemoteAuthorizationChanged: (InfinityConnectRemoteAuthorization?) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val credentialVault = remember(context) { InfinityConnectCredentialVault(context) }
     val prefs = remember(context) {
         context.getSharedPreferences(CONNECT_ENROLLMENT_PREFS, Context.MODE_PRIVATE)
     }
@@ -54,7 +59,13 @@ internal fun InfinityConnectEnrollmentPanel(
     var caPin by remember { mutableStateOf(prefs.getString("ca_pin", "") ?: "") }
     var serverPin by remember { mutableStateOf(prefs.getString("server_pin", "") ?: "") }
     var expectedServerId by remember { mutableStateOf(prefs.getString("server_id", "") ?: "") }
-    var pendingCsr by remember { mutableStateOf<ByteArray?>(null) }
+    var scannedPairingQr by remember { mutableStateOf<InfinityConnectPairingQrV1.Envelope?>(null) }
+    var pendingPairingRequest by remember { mutableStateOf<ByteArray?>(null) }
+    var onlineEnrollmentRequest by remember { mutableStateOf<ByteArray?>(null) }
+    var onlineEnrollmentRequestId by remember { mutableStateOf(prefs.getString("online_request_id", "") ?: "") }
+    var onlineEnrollmentCsrSha256 by remember { mutableStateOf(prefs.getString("online_csr_sha256", "") ?: "") }
+    var onlineEnrollmentDeviceId by remember { mutableStateOf(prefs.getString("online_device_id", "") ?: "") }
+    var onlineEnrollmentState by remember { mutableStateOf(prefs.getString("online_state", "") ?: "") }
     var status by remember { mutableStateOf("Enrolamiento pendiente. Todavía no hay una identidad Windows verificada.") }
     var busy by remember { mutableStateOf(false) }
     var confirmForget by remember { mutableStateOf(false) }
@@ -89,27 +100,28 @@ internal fun InfinityConnectEnrollmentPanel(
         onRemoteAuthorizationChanged(null)
     }
 
-    val createCsrLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream")
+    val createPairingRequestLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.infinity.pairing-request")
     ) { uri: Uri? ->
-        val csr = pendingCsr
-        pendingCsr = null
-        if (uri == null || csr == null) {
-            status = "Exportación del CSR cancelada."
+        val request = pendingPairingRequest
+        pendingPairingRequest = null
+        if (uri == null || request == null) {
+            request?.fill(0)
+            status = "Exportación de la solicitud .infpair cancelada."
         } else {
             scope.launch {
                 val saved = runCatching {
                     withContext(Dispatchers.IO) {
-                        context.contentResolver.openOutputStream(uri)?.use { it.write(csr) }
-                            ?: error("No se pudo abrir el destino del CSR.")
+                        context.contentResolver.openOutputStream(uri)?.use { it.write(request) }
+                            ?: error("No se pudo abrir el destino de la solicitud.")
                     }
                 }
                 status = if (saved.isSuccess) {
-                    "CSR exportado. Transfiere ese archivo al PC y solicita la emisión local del certificado."
+                    "Solicitud firmada .infpair exportada. Llévala al PC para su revisión y aprobación local."
                 } else {
-                    "No se pudo guardar el CSR: ${saved.exceptionOrNull()?.message ?: "error de archivo"}"
+                    infinityConnectSafeFailure("Exportar solicitud", saved.exceptionOrNull())
                 }
-                csr.fill(0)
+                request.fill(0)
             }
         }
     }
@@ -154,7 +166,7 @@ internal fun InfinityConnectEnrollmentPanel(
                     prefs.edit().putString("ca_pin", caPin).apply()
                     status = "Certificado cliente instalado y vinculado a la clave protegida de Android Keystore."
                 } else {
-                    status = "Certificado rechazado: ${result.exceptionOrNull()?.message ?: "validación fallida"}"
+                    status = infinityConnectSafeFailure("Instalar certificado", result.exceptionOrNull())
                 }
             }
         }
@@ -169,6 +181,55 @@ internal fun InfinityConnectEnrollmentPanel(
             Text(
                 "Este proceso crea una clave no exportable, genera un CSR firmado, instala el certificado emitido por el PC y verifica la identidad del Companion mediante TLS 1.3 con mTLS."
             )
+
+            OutlinedButton(
+                enabled = !busy,
+                onClick = {
+                    status = "Escanea el QR firmado que muestra INFINITY Windows Companion. El código caduca en cinco minutos."
+                    GmsBarcodeScanning.getClient(context).startScan()
+                        .addOnSuccessListener { barcode ->
+                            val payload = barcode.rawValue
+                            val envelope = payload?.let(InfinityConnectPairingQrV1::parseQrPayload)
+                            if (envelope == null) {
+                                scannedPairingQr = null
+                                status = "El QR no es un desafío INFINITY CONNECT v1/v2 válido o está vencido."
+                            } else {
+                                invalidateRemoteIdentityBinding()
+                                scannedPairingQr = envelope
+                                expectedServerId = envelope.challenge.companionDeviceId.toString()
+                                caPin = envelope.challenge.caSha256.joinToString("") { "%02X".format(it) }
+                                val locator = envelope.connectionDescriptor
+                                if (locator != null) {
+                                    companionHost = locator.host
+                                    companionPort = locator.port.toString()
+                                    serverPin = locator.serverCertificateSha256.joinToString("") { "%02X".format(it) }
+                                    status = "QR V2 verificado: MagicDNS, puerto y pin TLS están firmados por la CA local. Compara la huella CA con Windows antes de continuar."
+                                } else {
+                                    status = "QR V1 leído. Comprueba la huella SHA-256 de la CA contra la que aparece en Windows."
+                                }
+                            }
+                        }
+                        .addOnFailureListener { error ->
+                            status = infinityConnectSafeFailure("Escanear QR", error)
+                        }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("1 · Escanear QR firmado de Windows") }
+            scannedPairingQr?.let { envelope ->
+                Text(
+                    "PC verificado por el desafío: ${envelope.challenge.companionDeviceId}\n" +
+                        "Huella CA que debes comparar físicamente con Windows:\n" +
+                        InfinityConnectPairingQrV1.sha256Fingerprint(envelope.caCertificateDer),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                envelope.connectionDescriptor?.let { locator ->
+                    Text(
+                        "Localizador firmado: ${locator.host}:${locator.port}\n" +
+                            "Huella TLS: ${locator.serverCertificateSha256.joinToString("") { "%02X".format(it) }}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
             OutlinedTextField(
                 value = clientDeviceId,
                 onValueChange = { clientDeviceId = it.take(64) },
@@ -176,24 +237,6 @@ internal fun InfinityConnectEnrollmentPanel(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
-            Button(
-                enabled = !busy && clientDeviceId.matches(Regex("[A-Za-z0-9._-]{1,64}")),
-                onClick = {
-                    runCatching {
-                        val identity = InfinityConnectIdentityKeyStore()
-                        identity.getOrCreate(CONNECT_CLIENT_KEY_ALIAS)
-                        pendingCsr = identity.createCertificateSigningRequest(
-                            CONNECT_CLIENT_KEY_ALIAS,
-                            clientDeviceId
-                        )
-                        createCsrLauncher.launch("infinity-${clientDeviceId}.csr")
-                    }.onFailure {
-                        status = "No se pudo generar el CSR: ${it.message ?: "error de clave"}"
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("1 · Generar y exportar CSR firmado") }
-
             OutlinedTextField(
                 value = caPin,
                 onValueChange = { caPin = it.take(95) },
@@ -201,11 +244,222 @@ internal fun InfinityConnectEnrollmentPanel(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
+
+            Button(
+                enabled = !busy && scannedPairingQr != null &&
+                    clientDeviceId.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")) &&
+                    caPin.replace(":", "").replace(" ", "").uppercase() ==
+                        scannedPairingQr?.challenge?.caSha256?.joinToString("") { "%02X".format(it.toInt() and 0xFF) },
+                onClick = {
+                    val envelope = scannedPairingQr
+                    if (envelope == null) {
+                        status = "Escanea primero un QR firmado."
+                    } else {
+                        scope.launch {
+                            busy = true
+                            status = "Verificando firma Windows, caducidad y huella CA; generando CSR y prueba de posesión..."
+                            val result = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val companionId = envelope.challenge.companionDeviceId
+                                    require(InfinityConnectPairingChallengeV1.verify(
+                                        envelope.challenge,
+                                        envelope.caCertificateDer,
+                                        companionId,
+                                        System.currentTimeMillis()
+                                    )) { "El desafío firmado no es válido, no coincide con la CA o ya caducó." }
+                                    val identity = InfinityConnectIdentityKeyStore()
+                                    identity.getOrCreate(CONNECT_CLIENT_KEY_ALIAS)
+                                    val csr = identity.createCertificateSigningRequest(
+                                        CONNECT_CLIENT_KEY_ALIAS,
+                                        clientDeviceId
+                                    )
+                                    val transcript = InfinityConnectEnrollmentProofV1.signatureInput(
+                                        envelope.challenge,
+                                        UUID.fromString(clientDeviceId),
+                                        csr
+                                    )
+                                    val proof = try {
+                                        identity.signEnrollmentProofTranscript(CONNECT_CLIENT_KEY_ALIAS, transcript)
+                                    } finally {
+                                        transcript.fill(0)
+                                    }
+                                    try {
+                                        val requestPackage = InfinityConnectPairingQrV1.createRequestPackage(
+                                            envelope, clientDeviceId, csr, proof
+                                        )
+                                        val csrHash = java.security.MessageDigest.getInstance("SHA-256")
+                                            .digest(csr).joinToString("") { "%02X".format(it) }
+                                        requestPackage to csrHash
+                                    } finally {
+                                        csr.fill(0)
+                                        proof.fill(0)
+                                    }
+                                }
+                            }
+                            busy = false
+                            if (result.isSuccess) {
+                                val generated = result.getOrThrow()
+                                pendingPairingRequest = generated.first
+                                onlineEnrollmentRequest = generated.first.copyOf()
+                                onlineEnrollmentRequestId = envelope.challenge.requestId.toString()
+                                onlineEnrollmentCsrSha256 = generated.second
+                                onlineEnrollmentDeviceId = clientDeviceId
+                                onlineEnrollmentState = "Solicitud creada; todavía no enviada."
+                                caPin = envelope.challenge.caSha256.joinToString("") { "%02X".format(it) }
+                                prefs.edit().putString("ca_pin", caPin).apply()
+                                createPairingRequestLauncher.launch("infinity-${clientDeviceId}.infpair")
+                            } else {
+                                status = infinityConnectSafeFailure("Crear solicitud firmada", result.exceptionOrNull())
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("2 · Generar solicitud firmada .infpair") }
             OutlinedButton(
                 enabled = !busy && caPin.replace(":", "").replace(" ", "").matches(Regex("[A-Fa-f0-9]{64}")),
                 onClick = { installChainLauncher.launch(arrayOf("application/octet-stream", "application/pkix-cert")) },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("2 · Instalar cadena de certificado emitida") }
+            ) { Text("3 · Instalar cadena de certificado emitida") }
+            OutlinedButton(
+                enabled = !busy && onlineEnrollmentRequest != null &&
+                    scannedPairingQr?.connectionDescriptor != null &&
+                    companionPort.toIntOrNull()?.let { it in 1024..65534 } == true &&
+                    companionHost.isNotBlank() && serverPin.replace(":", "").replace(" ", "").matches(Regex("[A-Fa-f0-9]{64}")),
+                onClick = {
+                    val requestBytes = onlineEnrollmentRequest
+                    if (requestBytes == null || scannedPairingQr == null) {
+                        status = "Genera primero la solicitud firmada y escanea el QR V2."
+                    } else {
+                        scope.launch {
+                            busy = true
+                            status = "Enviando solicitud por HTTPS aislado; Windows deberá aprobarla localmente..."
+                            val descriptor = scannedPairingQr?.connectionDescriptor
+                            val result = runCatching {
+                                require(descriptor != null) { "El enrolamiento online requiere un QR V2 firmado." }
+                                val descriptorPin = descriptor.serverCertificateSha256.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+                                require(companionHost.trim().equals(descriptor.host, ignoreCase = true) &&
+                                    companionPort.toIntOrNull() == descriptor.port &&
+                                    serverPin.replace(":", "").replace(" ", "").equals(descriptorPin, ignoreCase = true)) {
+                                    "El host, puerto o pin TLS no coincide con el localizador firmado por Windows."
+                                }
+                                val metadataSaved = prefs.edit()
+                                    .putString("online_request_id", onlineEnrollmentRequestId)
+                                    .putString("online_csr_sha256", onlineEnrollmentCsrSha256)
+                                    .putString("online_device_id", onlineEnrollmentDeviceId)
+                                    .putString("online_state", "pending")
+                                    .putString("host", descriptor.host)
+                                    .putString("port", descriptor.port.toString())
+                                    .putString("server_pin", descriptorPin)
+                                    .putString("server_id", expectedServerId)
+                                    .putString("ca_pin", caPin)
+                                    .commit()
+                                require(metadataSaved) { "No se pudo guardar la identidad de la solicitud para recuperar el enrolamiento." }
+                                val caFingerprint = descriptor.authoritySha256.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+                                require(caPin.replace(":", "").replace(" ", "").equals(caFingerprint, ignoreCase = true)) {
+                                    "La autoridad del QR firmado no coincide con el pin CA guardado."
+                                }
+                                val checkpointStore = InfinityConnectPendingEnrollmentStore(context.applicationContext)
+                                val checkpoint = InfinityConnectPendingEnrollment(
+                                    requestId = onlineEnrollmentRequestId,
+                                    deviceId = onlineEnrollmentDeviceId,
+                                    csrSha256 = onlineEnrollmentCsrSha256,
+                                    companionDeviceId = descriptor.companionDeviceId.toString(),
+                                    expiresAtEpochMillis = System.currentTimeMillis() + 24L * 60L * 60L * 1_000L,
+                                    challengeExpiresAtEpochMillis = descriptor.expiresAtUnixMs,
+                                    enrollmentBaseUrl = "https://${descriptor.host}:${descriptor.port + 1}/",
+                                    serverCertificateSha256 = descriptorPin,
+                                    caSha256 = caFingerprint,
+                                    stage = InfinityConnectPendingEnrollment.Stage.SUBMITTING,
+                                    clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS
+                                )
+                                require(checkpointStore.save(checkpoint, requestBytes)) {
+                                    "No se pudo guardar cifrada la solicitud exacta; no se enviará por red."
+                                }
+                                // The encrypted checkpoint is committed before POST. WorkManager
+                                // is the fallback if Android is interrupted during certificate issuance.
+                                InfinityConnectEnrollmentResumeWorker.scheduleIfPending(
+                                    context.applicationContext,
+                                    initialDelayMillis = 30L * 1_000L,
+                                    replaceExisting = true
+                                )
+                                val accepted = withContext(Dispatchers.IO) {
+                                    InfinityConnectOnlineEnrollmentTransport().submit(
+                                        descriptor.host, descriptor.port + 1, descriptorPin,
+                                        onlineEnrollmentRequestId, onlineEnrollmentDeviceId, requestBytes
+                                    )
+                                }
+                                require(checkpointStore.updatePreservingEncryptedSubmission(
+                                    checkpoint.copy(stage = InfinityConnectPendingEnrollment.Stage.PENDING)
+                                )) { "Windows recibió la solicitud, pero no se pudo actualizar el checkpoint cifrado." }
+                                accepted
+                            }
+                            busy = false
+                            if (result.isSuccess) {
+                                onlineEnrollmentRequest?.fill(0)
+                                onlineEnrollmentRequest = null
+                                onlineEnrollmentState = "Pendiente de aprobación local en Windows."
+                                status = "Windows recibió la solicitud. La aprobación solo puede realizarse desde la consola local."
+                            } else status = infinityConnectSafeFailure("Enviar enrolamiento online", result.exceptionOrNull())
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("3 · Enviar solicitud online a Windows") }
+            if (onlineEnrollmentRequestId.isNotBlank()) {
+                Text("Solicitud online: $onlineEnrollmentRequestId · $onlineEnrollmentState",
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(
+                    enabled = !busy && onlineEnrollmentRequestId.isNotBlank() && onlineEnrollmentDeviceId.isNotBlank() && onlineEnrollmentCsrSha256.matches(Regex("[A-Fa-f0-9]{64}")),
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            status = "Consultando aprobación local en Windows..."
+                            val result = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    val transport = InfinityConnectOnlineEnrollmentTransport()
+                                    val current = transport.status(
+                                        companionHost.trim(), companionPort.toInt() + 1, serverPin,
+                                        onlineEnrollmentRequestId, onlineEnrollmentDeviceId
+                                    )
+                                    require(current.csrSha256.equals(onlineEnrollmentCsrSha256, ignoreCase = true)) {
+                                        "El certificado consultado no corresponde al CSR generado por esta tablet."
+                                    }
+                                    if (current.state == "approved") {
+                                        val chain = transport.downloadCertificateChain(
+                                            companionHost.trim(), companionPort.toInt() + 1, serverPin,
+                                            onlineEnrollmentRequestId, onlineEnrollmentDeviceId, current.csrSha256
+                                        )
+                                        try {
+                                            InfinityConnectClientCertificateInstaller().install(
+                                                CONNECT_CLIENT_KEY_ALIAS, chain, caPin
+                                            )
+                                        } finally { chain.fill(0) }
+                                    }
+                                    if (current.state == "approved" || current.state == "rejected") {
+                                        InfinityConnectPendingEnrollmentStore(context.applicationContext).clear()
+                                    }
+                                    current
+                                }
+                            }
+                            busy = false
+                            if (result.isSuccess) {
+                                val current = result.getOrThrow()
+                                onlineEnrollmentRequest?.fill(0)
+                                onlineEnrollmentRequest = null
+                                onlineEnrollmentState = current.state
+                                prefs.edit().putString("online_state", current.state).apply()
+                                status = when (current.state) {
+                                    "approved" -> "Windows aprobó localmente la tablet. Certificado validado e instalado en Android Keystore."
+                                    "rejected" -> "Windows rechazó la solicitud desde su consola local."
+                                    else -> "La solicitud continúa pendiente. No se ha instalado ningún certificado."
+                                }
+                            } else status = infinityConnectSafeFailure("Consultar aprobación", result.exceptionOrNull())
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("4 · Consultar aprobación e instalar certificado") }
+            }
 
             OutlinedTextField(
                 value = companionHost,
@@ -295,46 +549,82 @@ internal fun InfinityConnectEnrollmentPanel(
                                     )
                                 }
                             }
-                            val grantActive = pendingRevocationSessionId == null &&
+                            var grantActive = pendingRevocationSessionId == null &&
                                 isInfinityConnectRemoteGrantActive(
                                     remoteSessionId, restoredToken.orEmpty(), remoteSessionExpiry,
                                     pendingRevocationSessionId = pendingRevocationSessionId
                                 ) && identity.allowedCapabilities.containsAll(setOf("remote.display", "remote.input"))
-                            remoteSessionToken = if (grantActive) restoredToken.orEmpty() else ""
+                            var activeRemoteToken = if (grantActive) restoredToken.orEmpty() else ""
                             remoteSessionActive = grantActive
                             if (!grantActive && remoteSessionId.isNotBlank() && pendingRevocationSessionId == null) {
-                                InfinityConnectCredentialVault(context).delete(
-                                    "windows-device:$expectedServerId", "remote-session:$expectedServerId"
-                                )
+                                credentialVault.delete("windows-device:$expectedServerId", "remote-session:$expectedServerId")
                                 remoteSessionId = ""
                                 remoteSessionExpiry = ""
                                 prefs.edit().remove("remote_session_id").remove("remote_session_expiry").apply()
                             }
+
+                            // The user tap is explicit consent for one short-lived remote session.
+                            // Windows independently enforces its administrator capability policy.
+                            if (!grantActive && InfinityConnectFeatureGates.isRemoteDesktopEnabled() &&
+                                !remoteRevocationPending &&
+                                identity.allowedCapabilities.containsAll(setOf("remote.display", "remote.input"))
+                            ) {
+                                val transport = InfinityConnectMtlsTransport()
+                                val grant = transport.createRemoteSession(
+                                    companionBaseUrl(companionHost, companionPort),
+                                    CONNECT_CLIENT_KEY_ALIAS, serverPin, expectedServerId
+                                )
+                                val tokenSaved = credentialVault.save(
+                                    "windows-device:$expectedServerId", "remote-session:$expectedServerId", grant.token
+                                )
+                                val metadataSaved = tokenSaved && prefs.edit()
+                                    .putString("remote_session_id", grant.sessionId)
+                                    .putString("remote_session_expiry", grant.expiresAtUtc)
+                                    .commit()
+                                if (!metadataSaved) {
+                                    credentialVault.delete("windows-device:$expectedServerId", "remote-session:$expectedServerId")
+                                    runCatching {
+                                        transport.revokeIdentitySession(
+                                            companionBaseUrl(companionHost, companionPort), CONNECT_CLIENT_KEY_ALIAS,
+                                            serverPin, grant.sessionId, grant.token, expectedServerId
+                                        )
+                                    }
+                                    error("No se pudo guardar de forma segura la autorización remota.")
+                                }
+                                remoteSessionId = grant.sessionId
+                                remoteSessionExpiry = grant.expiresAtUtc
+                                activeRemoteToken = grant.token
+                                grantActive = true
+                                remoteSessionActive = true
+                            }
+                            remoteSessionToken = if (grantActive) activeRemoteToken else ""
                             onRemoteAuthorizationChanged(
                                 if (grantActive) InfinityConnectRemoteAuthorization(
-                                    companionHost = companionHost.trim(),
-                                    companionPort = companionPort.toInt(),
-                                    clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS,
-                                    companionServerPin = serverPin,
-                                    expectedWindowsDeviceId = expectedServerId,
-                                    remoteSessionId = remoteSessionId,
-                                    remoteSessionToken = remoteSessionToken,
-                                    remoteSessionExpiry = remoteSessionExpiry
+                                    companionHost = companionHost.trim(), companionPort = companionPort.toInt(),
+                                    clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS, companionServerPin = serverPin,
+                                    expectedWindowsDeviceId = expectedServerId, remoteSessionId = remoteSessionId,
+                                    remoteSessionToken = remoteSessionToken, remoteSessionExpiry = remoteSessionExpiry
                                 ) else null
                             )
-                            status = "IDENTIDAD VERIFICADA: ${identity.product} · ${identity.deviceId} · ${identity.transportSecurity}"
+                            status = if (grantActive) {
+                                "PC verificada · autorización remota activa hasta $remoteSessionExpiry"
+                            } else if (!InfinityConnectFeatureGates.isRemoteDesktopEnabled()) {
+                                "PC verificada · escritorio remoto bloqueado hasta completar la validación física."
+                            } else {
+                                "IDENTIDAD VERIFICADA: ${identity.product} · ${identity.deviceId} · ${identity.transportSecurity}"
+                            }
                         } else {
                             identityVerified = false
                             remoteSessionActive = false
                             remoteSessionToken = ""
                             onRemoteAuthorizationChanged(null)
                             allowedCapabilities = setOf("identity.read")
-                            status = "Autenticación no completada: ${result.exceptionOrNull()?.message ?: "error TLS"}"
+                            status = infinityConnectSafeFailure("Autenticación mTLS", result.exceptionOrNull())
                         }
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("3 · Verificar identidad Windows con mTLS") }
+            ) { Text("Conectar y verificar PC") }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
             if (identityVerified) {
                 OutlinedButton(
@@ -356,7 +646,7 @@ internal fun InfinityConnectEnrollmentPanel(
                             deviceStatus = result.getOrNull()?.let { device ->
                                 "Estado: ${device.status} · ID: ${device.deviceId} · Última conexión: ${device.lastSeenUtc ?: "sin registro"}"
                             }
-                            if (result.isFailure) status = "No se pudo consultar el dispositivo: ${result.exceptionOrNull()?.message ?: "error mTLS"}"
+                            if (result.isFailure) status = infinityConnectSafeFailure("Consultar dispositivo", result.exceptionOrNull())
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -422,16 +712,32 @@ internal fun InfinityConnectEnrollmentPanel(
                                 }.getOrDefault(false)
                                 busy = false
                                 if (revoked) {
-                                    vault.delete("windows-device:$expectedServerId", "remote-session:$expectedServerId")
+                                    vault.delete(
+                                        "windows-device:$expectedServerId",
+                                        "remote-session:$expectedServerId"
+                                    )
+                                    val metadataDeleted = prefs.edit()
+                                        .remove("remote_session_id")
+                                        .remove("remote_session_expiry")
+                                        .remove("remote_revocation_pending_session_id")
+                                        .commit()
                                     remoteSessionActive = false
-                                    remoteRevocationPending = false
-                                    remoteSessionId = ""
                                     remoteSessionToken = ""
-                                    remoteSessionExpiry = ""
-                                    prefs.edit().remove("remote_session_id").remove("remote_session_expiry")
-                                        .remove("remote_revocation_pending_session_id").apply()
                                     onRemoteAuthorizationChanged(null)
-                                    status = "Permisos de escritorio revocados en Windows."
+                                    if (metadataDeleted) {
+                                        remoteRevocationPending = false
+                                        remoteSessionId = ""
+                                        remoteSessionExpiry = ""
+                                        status = "Permisos de escritorio revocados en Windows y credenciales locales eliminadas."
+                                    } else {
+                                        // Keep the session reference so a later mTLS check can retry
+                                        // cleanup/revocation; never report local deletion as complete.
+                                        prefs.edit()
+                                            .putString("remote_revocation_pending_session_id", remoteSessionId)
+                                            .commit()
+                                        remoteRevocationPending = true
+                                        status = "Windows confirmó la revocación, pero la limpieza local quedó pendiente. No autorices otra sesión hasta resolverla."
+                                    }
                                 } else if (token != null) {
                                     val queued = runCatching {
                                         InfinityConnectSessionSupervisorRuntime.requestAuthenticatedRevocation(
@@ -660,7 +966,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                 status = "Windows creó la sesión, pero no se pudo guardar su token cifrado. Revoca la sesión desde Windows."
                             }
                         } else {
-                            status = "Windows no autorizó la sesión: ${result.exceptionOrNull()?.message ?: "error de autorización"}"
+                            status = infinityConnectSafeFailure("Autorizar sesión", result.exceptionOrNull())
                         }
                     }
                 }) { Text("Autorizar") }
@@ -719,7 +1025,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                 )
                                 status = "Permisos de escritorio concedidos por Windows. El túnel sigue protegido por validación."
                             } else status = "No se pudo guardar el token cifrado. Revoca la sesión desde Windows."
-                        } else status = "Windows no autorizó escritorio remoto: ${result.exceptionOrNull()?.message ?: "política denegada"}"
+                        } else status = infinityConnectSafeFailure("Autorizar escritorio", result.exceptionOrNull())
                     }
                 }) { Text("Autorizar escritorio") }
             },
@@ -758,7 +1064,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                 fileSessionActive = true
                                 status = "Sesión de transferencia autorizada por Windows."
                             } else status = "No se pudo guardar el token cifrado. Revoca la sesión desde Windows."
-                        } else status = "Windows no autorizó archivos: ${result.exceptionOrNull()?.message ?: "política denegada"}"
+                        } else status = infinityConnectSafeFailure("Autorizar archivos", result.exceptionOrNull())
                     }
                 }) { Text("Autorizar archivos") }
             },
@@ -808,4 +1114,27 @@ private fun companionBaseUrl(hostValue: String, port: String): String {
     val host = hostValue.trim()
     val formattedHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
     return "https://$formattedHost:$port/"
+}
+
+
+/** Produces user-safe enrollment errors without exposing endpoints, pins, tokens or key material. */
+internal fun infinityConnectSafeFailure(operation: String, error: Throwable?): String {
+    // Emit a stable category, never exception text, hostnames, paths, pins or credentials.
+    val (category, reason) = when (error) {
+        is kotlinx.coroutines.CancellationException ->
+            "operación_cancelada" to "La operación fue cancelada."
+        is SecurityException ->
+            "permiso_denegado" to "Android no concedió el permiso necesario."
+        is javax.net.ssl.SSLException,
+        is java.security.cert.CertificateException ->
+            "validación_de_certificado_o_tls" to "La identidad segura de Windows no pudo verificarse."
+        is java.net.UnknownHostException,
+        is java.net.ConnectException,
+        is java.net.SocketTimeoutException,
+        is java.io.IOException ->
+            "problema_de_red_o_archivo" to "No se pudo completar la comunicación. Puedes intentarlo de nuevo."
+        else ->
+            "error_interno" to "La operación no pudo completarse. Puedes intentarlo de nuevo."
+    }
+    return "$operation [$category]: $reason"
 }

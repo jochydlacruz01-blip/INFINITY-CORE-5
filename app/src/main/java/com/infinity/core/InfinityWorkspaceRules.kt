@@ -230,3 +230,48 @@ internal fun infinityResolveRestoredWindowFocus(
 /** Avoids resetting focus, gestures and open desktop panels when selecting the active workspace again. */
 internal fun infinityWorkspaceChangeRequired(currentWorkspace: Int, requestedWorkspace: Int): Boolean =
     infinityNormalizeWorkspace(currentWorkspace) != infinityNormalizeWorkspace(requestedWorkspace)
+
+
+/** Keeps the workspace selector clear of a bottom-positioned Dock. */
+internal fun infinityWorkspaceSwitcherBottomPaddingDp(
+    availableHeightDp: Float,
+    dockTopDp: Float,
+    dockVisible: Boolean,
+    dockAtBottom: Boolean,
+    edgeGapDp: Float = 14f
+): Float {
+    val safeGap = edgeGapDp.takeIf { it.isFinite() && it >= 0f } ?: 14f
+    if (!dockVisible || !dockAtBottom ||
+        !availableHeightDp.isFinite() || availableHeightDp <= 0f ||
+        !dockTopDp.isFinite()
+    ) return safeGap
+    val dockReservedHeight = (availableHeightDp - dockTopDp).coerceIn(0f, availableHeightDp)
+    return dockReservedHeight + safeGap
+}
+
+/** Captures exact preference values so a failed workspace transfer can roll back safely. */
+internal fun infinityWorkspaceNoteRollbackValues(
+    sourceKey: String,
+    destinationKey: String,
+    sourceValue: String,
+    destinationValue: String?
+): Map<String, String?> {
+    require(sourceKey.isNotBlank() && destinationKey.isNotBlank())
+    require(sourceKey != destinationKey)
+    return linkedMapOf(sourceKey to sourceValue, destinationKey to destinationValue)
+}
+
+/** Chooses a free recovery slot without overwriting an earlier malformed snapshot. */
+internal fun infinityNextWindowRecoveryBackupKey(
+    existingKeys: Set<String>,
+    maxBackups: Int = 5
+): String? {
+    val limit = maxBackups.coerceAtLeast(0)
+    if (limit == 0) return null
+    for (index in 1..limit) {
+        val key = if (index == 1) "saved_windows_recovery_backup"
+        else "saved_windows_recovery_backup_$index"
+        if (key !in existingKeys) return key
+    }
+    return null
+}

@@ -100,4 +100,26 @@ public sealed class CompanionSettingsTests
             if (File.Exists(oversized)) File.Delete(oversized);
         }
     }
+    [Fact]
+    public void EnrollmentPortIsTheNextPortAndStaysWithinTcpRange()
+    {
+        var defaultSettings = new CompanionSettings(
+            IPAddress.Loopback, 7443, Guid.NewGuid().ToString("D"), "server.pfx", "secret");
+        Assert.Equal(7444, defaultSettings.EnrollmentPort);
+
+        var highestValidSettings = defaultSettings with { Port = 65534 };
+        Assert.Equal(65535, highestValidSettings.EnrollmentPort);
+    }
+
+    [Theory]
+    [InlineData(1023)]
+    [InlineData(65535)]
+    [InlineData(65536)]
+    public void EnrollmentPortRejectsPrimaryPortsWithoutAValidSuccessor(int port)
+    {
+        var settings = new CompanionSettings(
+            IPAddress.Loopback, port, Guid.NewGuid().ToString("D"), "server.pfx", "secret");
+
+        Assert.Throws<InvalidOperationException>(() => _ = settings.EnrollmentPort);
+    }
 }
