@@ -56,6 +56,8 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Minimize
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -1892,8 +1894,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             val dockScrollState = rememberScrollState()
             // Measure natural content width so the Dock scrolls only when actions overflow.
             var dockContentWidthPx by remember(workspace) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
-            // BEYOND LIMITS — dock flotante único para escritorio/tablet.
-            // La barra móvil original permanece intacta y no se dibuja en paralelo.
+            // BEYOND LIMITS — dock flotante único, siguiendo la selección visual confirmada.
             if (dockVisible && maxW >= 600.dp) {
                 Row(
                     modifier = Modifier
@@ -1914,38 +1915,64 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    DockAction("⌂", "HOME", Color(0xFF53DFFF), iconPack, referenceStyle = true, active = dashboardOpen) {
+                    DockAction("", "HOME", Color(0xFF53DFFF), iconPack, referenceStyle = true, active = dashboardOpen) {
                         dashboardOpen = true
                         startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
                     }
-                    DockAction("▣", "FILES", Color(0xFF73CFFF), iconPack, referenceStyle = true) {
+                    DockAction("", "FILES", Color(0xFF73CFFF), iconPack, referenceStyle = true) {
                         focusedWindowId = openInfinityWindow("files", windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
                         dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
                     }
-                    DockAction("∞", "APPS", Color(0xFFB69CFF), iconPack, referenceStyle = true) {
+                    DockAction("", "INFINITY", Color(0xFFB69CFF), iconPack, referenceStyle = true) {
                         focusedWindowId = openInfinityWindow("apps", windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
                         dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
                     }
-                    DockAction("▷", "STORE", Color(0xFF7FE0B5), iconPack, referenceStyle = true) { launchApp("com.android.vending") }
-                    DockAction("⚙", "CONTROL", Color(0xFFFFC27A), iconPack, referenceStyle = true, active = controlOpen) {
+                    val playStoreDockApp = installedApps.firstOrNull { it.packageName == "com.android.vending" }
+                    if (playStoreDockApp != null) {
+                        DockInstalledAppAction(app = playStoreDockApp, accent = Color(0xFF7FE0B5), compact = true, onClick = { launchApp(playStoreDockApp.packageName) })
+                    } else {
+                        DockAction("", "STORE", Color(0xFF7FE0B5), iconPack, referenceStyle = true) { launchApp("com.android.vending") }
+                    }
+                    DockAction("", "SETTINGS", Color(0xFFFFC27A), iconPack, referenceStyle = true, active = controlOpen) {
                         controlOpen = true; controlMode = "personalization"
                         dashboardOpen = false; startOpen = false; orbitOpen = false; advancedOpen = false
                     }
-                    DockAction("⬡", "SECURITY", Color(0xFF70D7FF), iconPack, referenceStyle = true, active = advancedOpen) {
+                    DockAction("", "SECURITY", Color(0xFF70D7FF), iconPack, referenceStyle = true, active = advancedOpen) {
                         advancedOpen = true
                         dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false
                     }
                     val chromeDockApp = installedApps.firstOrNull { it.label.contains("Chrome", ignoreCase = true) }
                     if (chromeDockApp != null) {
-                        DockInstalledAppAction(app = chromeDockApp, accent = Color(0xFF69CFFF), onClick = { launchApp(chromeDockApp.packageName) })
+                        DockInstalledAppAction(app = chromeDockApp, accent = Color(0xFF69CFFF), compact = true, onClick = { launchApp(chromeDockApp.packageName) })
                     } else {
-                        DockAction("◎", "CHROME", Color(0xFF69CFFF), iconPack, referenceStyle = true) { launchApp("com.android.chrome") }
+                        DockAction("", "CHROME", Color(0xFF69CFFF), iconPack, referenceStyle = true) { launchApp("com.android.chrome") }
                     }
                     val zoomDockApp = installedApps.firstOrNull { it.label.contains("Zoom", ignoreCase = true) }
                     if (zoomDockApp != null) {
-                        DockInstalledAppAction(app = zoomDockApp, accent = Color(0xFF70A8FF), onClick = { launchApp(zoomDockApp.packageName) })
+                        DockInstalledAppAction(app = zoomDockApp, accent = Color(0xFF70A8FF), compact = true, onClick = { launchApp(zoomDockApp.packageName) })
                     } else {
-                        DockAction("◉", "ZOOM", Color(0xFF70A8FF), iconPack, referenceStyle = true) { launchApp("us.zoom.videomeetings") }
+                        DockAction("", "ZOOM", Color(0xFF70A8FF), iconPack, referenceStyle = true) { launchApp("us.zoom.videomeetings") }
+                    }
+                    Box(
+                        Modifier.width(1.dp).height(34.dp)
+                            .background(Color.White.copy(alpha = .28f))
+                            .padding(horizontal = 2.dp)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .width(38.dp)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "Papelera; función de papelera aún no implementada"
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = null,
+                            tint = Color(0xFFB7C7D9).copy(alpha = .72f),
+                            modifier = Modifier.size(27.dp)
+                        )
                     }
                 }
             }
@@ -3490,14 +3517,9 @@ private fun DockAction(
     // emoji glyphs for the branded desktop shortcuts.
     val dockDrawable = when (description) {
         "HOME" -> R.drawable.inicio
-        "START" -> R.drawable.aplicaciones
-        "ORBIT" -> R.drawable.estadisticas
-        "CONNECT" -> R.drawable.infinity_connect
+        "INFINITY" -> R.drawable.infinity_launcher_foreground
         "FILES" -> R.drawable.archivos
-        "APPS" -> R.drawable.aplicaciones
-        "SECURITY" -> R.drawable.configuracion
-        "NOTES" -> R.drawable.notas
-        "CONTROL", "ADVANCED" -> R.drawable.configuracion
+        "SETTINGS" -> R.drawable.configuracion
         else -> 0
     }
     Column(
@@ -3554,7 +3576,14 @@ private fun DockAction(
                     )),
             contentAlignment = Alignment.Center
         ) {
-            if (referenceStyle && dockDrawable != 0) {
+            if (referenceStyle && description == "SECURITY") {
+                Icon(
+                    imageVector = Icons.Outlined.Security,
+                    contentDescription = null,
+                    tint = Color(0xFF70D7FF),
+                    modifier = Modifier.size(30.dp * iconScale)
+                )
+            } else if (referenceStyle && dockDrawable != 0) {
                 Image(
                     painter = painterResource(id = dockDrawable),
                     contentDescription = null,
