@@ -121,6 +121,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Recover an encrypted CONNECT enrollment checkpoint on every app launch.
+        // This closes the crash window between persisting the checkpoint and enqueueing WorkManager.
+        InfinityConnectEnrollmentResumeWorker.scheduleIfPending(applicationContext)
         enableEdgeToEdge()
         setContent { InfinityLaunchPresentation { Infinity08App(resumeSignal = resumeSignal.intValue) } }
     }
