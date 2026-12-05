@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Minimize
@@ -4347,7 +4348,12 @@ private fun FileExplorer08(
                             }.padding(vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(if (entry.isDirectory) "📁" else "📄", fontSize = 20.sp)
+                            Icon(
+                                imageVector = if (entry.isDirectory) Icons.Filled.FolderOpen else Icons.Filled.InsertDriveFile,
+                                contentDescription = if (entry.isDirectory) "Carpeta" else "Archivo",
+                                tint = if (entry.isDirectory) Color(0xFFFFC34D) else Color(0xFFB7D9FF),
+                                modifier = Modifier.size(20.dp)
+                            )
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(entry.name, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
