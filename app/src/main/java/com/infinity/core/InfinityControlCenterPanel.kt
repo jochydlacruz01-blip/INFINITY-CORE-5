@@ -60,6 +60,7 @@ internal fun InfinityControlCenterPanel(
     onBrightnessChange: (Int) -> Unit,
     onRequestBrightnessAccess: () -> Unit,
     onVolumeChange: (Int) -> Unit,
+    onMinimize: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -97,8 +98,13 @@ internal fun InfinityControlCenterPanel(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    TextButton(onClick = onClose) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Cerrar")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onMinimize, modifier = Modifier.testTag("infinity-device-control-minimize")) {
+                            Text("—", color = Color(0xFFE7F0FF))
+                        }
+                        TextButton(onClick = onClose, modifier = Modifier.testTag("infinity-device-control-close")) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Cerrar")
+                        }
                     }
                 }
 
