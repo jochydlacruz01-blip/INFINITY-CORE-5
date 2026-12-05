@@ -48,6 +48,7 @@ android {
             manifest.srcFile("src/main/AndroidManifest.xml")
             res.srcDir("$freeRdpRoot/src/main/res")
             assets.srcDir("$freeRdpRoot/src/main/assets")
+            // Keep upstream runtime dependencies (OpenSSL and URI parser) in every AAR.
             jniLibs.srcDir("$freeRdpRoot/src/main/jniLibs")
         }
     }
@@ -73,6 +74,11 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = false
+            if (buildFreeRdpNative) {
+                // CMake and the pinned prebuilt package both contribute this client library.
+                // Keep one copy while retaining prebuilt OpenSSL/URI runtime dependencies.
+                pickFirsts += setOf("**/libfreerdp-client3.so", "**/libfreerdp3.so", "**/libwinpr3.so")
+            }
         }
     }
 }

@@ -49,6 +49,22 @@ class InfinityAuroraWindowManagerTest {
         assertFalse(manager.close("missing"))
     }
 
+    @Test fun closeAllIsScopedToRequestedWorkspace() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+
+        assertEquals(2, manager.closeAll(workspace = 1))
+        assertEquals(listOf("notes-w2"), backing.map { it.id })
+    }
+
+    @Test fun closeAllWithoutWorkspaceClosesEveryManagedWindow() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+
+        assertEquals(3, manager.closeAll())
+        assertTrue(backing.isEmpty())
+    }
+
     @Test fun minimizeAllHonorsRequestedIdsAcrossWorkspaces() {
         val backing = windows()
         val manager = InfinityAuroraWindowManager(backing)
@@ -93,10 +109,68 @@ class InfinityAuroraWindowManagerTest {
         assertFalse(manager.close("files-w1"))
     }
 
+    @Test fun focusCannotRaiseAWindowFromAnotherWorkspace() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+        val originalOrder = backing.map { it.id }
+
+        assertFalse(manager.focus("notes-w2", workspace = 1))
+        assertEquals(originalOrder, backing.map { it.id })
+
+        assertTrue(manager.focus("notes-w2", workspace = 2))
+        assertEquals("notes-w2", backing.last().id)
+    }
+
     @Test fun workspaceQueryNeverLeaksWindowsFromAnotherSpace() {
         val manager = InfinityAuroraWindowManager(windows())
         assertEquals(listOf("files-w1", "notes-w1"), manager.windowsInWorkspace(1).map { it.id })
         assertEquals(listOf("notes-w2"), manager.windowsInWorkspace(2).map { it.id })
         assertTrue(manager.windowsInWorkspace(3).isEmpty())
+    }
+
+    @Test fun restoreAndMinimizeCannotMutateAnotherWorkspaceWhenScoped() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+        val otherWorkspace = backing.first { it.id == "notes-w2" }
+
+        assertFalse(manager.restore("notes-w2", workspace = 1))
+        assertFalse(manager.minimize("notes-w2", workspace = 1))
+        assertEquals(otherWorkspace, backing.first { it.id == "notes-w2" })
+        assertTrue(manager.restore("notes-w2", workspace = 2))
+        assertTrue(manager.minimize("notes-w2", workspace = 2))
+    }
+
+    @Test fun maximizeAndCloseRespectWorkspaceScope() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+
+        assertFalse(manager.toggleMaximized("notes-w2", workspace = 1))
+        assertFalse(manager.close("notes-w2", workspace = 1))
+        assertTrue(backing.any { it.id == "notes-w2" })
+        assertTrue(manager.toggleMaximized("notes-w2", workspace = 2))
+        assertTrue(manager.close("notes-w2", workspace = 2))
+        assertFalse(backing.any { it.id == "notes-w2" })
+    }
+
+    @Test fun minimizeAllCanBeRestrictedToOneWorkspace() {
+        val backing = windows()
+        val manager = InfinityAuroraWindowManager(backing)
+
+        assertEquals(1, manager.minimizeAll(setOf("files-w1", "notes-w2"), workspace = 1))
+        assertTrue(backing.first { it.id == "files-w1" }.minimized)
+        assertFalse(backing.first { it.id == "notes-w2" }.minimized)
+    }
+
+    @Test fun focusRaisesOnlyTheMatchingWorkspaceWhenLegacyIdsAreDuplicated() {
+        val firstWorkspace = DeskWindow("legacy-notes", "Notes one", "notes", 10f, 20f, workspace = 1)
+        val secondWorkspace = DeskWindow("legacy-notes", "Notes two", "notes", 50f, 60f, workspace = 2)
+        val backing = mutableListOf(firstWorkspace, secondWorkspace, DeskWindow("files-w1", "Files", "files", 0f, 0f))
+        val manager = InfinityAuroraWindowManager(backing)
+
+        assertTrue(manager.focus("legacy-notes", workspace = 1))
+
+        assertEquals(listOf(secondWorkspace, DeskWindow("files-w1", "Files", "files", 0f, 0f), firstWorkspace), backing)
+        assertEquals(1, backing.count { it.workspace == 1 && it.id == "legacy-notes" })
+        assertEquals(1, backing.count { it.workspace == 2 && it.id == "legacy-notes" })
     }
 }

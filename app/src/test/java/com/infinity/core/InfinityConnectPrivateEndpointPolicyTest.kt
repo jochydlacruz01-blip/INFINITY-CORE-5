@@ -24,7 +24,7 @@ class InfinityConnectPrivateEndpointPolicyTest {
 
     @Test fun rejectsPublicAddressesAndHostnames() {
         listOf("8.8.8.8", "1.1.1.1", "203.0.113.10", "example.com",
-            "localhost.evil.example").forEach {
+            "localhost.evil.example", "not-valid..ts.net").forEach {
             assertFalse("Expected rejection: $it", InfinityConnectPrivateEndpointPolicy.isAllowedHost(it))
         }
     }

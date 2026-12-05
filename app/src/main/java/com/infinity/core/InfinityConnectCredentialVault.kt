@@ -1,5 +1,6 @@
 package com.infinity.core
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Base64
 import java.nio.ByteBuffer
@@ -19,6 +20,7 @@ import javax.crypto.spec.GCMParameterSpec
  * A ciphertext copied to another profile or endpoint therefore fails authentication.
  * Legacy endpoint-keyed entries are migrated on first successful read.
  */
+@SuppressLint("ApplySharedPref") // Credential writes/deletes must be durable before reporting success.
 class InfinityConnectCredentialVault(context: Context) {
     private val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     private val alias = KEY_ALIAS

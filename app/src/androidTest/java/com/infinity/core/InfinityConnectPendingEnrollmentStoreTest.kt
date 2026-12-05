@@ -16,7 +16,8 @@ class InfinityConnectPendingEnrollmentStoreTest {
             deviceId = UUID.randomUUID().toString(),
             csrSha256 = "A".repeat(64),
             companionDeviceId = UUID.randomUUID().toString(),
-            expiresAtEpochMillis = now + 60 * 60 * 1000,
+            expiresAtEpochMillis = now + 24 * 60 * 60 * 1000L,
+            challengeExpiresAtEpochMillis = now + 60 * 60 * 1000L,
             enrollmentBaseUrl = "https://192.168.1.20:7444/",
             serverCertificateSha256 = "B".repeat(64),
             caSha256 = "C".repeat(64),
@@ -89,6 +90,31 @@ class InfinityConnectPendingEnrollmentStoreTest {
             .copy(expiresAtEpochMillis = System.currentTimeMillis() - 1)
         assertTrue(runCatching { store.save(expired) }.isFailure)
         assertNull(store.load())
+    }
+
+    @Test fun recoveryCanReadExpiredCheckpointBeforeTerminalCleanup() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = InfinityConnectPendingEnrollmentStore(context)
+        store.clear()
+        val expected = record()
+        val payload = """{"requestId":"${expected.requestId}","original":"signed-challenge"}""".toByteArray()
+        assertTrue(store.save(expected, payload))
+
+        val expiredAt = System.currentTimeMillis() - 1L
+        val prefs = context.getSharedPreferences("infinity_connect_pending_enrollment", Context.MODE_PRIVATE)
+        assertTrue(prefs.edit()
+            .putLong("expires_at_epoch_ms", expiredAt)
+            .putLong("challenge_expires_at_epoch_ms", expiredAt)
+            .commit())
+
+        val recoveryRead = requireNotNull(store.load(allowExpiredCheckpoint = true))
+        assertEquals(expiredAt, recoveryRead.expiresAtEpochMillis)
+        assertArrayEquals(payload, store.loadSubmission(recoveryRead, allowExpiredCheckpoint = true))
+        assertTrue(store.hasEncryptedSubmission())
+
+        // Ordinary callers remain strict and clear an expired checkpoint.
+        assertNull(store.load())
+        assertFalse(store.hasEncryptedSubmission())
     }
 
     @Test fun checkpointContainsOnlyMetadataAndValidatesPinsAndUrl() {

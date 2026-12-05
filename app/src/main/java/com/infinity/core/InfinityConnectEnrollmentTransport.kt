@@ -74,6 +74,7 @@ internal class InfinityConnectEnrollmentTransport(
             csrSha256 = sha256Hex(csr),
             companionDeviceId = companionDeviceId,
             expiresAtEpochMillis = nowMillis() + MAX_PENDING_SECONDS * 1_000L,
+            challengeExpiresAtEpochMillis = challenge.expiresAtUnixMs,
             enrollmentBaseUrl = base.toExternalForm().trimEnd('/'),
             serverCertificateSha256 = normalizePin(serverCertificateSha256)
                 ?: throw IllegalArgumentException("El fingerprint SHA-256 del servidor no es válido."),

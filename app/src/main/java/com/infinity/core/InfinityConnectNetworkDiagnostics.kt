@@ -27,10 +27,10 @@ internal fun inspectInfinityConnectDeviceNetwork(context: Context): InfinityConn
             ?: return InfinityConnectDeviceNetwork(false, false, false, false, "desconocido")
         val active = manager.activeNetwork
         val capabilities = active?.let(manager::getNetworkCapabilities)
-        val vpn = manager.allNetworks.any { network ->
-            manager.getNetworkCapabilities(network)
-                ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-        }
+        // The active network is the OS-selected default route. Avoid the
+        // deprecated allNetworks enumeration; a VPN must be the active route
+        // before CONNECT reports it as protecting ordinary traffic.
+        val vpn = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
         val transport = when {
             capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true -> "VPN"
             capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "Wi-Fi"
@@ -51,4 +51,68 @@ internal fun inspectInfinityConnectDeviceNetwork(context: Context): InfinityConn
     } catch (_: Exception) {
         InfinityConnectDeviceNetwork(false, false, false, false, "no disponible")
     }
+}
+
+/** Dashboard labels derived only from Android's active-network capabilities. */
+internal data class InfinityNetworkSnapshot(
+    val summary: String,
+    val internetLabel: String,
+    val validated: Boolean,
+    val wifiLabel: String,
+    val wifiConnected: Boolean,
+    val vpnLabel: String,
+    val vpnActive: Boolean
+)
+
+private fun InfinityConnectDeviceNetwork.toDashboardSnapshot(): InfinityNetworkSnapshot {
+    val internet = when {
+        validated -> "VALIDADO"
+        hasInternetCapability -> "SIN VALIDAR"
+        hasActiveNetwork -> "SIN INTERNET"
+        else -> "SIN CONEXIÓN"
+    }
+    val wifi = transport == "Wi-Fi"
+    val wifiStatus = when {
+        wifi -> "CONECTADO"
+        transport == "VPN" -> "NO DETERMINADO"
+        else -> "NO ES RUTA ACTIVA"
+    }
+    return InfinityNetworkSnapshot(
+        summary = summary,
+        internetLabel = internet,
+        validated = validated,
+        wifiLabel = wifiStatus,
+        wifiConnected = wifi,
+        vpnLabel = if (vpnActive) "ACTIVA" else "INACTIVA",
+        vpnActive = vpnActive
+    )
+}
+
+/** Polls read-only connectivity state off the UI thread; it does not imply CONNECT pairing. */
+@androidx.compose.runtime.Composable
+internal fun rememberInfinityNetworkSnapshot(): InfinityNetworkSnapshot {
+    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val snapshot = androidx.compose.runtime.remember(context) {
+        androidx.compose.runtime.mutableStateOf(
+            InfinityNetworkSnapshot(
+                summary = "Consultando el estado de red del dispositivo.",
+                internetLabel = "CONSULTANDO",
+                validated = false,
+                wifiLabel = "CONSULTANDO",
+                wifiConnected = false,
+                vpnLabel = "CONSULTANDO",
+                vpnActive = false
+            )
+        )
+    }
+    androidx.compose.runtime.LaunchedEffect(context) {
+        while (true) {
+            val next = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                inspectInfinityConnectDeviceNetwork(context).toDashboardSnapshot()
+            }
+            snapshot.value = next
+            kotlinx.coroutines.delay(5_000L)
+        }
+    }
+    return snapshot.value
 }

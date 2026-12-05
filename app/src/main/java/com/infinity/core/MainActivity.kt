@@ -15,6 +15,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,6 +26,7 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Image
@@ -50,10 +52,16 @@ import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Minimize
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.VideoCall
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,6 +84,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
@@ -113,8 +122,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Recover an encrypted CONNECT enrollment checkpoint on every app launch.
+        // This closes the crash window between persisting the checkpoint and enqueueing WorkManager.
+        InfinityConnectEnrollmentResumeWorker.scheduleIfPending(applicationContext)
         enableEdgeToEdge()
-        setContent { Infinity08App(resumeSignal = resumeSignal.intValue) }
+        setContent { InfinityLaunchPresentation { Infinity08App(resumeSignal = resumeSignal.intValue) } }
     }
 }
 
@@ -341,6 +353,25 @@ private fun Infinity08App(resumeSignal: Int) {
                 .putBoolean("beyond_limits_migration_v1", true)
                 .apply()
         }
+        // The selected BEYOND LIMITS capsule must not be suppressed by a stale
+        // per-workspace visibility flag left by the legacy Dock implementation.
+        // Apply once so a user's later hide/show choice remains respected.
+        if (!prefs.getBoolean("beyond_limits_dock_capsule_v1", false)) {
+            val editor = prefs.edit()
+                .putBoolean("dock_visible", true)
+                .putBoolean("beyond_limits_dock_capsule_v1", true)
+            (1..3).forEach { editor.putBoolean("dock_visible_workspace_$it", true) }
+            editor.apply()
+        }
+        // BEYOND LIMITS keeps its approved capsule bottom-centered. Normalize any
+        // stale legacy top position once; the compact mobile Dock retains its setting.
+        if (!prefs.getBoolean("beyond_limits_dock_capsule_v2", false)) {
+            val editor = prefs.edit()
+                .putString("dock_position", "BOTTOM")
+                .putBoolean("beyond_limits_dock_capsule_v2", true)
+            (1..3).forEach { editor.putString("dock_position_workspace_$it", "BOTTOM") }
+            editor.apply()
+        }
         true
     }
 
@@ -365,14 +396,30 @@ private fun Infinity08App(resumeSignal: Int) {
             )
         )
     }
-    var dashboardOpen by remember { mutableStateOf(false) }
+    var dashboardOpen by remember { mutableStateOf(true) }
     var startOpen by remember { mutableStateOf(false) }
     var orbitOpen by remember { mutableStateOf(false) }
     var controlOpen by remember { mutableStateOf(false) }
+    var controlMinimized by remember { mutableStateOf(false) }
     var controlMode by remember { mutableStateOf("personalization") }
     var controlSnapshot by remember { mutableStateOf(InfinityControlCenterSnapshot.unavailable()) }
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
     var contextMenuExpanded by remember { mutableStateOf(false) }
+
+    // Launch external Android apps for a result so returning from Mail, Calendar,
+    // the browser, or another native app restores the INFINITY desktop task.
+    var externalAppPending by rememberSaveable { mutableStateOf(false) }
+    val externalAppLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        externalAppPending = false
+        dashboardOpen = true
+        startOpen = false
+        orbitOpen = false
+        controlOpen = false
+        advancedOpen = false
+        contextMenuExpanded = false
+    }
     var desktopIconsVisible by remember(workspace) { mutableStateOf(prefs.getBoolean("desktop_icons_visible_workspace_$workspace", prefs.getBoolean("desktop_icons_visible", true))) }
     var desktopContextState by remember(workspace) {
         mutableStateOf(
@@ -389,6 +436,30 @@ private fun Infinity08App(resumeSignal: Int) {
     var startCategory by remember { mutableStateOf("all") }
     var selectedFolder by remember {
         mutableStateOf(prefs.getString("selected_folder_uri", null)?.let(Uri::parse))
+    }
+    var selectedFolderPersisted by remember { mutableStateOf(selectedFolder != null) }
+
+    // Preferences can outlive Android's URI permission. Reconcile saved access
+    // whenever the app starts or returns from system settings.
+    LaunchedEffect(resumeSignal, selectedFolder, selectedFolderPersisted) {
+        val savedRoot = selectedFolder
+        if (savedRoot != null && selectedFolderPersisted) {
+            val hasReadGrant = runCatching {
+                context.contentResolver.persistedUriPermissions.any {
+                    it.uri == savedRoot && it.isReadPermission
+                }
+            }.getOrDefault(false)
+            if (!hasReadGrant) {
+                prefs.edit().remove("selected_folder_uri").apply()
+                selectedFolder = null
+                selectedFolderPersisted = false
+                Toast.makeText(
+                    context,
+                    "El permiso de la carpeta fue revocado. Selecciona de nuevo una ubicación.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     }
     // Custom wallpapers are isolated by workspace. Preserve the legacy image
     // only for Principal; never leak it into Trabajo or Personal.
@@ -444,7 +515,6 @@ private fun Infinity08App(resumeSignal: Int) {
                 .getOrDefault(InfinityDockPosition.BOTTOM)
         )
     }
-
     // Keep the desktop's live Compose theme synchronized with preference changes
     // made by ADVANCED and other modules, not only changes made inside this screen.
     DisposableEffect(prefs, workspace) {
@@ -591,28 +661,65 @@ private fun Infinity08App(resumeSignal: Int) {
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
+            val previousPersistedRoot = prefs.getString("selected_folder_uri", null)
+                ?.let(Uri::parse)
             val persisted = try {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or
                         Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 )
-                true
+                context.contentResolver.persistedUriPermissions.any {
+                    it.uri == uri && it.isReadPermission
+                }
             } catch (_: SecurityException) {
                 false
             }
-            // Keep the grant usable for this session, but never store a URI
-            // that Android did not allow the app to persist across restarts.
+
             selectedFolder = uri
-            if (persisted) {
+            selectedFolderPersisted = persisted
+            val wallpaperUris = buildSet {
+                prefs.getString("wallpaper_uri", null)?.let { add(it) }
+                (1..3).forEach { id ->
+                    prefs.getString("wallpaper_uri_workspace_$id", null)?.let { add(it) }
+                }
+            }
+            val grantDecision = InfinitySafRootGrantPolicy.evaluate(
+                previousPersistedRoot = previousPersistedRoot?.toString(),
+                selectedRoot = uri.toString(),
+                newGrantPersisted = persisted,
+                wallpaperUris = wallpaperUris
+            )
+
+            if (grantDecision.persistSelectedRoot) {
+                // Save the new durable grant before releasing the previous one.
                 prefs.edit().putString("selected_folder_uri", uri.toString()).apply()
             } else {
-                prefs.edit().remove("selected_folder_uri").apply()
+                // Keep the last durable root as the restart-safe fallback.
                 Toast.makeText(
                     context,
-                    "Acceso temporal: Android no permitió guardar el permiso. Selecciona la carpeta de nuevo al reiniciar.",
+                    "Acceso temporal: se conservará la carpeta anterior para el próximo inicio.",
                     Toast.LENGTH_LONG
                 ).show()
+            }
+
+            // A workspace wallpaper may still depend on the previous URI grant.
+            if (grantDecision.releasePreviousRoot && previousPersistedRoot != null) {
+                val oldGrant = runCatching {
+                    context.contentResolver.persistedUriPermissions.firstOrNull {
+                        it.uri == previousPersistedRoot
+                    }
+                }.getOrNull()
+                if (oldGrant != null) {
+                    val flags =
+                        (if (oldGrant.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                            (if (oldGrant.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+                    if (flags != 0) {
+                        runCatching {
+                            context.contentResolver.releasePersistableUriPermission(previousPersistedRoot, flags)
+                        }
+                    }
+                }
             }
         }
     }
@@ -662,8 +769,10 @@ private fun Infinity08App(resumeSignal: Int) {
                     )
                 }
             } catch (_: Exception) {
+                // Keep the persisted snapshot and recovery evidence intact. The
+                // snapshot store owns corruption repair; deleting this key here
+                // would bypass its last-known-good backup and evidence safeguards.
                 clear()
-                prefs.edit().remove("saved_windows").apply()
             }
         }
     }
@@ -674,8 +783,10 @@ private fun Infinity08App(resumeSignal: Int) {
     val geometryTransactions = remember { mutableStateMapOf<String, InfinityDeskWindowGeometryTransaction>() }
     val geometryTransactionRegistry = remember { InfinityWindowGeometryTransactionRegistry(geometryTransactions) }
 
-    fun beginWindowGeometryTransaction(windowId: String) {
-        val window = windows.firstOrNull { it.id == windowId } ?: return
+    fun beginWindowGeometryTransaction(windowId: String, ownerWorkspace: Int) {
+        val normalizedWorkspace = infinityNormalizeWorkspace(ownerWorkspace)
+        if (normalizedWorkspace != workspace) return
+        val window = windows.firstOrNull { it.id == windowId && it.workspace == normalizedWorkspace } ?: return
         geometryTransactions[windowId] = infinityStartDeskWindowGeometryTransaction(
             windowId,
             InfinityDeskWindowGeometry(window.x, window.y, window.width, window.height)
@@ -683,10 +794,12 @@ private fun Infinity08App(resumeSignal: Int) {
     }
 
     fun commitWindowGeometryTransaction(
-        windowId: String, viewportWidth: Float, viewportHeight: Float, safeBottom: Float, safeTop: Float
+        windowId: String, ownerWorkspace: Int, viewportWidth: Float, viewportHeight: Float, safeBottom: Float, safeTop: Float
     ) {
+        val normalizedWorkspace = infinityNormalizeWorkspace(ownerWorkspace)
+        if (normalizedWorkspace != workspace) return
         val transaction = geometryTransactionRegistry.remove(windowId) ?: return
-        val index = windows.indexOfFirst { it.id == windowId }
+        val index = windows.indexOfFirst { it.id == windowId && it.workspace == normalizedWorkspace }
         if (index < 0) return
         val current = windows[index]
         val committed = infinityCommitDeskWindowGeometryTransaction(
@@ -699,9 +812,11 @@ private fun Infinity08App(resumeSignal: Int) {
         )
     }
 
-    fun cancelWindowGeometryTransaction(windowId: String) {
+    fun cancelWindowGeometryTransaction(windowId: String, ownerWorkspace: Int = workspace) {
+        val normalizedWorkspace = infinityNormalizeWorkspace(ownerWorkspace)
+        if (normalizedWorkspace != workspace) return
         val transaction = geometryTransactionRegistry.remove(windowId) ?: return
-        val index = windows.indexOfFirst { it.id == windowId }
+        val index = windows.indexOfFirst { it.id == windowId && it.workspace == normalizedWorkspace }
         if (index < 0) return
         val restored = infinityCancelDeskWindowGeometryTransaction(transaction)
         windows[index] = windows[index].copy(
@@ -743,7 +858,13 @@ private fun Infinity08App(resumeSignal: Int) {
                     .put("maximized", win.maximized)
             )
         }
-        infinityCommitWindowSnapshot(prefs, array.toString())
+        if (!infinityCommitWindowSnapshot(prefs, array.toString())) {
+            Toast.makeText(
+                context,
+                "No se pudo guardar el escritorio: se protegieron los datos de recuperación existentes.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     // Window focus is local to each workspace. Keep legacy focus only for
@@ -773,13 +894,16 @@ private fun Infinity08App(resumeSignal: Int) {
     // Windows are drawn in list order, so changing only focusedWindowId can leave
     // an ORBIT/Dock-restored window visually underneath a later overlapping window.
     fun focusWindowToFront(windowId: String) {
-        if (auroraWindowManager.focus(windowId)) focusedWindowId = windowId
+        // A stale callback from another workspace must never reorder or steal its focus.
+        if (auroraWindowManager.focus(windowId, workspace)) focusedWindowId = windowId
     }
 
     fun closeDesktopWindow(windowId: String) {
         // A close from the window chrome or ORBIT follows the same atomic cleanup path.
         geometryTransactionRegistry.remove(windowId)
-        if (!auroraWindowManager.close(windowId)) return
+        // A delayed close callback must be scoped to the workspace that owns
+        // this desktop surface; identical legacy IDs in another workspace survive.
+        if (!auroraWindowManager.close(windowId, workspace = workspace)) return
         focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
             windowId,
             focusedWindowId,
@@ -790,11 +914,59 @@ private fun Infinity08App(resumeSignal: Int) {
         )
     }
 
+    fun closeAllDesktopWindows() {
+        // The Dock trash closes INFINITY-owned windows only. It never force-stops
+        // Android apps, deletes user files, or changes windows in other workspaces.
+        geometryTransactionRegistry.activeWindowIds().forEach { id ->
+            cancelWindowGeometryTransaction(id, workspace)
+        }
+        val closedCount = auroraWindowManager.closeAll(workspace = workspace)
+        focusedWindowId = null
+        startOpen = false
+        orbitOpen = false
+        controlOpen = false
+        controlMinimized = false
+        advancedOpen = false
+        contextMenuExpanded = false
+        dashboardOpen = true
+        Toast.makeText(
+            context,
+            if (closedCount > 0) "Se cerraron $closedCount ventana(s) de INFINITY." else "No hay ventanas abiertas para cerrar.",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    // Android Back must navigate within INFINITY instead of finishing MainActivity.
+    // Close transient panels first; from an INFINITY app window, return to the desktop.
+    BackHandler(
+        enabled = !dashboardOpen || startOpen || orbitOpen || (controlOpen && !controlMinimized) || advancedOpen || contextMenuExpanded
+    ) {
+        when {
+            contextMenuExpanded -> contextMenuExpanded = false
+            startOpen -> startOpen = false
+            orbitOpen -> { orbitOpen = false; dashboardOpen = true }
+            controlOpen -> { controlOpen = false; controlMinimized = false; dashboardOpen = true }
+            advancedOpen -> { advancedOpen = false; dashboardOpen = true }
+            !dashboardOpen -> {
+                val activeWindow = focusedWindowId
+                    ?: windows.lastOrNull { it.workspace == workspace && !it.minimized }?.id
+                if (activeWindow != null) closeDesktopWindow(activeWindow)
+                dashboardOpen = true
+                startOpen = false
+                orbitOpen = false
+                controlOpen = false
+                advancedOpen = false
+            }
+        }
+    }
+
     fun switchWorkspace(target: Int) {
-        // A workspace transition ends every in-flight gesture atomically.
-        geometryTransactionRegistry.activeWindowIds().forEach(::cancelWindowGeometryTransaction)
         val normalizedTarget = infinityNormalizeWorkspace(target)
+        // Selecting the current space is a true no-op: preserve active gestures,
+        // window geometry and transient UI state rather than cancelling a drag.
         if (!infinityWorkspaceChangeRequired(workspace, normalizedTarget)) return
+        // A real workspace transition ends every in-flight gesture atomically.
+        geometryTransactionRegistry.activeWindowIds().forEach { id -> cancelWindowGeometryTransaction(id, workspace) }
         workspace = normalizedTarget
         prefs.edit().putInt(infinityActiveWorkspacePreferenceKey(), normalizedTarget).apply()
         focusedWindowId = infinityResolveWorkspaceSwitchFocus(
@@ -908,8 +1080,11 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             return
         }
         runCatching {
-            context.startActivity(launchIntent)
+            externalAppPending = true
+            externalAppLauncher.launch(launchIntent)
         }.onFailure {
+            externalAppPending = false
+            dashboardOpen = true
             android.widget.Toast.makeText(
                 context,
                 "No se pudo abrir la aplicación. Comprueba que siga instalada.",
@@ -923,7 +1098,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
         else darkColorScheme(primary = accent)
     ) {
         BoxWithConstraints(
-            Modifier.fillMaxSize().pointerInput(workspace) {
+            Modifier.fillMaxSize().testTag("infinity-desktop-root").semantics { stateDescription = "workspace:$workspace" }.pointerInput(workspace) {
                 var horizontalTravel = 0f
                 var switched = false
                 val switchThreshold = 72.dp.toPx()
@@ -975,21 +1150,24 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             val density = LocalDensity.current
             // The measured Dock top is authoritative; use a conservative estimate for frame one.
             var dockSafeBottom by remember(maxW, maxH, futuristicDesktop, iconPack, taskbarStyle, dockVisible, dockPosition) {
-                val reservedHeight = if (fluentTaskbar) 88f
-                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack, maxH.value)
+                val reservedHeight = infinityDockReservedHeightDp(
+                    maxW.value, futuristicDesktop, iconPack, maxH.value, fluentTaskbar
+                )
                 mutableFloatStateOf(
                     if (dockVisible && dockPosition == InfinityDockPosition.BOTTOM) (maxH.value - reservedHeight).coerceAtLeast(0f)
                     else maxH.value
                 )
             }
             var dockSafeTop by remember(maxW, maxH, dockVisible, dockPosition, futuristicDesktop, iconPack, taskbarStyle) {
-                val reservedHeight = if (fluentTaskbar) 88f
-                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack, maxH.value)
+                val reservedHeight = infinityDockReservedHeightDp(
+                    maxW.value, futuristicDesktop, iconPack, maxH.value, fluentTaskbar
+                )
                 mutableFloatStateOf(if (dockVisible && dockPosition == InfinityDockPosition.TOP) reservedHeight else 0f)
             }
             LaunchedEffect(dockVisible, dockPosition, maxH, maxW, futuristicDesktop, iconPack, taskbarStyle) {
-                val reservedHeight = if (fluentTaskbar) 88f
-                else infinityDockReservedHeightDp(maxW.value, futuristicDesktop, iconPack, maxH.value)
+                val reservedHeight = infinityDockReservedHeightDp(
+                    maxW.value, futuristicDesktop, iconPack, maxH.value, fluentTaskbar
+                )
                 dockSafeTop = if (dockVisible && dockPosition == InfinityDockPosition.TOP) reservedHeight else 0f
                 dockSafeBottom = if (dockVisible && dockPosition == InfinityDockPosition.BOTTOM) {
                     (maxH.value - reservedHeight).coerceAtLeast(dockSafeTop)
@@ -1068,7 +1246,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             LaunchedEffect(maxW, maxH, dockSafeBottom, dockSafeTop) {
                 // A viewport/orientation change invalidates active pointer geometry.
                 // Roll back before normalizing the saved desktop geometry to the new area.
-                geometryTransactions.keys.toList().forEach(::cancelWindowGeometryTransaction)
+                geometryTransactions.keys.toList().forEach { id -> cancelWindowGeometryTransaction(id, workspace) }
                 // Phone rendering adapts windows visually; never persist phone-sized bounds
                 // over the desktop geometry that must be restored on tablet/desktop.
                 if (!infinityWindowGeometryNormalizationEnabled(maxW.value)) return@LaunchedEffect
@@ -1168,45 +1346,31 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                 )
                 Spacer(Modifier.height(9.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    (1..3).forEach { targetWorkspace ->
-                        val selected = workspace == targetWorkspace
-                        Box(
-                            Modifier
-                                .widthIn(min = 48.dp)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (selected) accent.copy(alpha = .20f)
-                                    else Color(0x55101D30)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (selected) accent.copy(alpha = .72f)
-                                    else Color.White.copy(alpha = .14f),
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .selectable(selected = selected, role = Role.RadioButton) {
-                                    switchWorkspace(targetWorkspace)
-                                }
-                                .semantics { contentDescription = infinityWorkspaceAccessibilityLabel(targetWorkspace) }
-                                .padding(horizontal = 11.dp, vertical = 7.dp)
-                        ) {
-                            Text(
-                                "0$targetWorkspace",
-                                color = if (selected) accent else Color.White.copy(alpha = .76f),
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(accent.copy(alpha = .16f))
+                            .border(1.dp, accent.copy(alpha = .48f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            infinityWorkspaceDisplayName(workspace).uppercase(Locale.ROOT),
+                            color = accent,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            maxLines = 1
+                        )
                     }
                     Text(
-                        "ESPACIOS",
+                        "DESLIZA PARA CAMBIAR DE ESPACIO",
                         color = InfinityMuted,
                         fontSize = 8.sp,
-                        letterSpacing = 1.sp
+                        letterSpacing = .7.sp,
+                        maxLines = 1
                     )
                 }
             }
@@ -1344,8 +1508,9 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             }
 
             if (dashboardOpen) {
-                InfinityGlassDashboard(
+                BeyondLimitsReferenceDesktop(
                     workspace = workspace,
+                    scenePreset = backgroundPreset,
                     is24HourClock = clock24h,
                     themeChoice = themeChoice,
                     onThemeChange = { id ->
@@ -1355,27 +1520,62 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     },
                     onWorkspaceChange = { target -> switchWorkspace(target); dashboardOpen = true },
                     onOpenWindow = { id ->
-                        focusedWindowId = openInfinityWindow(id, windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
-                        dashboardOpen = false
-                        startOpen = false
-                        orbitOpen = false
-                        controlOpen = false
-                        advancedOpen = false
+                        // Native Android destinations are launched as real apps, not
+                        // represented by duplicate INFINITY windows.
+                        val externalIntent = when (id) {
+                            "calendar" -> Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR)
+                            "mail" -> Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_EMAIL)
+                            "browser" -> Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
+                            "photos" -> Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
+                            "music" -> Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MUSIC)
+                            "video" -> Intent(Intent.ACTION_GET_CONTENT).setType("video/*")
+                            "playstore" -> Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.android.vending"))
+                            else -> null
+                        }
+                        if (externalIntent != null) {
+                            try {
+                                val launchIntent = when (id) {
+                                    "photos" -> Intent.createChooser(externalIntent, "Seleccionar imagen")
+                                    "video" -> Intent.createChooser(externalIntent, "Seleccionar vídeo")
+                                    else -> externalIntent
+                                }
+                                externalAppPending = true
+                                externalAppLauncher.launch(launchIntent)
+                            } catch (_: ActivityNotFoundException) {
+                                externalAppPending = false
+                                Toast.makeText(context, "No hay una aplicación compatible instalada para esta función.", Toast.LENGTH_LONG).show()
+                            } catch (_: Exception) {
+                                externalAppPending = false
+                                dashboardOpen = true
+                                Toast.makeText(context, "No se pudo abrir esta aplicación.", Toast.LENGTH_LONG).show()
+                            }
+                        } else {
+                            focusedWindowId = openInfinityWindow(id, windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
+                            dashboardOpen = false
+                            startOpen = false
+                            orbitOpen = false
+                            controlOpen = false
+                            advancedOpen = false
+                        }
                     },
                     onOpenOrbit = {
                         orbitOpen = true
+                        dashboardOpen = false
                         startOpen = false
                         controlOpen = false
                         advancedOpen = false
                     },
                     onOpenAdvanced = {
                         advancedOpen = true
+                        dashboardOpen = false
                         startOpen = false
                         orbitOpen = false
                         controlOpen = false
                     },
                     onOpenControl = {
                         controlOpen = true
+                        controlMinimized = false
+                        dashboardOpen = false
                         startOpen = false
                         orbitOpen = false
                         advancedOpen = false
@@ -1561,6 +1761,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                                     }
                                     "settings" -> {
                                         controlOpen = true
+                                        controlMinimized = false
                                         controlMode = "device"
                                         startOpen = false
                                         orbitOpen = false
@@ -1651,8 +1852,8 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         onClose = { closeDesktopWindow(win.id) },
                         onMinimize = {
                             // Roll back any in-flight gesture before minimizing.
-                            cancelWindowGeometryTransaction(win.id)
-                            auroraWindowManager.minimize(win.id)
+                            cancelWindowGeometryTransaction(win.id, win.workspace)
+                            auroraWindowManager.minimize(win.id, workspace = workspace)
                             focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
                                 win.id,
                                 focusedWindowId,
@@ -1663,18 +1864,18 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                             )
                         },
                         onMaximize = {
-                            cancelWindowGeometryTransaction(win.id)
-                            if (auroraWindowManager.toggleMaximized(win.id)) focusWindowToFront(win.id)
+                            cancelWindowGeometryTransaction(win.id, win.workspace)
+                            if (auroraWindowManager.toggleMaximized(win.id, workspace = workspace)) focusWindowToFront(win.id)
                         },
                         
                         // INFINITY 0.11 — MOVIMIENTO CON LÍMITES
-                        onGeometryStart = { beginWindowGeometryTransaction(win.id) },
+                        onGeometryStart = { beginWindowGeometryTransaction(win.id, win.workspace) },
                         onGeometryCommit = {
-                            commitWindowGeometryTransaction(win.id, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
+                            commitWindowGeometryTransaction(win.id, win.workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
                         },
-                        onGeometryCancel = { cancelWindowGeometryTransaction(win.id) },
+                        onGeometryCancel = { cancelWindowGeometryTransaction(win.id, win.workspace) },
                         onMove = { dx, dy ->
-                            val index = windows.indexOfFirst { it.id == win.id }
+                            val index = windows.indexOfFirst { it.id == win.id && it.workspace == win.workspace }
                             if (index >= 0 && infinityWindowCanManipulateGeometry(windows[index].maximized, maxW.value)) {
                                 val current = windows[index]
                                 // Compose drag deltas are pixels; persisted window geometry is dp.
@@ -1705,7 +1906,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         },
                         // INFINITY 0.11 — REDIMENSIONAMIENTO ADAPTABLE
                         onResize = { dx, dy ->
-                            val index = windows.indexOfFirst { it.id == win.id }
+                            val index = windows.indexOfFirst { it.id == win.id && it.workspace == win.workspace }
                             if (index >= 0 && infinityWindowCanManipulateGeometry(windows[index].maximized, maxW.value)) {
                                 val current = windows[index]
                                 // Resize gestures also report pixels; dimensions and viewport are dp.
@@ -1743,7 +1944,197 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             // El viewport ocupa el ancho disponible; el contenido interno puede desplazarse
             // sin recortar accesos primarios ni depender de un umbral de pantalla.
             val dockScrollState = rememberScrollState()
-            if (dockVisible) {
+            // Measure natural content width so the Dock scrolls only when actions overflow.
+            var dockContentWidthPx by remember(workspace) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
+            // BEYOND LIMITS — cápsula de cristal única, centrada en el borde inferior.
+            // Scroll is enabled only when needed or requested; actions are never clipped.
+            if (dockVisible && futuristicDesktop) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .zIndex(20f)
+                        .testTag("infinity-dock")
+                        .widthIn(max = minOf(maxW, 560.dp / dockScale.coerceAtLeast(0.75f)))
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .graphicsLayer { scaleX = dockScale; scaleY = dockScale }
+                        .onGloballyPositioned { coordinates ->
+                            val measuredTop = with(density) { coordinates.positionInParent().y.toDp().value }
+                            val nextSafeBottom = (measuredTop - 8f).coerceIn(0f, maxH.value)
+                            if (kotlin.math.abs(dockSafeBottom - nextSafeBottom) > 0.5f) dockSafeBottom = nextSafeBottom
+                            if (dockSafeTop != 0f) dockSafeTop = 0f
+                        }
+                        .shadow(24.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xE91B3150).copy(alpha = .91f * (1f - dockTransparency)),
+                                    Color(0xF20A1830).copy(alpha = 1f - dockTransparency),
+                                    Color(0xE91B3150).copy(alpha = .91f * (1f - dockTransparency))
+                                )
+                            ),
+                            CircleShape
+                        )
+                        .border(
+                            1.dp,
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color(0xAA42DFFF).copy(alpha = .66f * (1f - dockTransparency)),
+                                    Color(0x668F78FF).copy(alpha = .40f * (1f - dockTransparency)),
+                                    Color(0xAA42DFFF).copy(alpha = .66f * (1f - dockTransparency))
+                                )
+                            ),
+                            CircleShape
+                        )
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .horizontalScroll(
+                                dockScrollState,
+                                enabled = infinityDockScrollEnabled(
+                                    dockScrollEnabled,
+                                    dockContentWidthPx,
+                                    with(density) {
+                                        (minOf(maxW, 560.dp / dockScale.coerceAtLeast(0.75f)) - 48.dp)
+                                            .coerceAtLeast(1.dp).toPx()
+                                    },
+                                    maxW.value,
+                                    maxH.value
+                                )
+                            )
+                            .onSizeChanged { dockContentWidthPx = it.width.toFloat() },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(dockSpacing.dp)
+                    ) {
+                        DockAction(
+                            "", "HOME", Color(0xFF53DFFF), iconPack,
+                            iconScale = dockIconScale, referenceStyle = true,
+                            active = dashboardOpen, actionTag = "infinity-dock-home"
+                        ) {
+                            dashboardOpen = true
+                            startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
+                        }
+                        DockAction(
+                            "", "FILES", Color(0xFF73CFFF), iconPack,
+                            iconScale = dockIconScale, referenceStyle = true,
+                            active = windows.any { it.kind == "files" && it.workspace == workspace && !it.minimized && focusedWindowId == it.id },
+                            running = windows.any { it.kind == "files" && it.workspace == workspace && !it.minimized },
+                            showRunningIndicator = dockIndicatorsEnabled,
+                            actionTag = "infinity-dock-files"
+                        ) {
+                            focusedWindowId = openInfinityWindow("files", windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
+                            dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
+                        }
+                        DockAction(
+                            "", "INFINITY", Color(0xFFB69CFF), iconPack,
+                            iconScale = dockIconScale, referenceStyle = true,
+                            active = startOpen, actionTag = "infinity-dock-infinity"
+                        ) {
+                            startOpen = true
+                            search = ""
+                            startCategory = "all"
+                            dashboardOpen = false
+                            orbitOpen = false; controlOpen = false; advancedOpen = false
+                        }
+                        val playStoreDockApp = installedApps.firstOrNull { it.packageName == "com.android.vending" }
+                        if (playStoreDockApp != null) {
+                            DockInstalledAppAction(
+                                app = playStoreDockApp, accent = Color(0xFF7FE0B5),
+                                compact = true, iconScale = dockIconScale, referenceStyle = true,
+                                actionTag = "infinity-dock-store",
+                                onClick = { launchApp(playStoreDockApp.packageName) }
+                            )
+                        } else {
+                            DockAction(
+                                "", "STORE", Color(0xFF7FE0B5), iconPack,
+                                iconScale = dockIconScale, referenceStyle = true,
+                                actionTag = "infinity-dock-store"
+                            ) { launchApp("com.android.vending") }
+                        }
+                        DockAction(
+                            "", "SETTINGS", Color(0xFFFFC27A), iconPack,
+                            iconScale = dockIconScale, referenceStyle = true,
+                            active = controlOpen && !controlMinimized, actionTag = "infinity-dock-settings"
+                        ) {
+                            controlOpen = true; controlMinimized = false; controlMode = "personalization"
+                            dashboardOpen = false; startOpen = false; orbitOpen = false; advancedOpen = false
+                        }
+                        DockAction(
+                            "", "SECURITY", Color(0xFF70D7FF), iconPack,
+                            iconScale = dockIconScale, referenceStyle = true,
+                            active = advancedOpen, actionTag = "infinity-dock-security"
+                        ) {
+                            advancedOpen = true
+                            dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false
+                        }
+                        val chromeDockApp = installedApps.firstOrNull {
+                            it.packageName == "com.android.chrome" || it.label.contains("Chrome", ignoreCase = true)
+                        }
+                        if (chromeDockApp != null) {
+                            DockInstalledAppAction(
+                                app = chromeDockApp, accent = Color(0xFF69CFFF),
+                                compact = true, iconScale = dockIconScale, referenceStyle = true,
+                                actionTag = "infinity-dock-chrome",
+                                onClick = { launchApp(chromeDockApp.packageName) }
+                            )
+                        } else {
+                            DockAction(
+                                "", "CHROME", Color(0xFF69CFFF), iconPack,
+                                iconScale = dockIconScale, referenceStyle = true,
+                                actionTag = "infinity-dock-chrome"
+                            ) { launchApp("com.android.chrome") }
+                        }
+                        val zoomDockApp = installedApps.firstOrNull {
+                            it.packageName == "us.zoom.videomeetings" || it.label.contains("Zoom", ignoreCase = true)
+                        }
+                        if (zoomDockApp != null) {
+                            DockInstalledAppAction(
+                                app = zoomDockApp, accent = Color(0xFF70A8FF),
+                                compact = true, iconScale = dockIconScale, referenceStyle = true,
+                                actionTag = "infinity-dock-zoom",
+                                onClick = { launchApp(zoomDockApp.packageName) }
+                            )
+                        } else {
+                            DockAction(
+                                "", "ZOOM", Color(0xFF70A8FF), iconPack,
+                                iconScale = dockIconScale, referenceStyle = true,
+                                actionTag = "infinity-dock-zoom"
+                            ) { launchApp("us.zoom.videomeetings") }
+                        }
+                        Box(
+                            Modifier
+                                .width(1.dp)
+                                .height(34.dp)
+                                .background(Color.White.copy(alpha = .28f))
+                                .testTag("infinity-dock-separator")
+                        )
+                        Column(
+                            modifier = Modifier
+                                .width(38.dp * dockIconScale)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = { closeAllDesktopWindows() })
+                                .testTag("infinity-dock-trash")
+                                .semantics(mergeDescendants = true) {
+                                    contentDescription = "Cerrar todas las ventanas y paneles de INFINITY"
+                                    stateDescription = "Cierra solo ventanas internas del escritorio actual; no elimina archivos ni cierra aplicaciones Android"
+                                },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Delete,
+                                contentDescription = null,
+                                tint = Color(0xFFB7C7D9).copy(alpha = .72f),
+                                modifier = Modifier.size(27.dp * dockIconScale)
+                            )
+                        }
+                    }
+                }
+            }
+            if (dockVisible && maxW < 600.dp && !futuristicDesktop) {
             Row(
                 modifier = Modifier
                     .align(if (dockPosition == InfinityDockPosition.TOP) Alignment.TopCenter else Alignment.BottomCenter)
@@ -1768,17 +2159,17 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         horizontal = if (fluentTaskbar) 12.dp else if (maxW >= 600.dp && futuristicDesktop) 14.dp else 0.dp,
                         vertical = if (fluentTaskbar) 12.dp else if (maxW >= 600.dp && futuristicDesktop) 12.dp else 0.dp
                     )
-                    // Todos los formatos conservan el mismo viewport desplazable.
-                    // Esto evita que los accesos fijos, las ventanas y la bandeja se pisen
-                    // cuando la tablet cambia de orientación o hay varias ventanas abiertas.
-                    .fillMaxWidth()
-                    .horizontalScroll(dockScrollState, enabled = dockScrollEnabled || infinityDockMustScroll(maxW.value, maxH.value))
-                    .graphicsLayer { scaleX = dockScale; scaleY = dockScale }
+                    // Cap the viewport before enabling scrolling. On wide tablets this
+                    // keeps the floating Dock centered; the scrollable content can still
+                    // grow beyond the viewport so no actions are clipped.
                     .then(
                         if (fluentTaskbar) Modifier.widthIn(max = 720.dp)
                         else if (maxW >= 600.dp && futuristicDesktop) Modifier.widthIn(max = 1500.dp)
                         else Modifier
                     )
+                    .fillMaxWidth()
+                    .horizontalScroll(dockScrollState, enabled = infinityDockScrollEnabled(dockScrollEnabled, dockContentWidthPx, with(density) { maxW.toPx() }, maxW.value, maxH.value))
+                    .graphicsLayer { scaleX = dockScale; scaleY = dockScale }
                     .padding(
                         horizontal = if (fluentTaskbar || iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) 0.dp else 12.dp,
                         vertical = if (fluentTaskbar || iconPack == "windows11" || (maxW >= 600.dp && futuristicDesktop)) 0.dp else 12.dp
@@ -1810,10 +2201,11 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         RoundedCornerShape(if (fluentTaskbar) 24.dp else if (maxW >= 600.dp && futuristicDesktop) 28.dp else 20.dp)
                     )
                     .padding(
-                        horizontal = if (fluentTaskbar) 14.dp else if (iconPack == "windows11") 12.dp else if (maxW < 600.dp) 6.dp else 18.dp,
-                        vertical = if (fluentTaskbar) 6.dp else if (maxW >= 600.dp && futuristicDesktop) 8.dp else if (iconPack == "windows11") 7.dp else 10.dp
+                        horizontal = if (fluentTaskbar) 14.dp else if (iconPack == "windows11") 12.dp else if (maxW < 600.dp) 6.dp else 12.dp,
+                        vertical = if (fluentTaskbar) 6.dp else if (maxW >= 600.dp && futuristicDesktop) 5.dp else if (iconPack == "windows11") 7.dp else 10.dp
                     )
-                    .heightIn(min = if (fluentTaskbar) 56.dp else if (maxW >= 600.dp && futuristicDesktop) 72.dp else 60.dp),
+                    .heightIn(min = if (fluentTaskbar) 56.dp else if (maxW >= 600.dp && futuristicDesktop) 58.dp else 60.dp)
+                    .onSizeChanged { dockContentWidthPx = it.width.toFloat() },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (fluentTaskbar) Arrangement.SpaceBetween
                 else if (maxW >= 600.dp && futuristicDesktop) Arrangement.SpaceEvenly
@@ -1922,19 +2314,20 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     advancedOpen = false
                 }
 
-                DockAction(if (futuristicDesktop && maxW >= 600.dp) "⬡" else "☷", "CONTROL", Color(0xFFFFC27A), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = controlOpen) {
-                    controlOpen = !controlOpen
-                    if (controlOpen) controlMode = "personalization"
+                DockAction(if (futuristicDesktop && maxW >= 600.dp) "⬡" else "☷", "CONTROL", Color(0xFFFFC27A), iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = controlOpen && !controlMinimized) {
+                    if (controlOpen && controlMinimized) {
+                        controlMinimized = false
+                    } else {
+                        controlOpen = !controlOpen
+                        controlMinimized = false
+                        if (controlOpen) controlMode = "personalization"
+                    }
+                    dashboardOpen = false
                     startOpen = false
                     orbitOpen = false
                     advancedOpen = false
                 }
-DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED", accent, iconPack, iconScale = dockIconScale, compact = maxW < 390.dp, referenceStyle = futuristicDesktop && maxW >= 600.dp, fluentStyle = fluentTaskbar, active = advancedOpen) {
-    advancedOpen = !advancedOpen
-    startOpen = false
-    orbitOpen = false
-    controlOpen = false
-}
+
                 Box(
                     Modifier
                         .width(1.dp)
@@ -1971,7 +2364,7 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                     visibleTaskIds.forEach { taskId ->
                         val task = workspaceWindows.firstOrNull { it.id == taskId } ?: return@forEach
                         DockAction(if (task.minimized) "□" else "▣", infinityDockLabel(task.title), accent, iconPack, iconScale = dockIconScale, showRunningIndicator = dockIndicatorsEnabled, running = !task.minimized, compact = maxW < 390.dp, fluentStyle = fluentTaskbar, active = !task.minimized && focusedWindowId == task.id) {
-                            val idx = windows.indexOfFirst { it.id == task.id }
+                            val idx = windows.indexOfFirst { it.id == task.id && it.workspace == task.workspace }
                             if (idx >= 0) {
                                 val tappedTask = windows[idx]
                                 val activation = infinityDockResolveActivation(
@@ -1981,10 +2374,10 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                                 if (minimizeTask) {
                                     // Match ORBIT/window-chrome lifecycle: never leave a geometry
                                     // preview alive after its window is minimized from the Dock.
-                                    cancelWindowGeometryTransaction(tappedTask.id)
-                                    auroraWindowManager.minimize(tappedTask.id)
+                                    cancelWindowGeometryTransaction(tappedTask.id, tappedTask.workspace)
+                                    auroraWindowManager.minimize(tappedTask.id, workspace = workspace)
                                 } else {
-                                    auroraWindowManager.restore(tappedTask.id)
+                                    auroraWindowManager.restore(tappedTask.id, workspace = workspace)
                                 }
                                 if (minimizeTask) {
                                     focusedWindowId = infinityResolveWorkspaceFocus(
@@ -2038,6 +2431,7 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                 InfinityReferenceSystemTray(
                     modifier = Modifier.padding(horizontal = 6.dp).clickable {
                         controlOpen = true
+                        controlMinimized = false
                         controlMode = "personalization"
                         startOpen = false
                         orbitOpen = false
@@ -2049,7 +2443,12 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable(role = Role.Button) {
-                            controlOpen = !controlOpen
+                            if (controlOpen && controlMinimized) {
+                                controlMinimized = false
+                            } else {
+                                controlOpen = !controlOpen
+                                controlMinimized = false
+                            }
                             if (controlOpen) controlMode = "personalization"
                             startOpen = false
                             orbitOpen = false
@@ -2083,7 +2482,12 @@ DockAction(if (futuristicDesktop && maxW >= 600.dp) "⚙" else "▤", "ADVANCED"
                 Button(
                     onClick = {
                         dockVisible = true
-                        prefs.edit().putBoolean("dock_visible", true).apply()
+                        // Keep workspace and legacy values aligned; the workspace
+                        // key takes precedence when the desktop is recreated.
+                        prefs.edit()
+                            .putBoolean("dock_visible_workspace_$workspace", true)
+                            .putBoolean("dock_visible", true)
+                            .apply()
                     },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).zIndex(30f).testTag("infinity-dock-show"),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF173653))
@@ -2680,8 +3084,8 @@ Spacer(Modifier.height(14.dp))
                                     // A bulk minimize must finish any in-flight drag/resize
                                     // before the manager changes window state; otherwise the
                                     // persistence effect can remain suspended on stale transactions.
-                                    minimizeTargets.forEach(::cancelWindowGeometryTransaction)
-                                    auroraWindowManager.minimizeAll(minimizeTargets)
+                                    minimizeTargets.forEach { id -> cancelWindowGeometryTransaction(id, workspace) }
+                                    auroraWindowManager.minimizeAll(minimizeTargets, workspace = workspace)
                                     focusedWindowId = infinityResolveWorkspaceFocus(
                                         focusedWindowId,
                                         windows.map { it.id },
@@ -2785,10 +3189,10 @@ Spacer(Modifier.height(14.dp))
                                             Modifier.weight(1f)
                                                 .clickable {
                                                     val index = windows.indexOfFirst {
-                                                        it.id == win.id
+                                                        it.id == win.id && it.workspace == win.workspace
                                                     }
                                                     if (index >= 0) {
-                                                        auroraWindowManager.restore(win.id)
+                                                        auroraWindowManager.restore(win.id, workspace = workspace)
                                                         focusWindowToFront(win.id)
                                                     }
                                                     orbitOpen = false
@@ -2814,16 +3218,16 @@ Spacer(Modifier.height(14.dp))
                                         TextButton(
                                             onClick = {
                                                 val index = windows.indexOfFirst {
-                                                    it.id == win.id
+                                                    it.id == win.id && it.workspace == win.workspace
                                                 }
                                                 if (index >= 0) {
                                                     if (win.minimized) {
-                                                        auroraWindowManager.restore(win.id)
+                                                        auroraWindowManager.restore(win.id, workspace = workspace)
                                                         focusWindowToFront(win.id)
                                                         orbitOpen = false
                                                     } else {
-                                                        cancelWindowGeometryTransaction(win.id)
-                                                        auroraWindowManager.minimize(win.id)
+                                                        cancelWindowGeometryTransaction(win.id, win.workspace)
+                                                        auroraWindowManager.minimize(win.id, workspace = workspace)
                                                         focusedWindowId = infinityResolveFocusAfterWindowDeactivation(
                                                             win.id,
                                                             focusedWindowId,
@@ -2866,7 +3270,7 @@ Spacer(Modifier.height(14.dp))
  
 
             // INFINITY CONTROL CENTER: personalización nativa y controles Android reales.
-            if (controlOpen && controlMode == "device") {
+            if (controlOpen && !controlMinimized && controlMode == "device") {
                 LaunchedEffect(controlOpen, controlMode, resumeSignal) {
                     controlSnapshot = InfinityControlCenterSnapshot.read(context)
                 }
@@ -2892,6 +3296,7 @@ Spacer(Modifier.height(14.dp))
                                 val opened = InfinityControlCenterActions.openSettings(context, destination)
                                 if (opened) {
                                     controlOpen = false
+                                    controlMinimized = false
                                 } else {
                                     Toast.makeText(
                                         context,
@@ -2929,11 +3334,12 @@ Spacer(Modifier.height(14.dp))
                                 ).show()
                             }
                         },
-                        onClose = { controlOpen = false },
+                        onMinimize = { controlMinimized = true; dashboardOpen = true },
+                        onClose = { controlOpen = false; controlMinimized = false; dashboardOpen = true },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-            } else if (controlOpen) {
+            } else if (controlOpen && !controlMinimized) {
                 val controlRadius = if (iconPack == "windows11") 16.dp else 24.dp
                 val controlSurface = when (iconPack) {
                     "windows11" -> Color(0xF0273D58)
@@ -2964,8 +3370,31 @@ Spacer(Modifier.height(14.dp))
                             .verticalScroll(rememberScrollState())
                             .padding(16.dp)
                     ) {
-                        Text("CONTROL CENTER", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
-                        Text("Personaliza tu espacio", color = InfinityMuted, fontSize = 10.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("CONTROL CENTER", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                                Text("Personaliza tu espacio", color = InfinityMuted, fontSize = 10.sp)
+                            }
+                            TextButton(
+                                onClick = {
+                                    controlMinimized = true
+                                    dashboardOpen = true
+                                },
+                                modifier = Modifier.testTag("infinity-control-minimize")
+                            ) { Text("—", color = Color.White, fontSize = 20.sp) }
+                            TextButton(
+                                onClick = {
+                                    controlOpen = false
+                                    controlMinimized = false
+                                    dashboardOpen = true
+                                },
+                                modifier = Modifier.testTag("infinity-control-close")
+                            ) { Text("×", color = Color.White, fontSize = 22.sp) }
+                        }
                         OutlinedButton(
                             onClick = {
                                 controlMode = "device"
@@ -3098,6 +3527,7 @@ Spacer(Modifier.height(14.dp))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("Mostrar Dock", color = InfinityMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
                             Switch(
+                                modifier = Modifier.testTag("infinity-dock-visibility-toggle"),
                                 checked = dockVisible,
                                 onCheckedChange = { visible ->
                                     dockVisible = visible
@@ -3105,17 +3535,19 @@ Spacer(Modifier.height(14.dp))
                                 }
                             )
                         }
-                        Text("Posición del Dock", color = InfinityMuted, fontSize = 10.sp)
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(InfinityDockPosition.BOTTOM to "Inferior", InfinityDockPosition.TOP to "Superior").forEach { option ->
-                                FilterChip(
-                                    selected = dockPosition == option.first,
-                                    onClick = {
-                                        dockPosition = option.first
-                                        prefs.edit().putString("dock_position_workspace_$workspace", option.first.name).apply()
-                                    },
-                                    label = { Text(option.second) }
-                                )
+                        if (maxW < 600.dp) {
+                            Text("Posición del Dock", color = InfinityMuted, fontSize = 10.sp)
+                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(InfinityDockPosition.BOTTOM to "Inferior", InfinityDockPosition.TOP to "Superior").forEach { option ->
+                                    FilterChip(
+                                        selected = dockPosition == option.first,
+                                        onClick = {
+                                            dockPosition = option.first
+                                            prefs.edit().putString("dock_position_workspace_$workspace", option.first.name).apply()
+                                        },
+                                        label = { Text(option.second) }
+                                    )
+                                }
                             }
                         }
                         Text("La ocultación automática se mantiene desactivada en pantallas táctiles para evitar accesos inaccesibles.", color = InfinityMuted, fontSize = 9.sp)
@@ -3238,6 +3670,7 @@ private fun DockAction(
     running: Boolean = active,
     showRunningIndicator: Boolean = true,
     iconScale: Float = 1f,
+    actionTag: String? = null,
     onClick: () -> Unit
 ) {
     val actionRadius = when {
@@ -3250,64 +3683,174 @@ private fun DockAction(
         fluentStyle -> Color.White.copy(alpha = .045f)
         else -> tint.copy(alpha = if (desktopTheme == "windows11") .18f else .09f)
     }
+    val dockInteraction = remember { MutableInteractionSource() }
+    val dockHovered by dockInteraction.collectIsHoveredAsState()
+    val dockPressed by dockInteraction.collectIsPressedAsState()
+    val hoverGlow by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (referenceStyle && dockHovered) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+        label = "infinity-dock-glow-${description.lowercase()}"
+    )
+    val hoverScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (referenceStyle && dockHovered) 1.16f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+        ),
+        label = "infinity-dock-hover-${description.lowercase()}"
+    )
+    val pressScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (referenceStyle && dockPressed) 0.91f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+        ),
+        label = "infinity-dock-press-${description.lowercase()}"
+    )
+    val dockPop by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (referenceStyle && active) 1.13f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+        ),
+        label = "infinity-dock-pop-${description.lowercase()}"
+    )
+    // Reuse the project's real icon pack in the primary Dock. Never substitute
+    // emoji glyphs for the branded desktop shortcuts.
+    val dockDrawable = when (description) {
+        "HOME" -> R.drawable.inicio
+        "INFINITY" -> R.drawable.infinity_launcher_foreground
+        "FILES" -> R.drawable.archivos
+        "SETTINGS" -> R.drawable.configuracion
+        else -> 0
+    }
     Column(
         Modifier
-            // Tablet reference dock keeps every primary action comfortably touchable.
-             .widthIn(min = (if (fluentStyle) 44.dp else if (referenceStyle) 48.dp else if (compact) 40.dp else 48.dp) * iconScale)
+            .widthIn(min = (if (fluentStyle) 44.dp else if (referenceStyle) 42.dp else if (compact) 40.dp else 48.dp) * iconScale)
             .clip(RoundedCornerShape(actionRadius))
-            .background(actionSurface, RoundedCornerShape(actionRadius))
-            .then(
-                if (referenceStyle) Modifier
-                else Modifier.border(
-                    1.dp,
-                    if (fluentStyle) Color.White.copy(alpha = .10f) else tint.copy(alpha = .22f),
-                    RoundedCornerShape(actionRadius)
-                )
+            .shadow(
+                elevation = (18f * hoverGlow).dp,
+                shape = RoundedCornerShape(actionRadius),
+                ambientColor = tint.copy(alpha = .42f * hoverGlow),
+                spotColor = tint.copy(alpha = .68f * hoverGlow)
             )
-            .clickable(role = Role.Button, onClick = onClick)
+            .background(
+                if (referenceStyle) tint.copy(alpha = .14f * hoverGlow) else actionSurface,
+                RoundedCornerShape(actionRadius)
+            )
+            .border(
+                1.dp,
+                if (referenceStyle) tint.copy(alpha = .78f * hoverGlow)
+                else if (fluentStyle) Color.White.copy(alpha = .10f)
+                else tint.copy(alpha = .22f),
+                RoundedCornerShape(actionRadius)
+            )
+            .hoverable(dockInteraction)
+            .clickable(interactionSource = dockInteraction, indication = null, role = Role.Button, onClick = onClick)
+            .graphicsLayer {
+                val scale = hoverScale * pressScale
+                scaleX = scale
+                scaleY = scale
+                translationY = if (referenceStyle && dockHovered) -6.dp.toPx() else 0f
+            }
             .padding(
-                horizontal = (if (fluentStyle || referenceStyle) 4.dp else if (compact) 2.dp else 5.dp) * iconScale,
-                vertical = (if (fluentStyle || referenceStyle) 4.dp else if (compact) 4.dp else 6.dp) * iconScale
+                horizontal = (if (fluentStyle) 4.dp else if (referenceStyle) 1.dp else if (compact) 2.dp else 5.dp) * iconScale,
+                vertical = (if (fluentStyle) 4.dp else if (referenceStyle) 1.dp else if (compact) 4.dp else 6.dp) * iconScale
             )
-            // Keep the test/accessibility identity on the same node that owns the real click action.
-            .testTag("infinity-dock-${description.lowercase()}")
+            .testTag(actionTag ?: "infinity-dock-${description.lowercase()}")
             .semantics(mergeDescendants = true) {
-                contentDescription = description
+                contentDescription = when (description) {
+                    "HOME" -> "Inicio"
+                    "FILES" -> "Explorador de archivos"
+                    "INFINITY" -> "INFINITY"
+                    "STORE" -> "Tienda"
+                    "SETTINGS" -> "Configuración"
+                    "SECURITY" -> "Seguridad"
+                    "CHROME" -> "Google Chrome"
+                    "ZOOM" -> "Videollamadas Zoom"
+                    else -> description
+                }
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp * iconScale)
     ) {
         Box(
-            Modifier.size((if (fluentStyle || referenceStyle) 40.dp else if (compact) 30.dp else 36.dp) * iconScale)
-                .background(
-                    if (fluentStyle) Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = .055f), Color.White.copy(alpha = .025f))
-                    ) else Brush.linearGradient(listOf(tint.copy(alpha = .24f), tint.copy(alpha = .08f))),
-                    RoundedCornerShape(if (desktopTheme == "windows11" || fluentStyle) 10.dp else 12.dp)
-                )
-                .border(
-                    1.dp,
-                    if (fluentStyle) Color.White.copy(alpha = .10f) else tint.copy(alpha = .58f),
-                    RoundedCornerShape(if (desktopTheme == "windows11" || fluentStyle) 10.dp else 12.dp)
-                ),
+            Modifier
+                .size((if (fluentStyle) 46.dp else if (referenceStyle) 38.dp else if (compact) 30.dp else 36.dp) * iconScale)
+                .graphicsLayer {
+                    scaleX = if (referenceStyle) dockPop else 1f
+                    scaleY = if (referenceStyle) dockPop else 1f
+                    translationY = if (referenceStyle && active) -3.dp.toPx() else 0f
+                }
+                .then(if (referenceStyle) Modifier else Modifier
+                    .background(
+                        if (fluentStyle) Brush.linearGradient(
+                            listOf(Color.White.copy(alpha = .055f), Color.White.copy(alpha = .025f))
+                        ) else Brush.linearGradient(listOf(tint.copy(alpha = .24f), tint.copy(alpha = .08f))),
+                        RoundedCornerShape(if (desktopTheme == "windows11" || fluentStyle) 10.dp else 12.dp)
+                    )
+                    .border(
+                        1.dp,
+                        Brush.linearGradient(listOf(tint.copy(alpha = .58f), tint.copy(alpha = .24f))),
+                        RoundedCornerShape(if (desktopTheme == "windows11" || fluentStyle) 10.dp else 12.dp)
+                    )),
             contentAlignment = Alignment.Center
         ) {
-            val dockIcon = if (referenceStyle || fluentStyle) when (description) {
-                "HOME" -> Icons.Filled.Apps
-                "START" -> Icons.Filled.Search
-                "CONTROL" -> Icons.Filled.Computer
-                "ADVANCED" -> Icons.Filled.Palette
-                else -> null
-            } else null
-            if (dockIcon != null) {
+            if (referenceStyle && description == "SECURITY") {
                 Icon(
-                    imageVector = dockIcon,
-                    contentDescription = description,
+                    imageVector = Icons.Outlined.Security,
+                    contentDescription = null,
+                    tint = Color(0xFF70D7FF),
+                    modifier = Modifier.size(30.dp * iconScale)
+                )
+            } else if (referenceStyle && description in setOf("STORE", "CHROME", "ZOOM")) {
+                val fallbackIcon = when (description) {
+                    "STORE" -> Icons.Filled.ShoppingCart
+                    "CHROME" -> Icons.Filled.Language
+                    else -> Icons.Filled.VideoCall
+                }
+                Icon(
+                    imageVector = fallbackIcon,
+                    contentDescription = null,
                     tint = tint,
-                    modifier = Modifier.size(23.dp * iconScale)
+                    modifier = Modifier.size(30.dp * iconScale)
+                )
+            } else if (referenceStyle && dockDrawable != 0) {
+                Image(
+                    painter = painterResource(id = dockDrawable),
+                    contentDescription = null,
+                    modifier = Modifier.size(30.dp * iconScale)
+                        .graphicsLayer {
+                            shadowElevation = 8.dp.toPx()
+                            translationY = if (active) -1.5.dp.toPx() else 0f
+                        },
+                    contentScale = ContentScale.Fit
+                )
+            } else if (referenceStyle) {
+                Text(
+                    glyph,
+                    color = tint,
+                    fontSize = 22.sp * iconScale,
+                    fontWeight = FontWeight.Bold
                 )
             } else {
-                Text(glyph, color = tint, fontSize = (if (referenceStyle) 29f else 22f).times(iconScale).sp, fontWeight = FontWeight.Bold)
+                val dockIcon = if (fluentStyle) when (description) {
+                    "HOME" -> Icons.Filled.Apps
+                    "START" -> Icons.Filled.Search
+                    "CONTROL" -> Icons.Filled.Computer
+                    "ADVANCED" -> Icons.Filled.Palette
+                    else -> null
+                } else null
+                if (dockIcon != null) {
+                    Icon(
+                        imageVector = dockIcon,
+                        contentDescription = description,
+                        tint = tint,
+                        modifier = Modifier.size(23.dp * iconScale)
+                    )
+                } else {
+                    Text(glyph, color = tint, fontSize = 22f.times(iconScale).sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
         if (!compact && !referenceStyle && !fluentStyle) {
@@ -3320,7 +3863,15 @@ private fun DockAction(
                 maxLines = 1
             )
         }
-        if (fluentStyle && active) {
+        if (referenceStyle && (active || (showRunningIndicator && running))) {
+            Box(
+                Modifier.width(if (active) 17.dp else 9.dp).height(3.dp)
+                    .background(
+                        Brush.horizontalGradient(listOf(tint, Color.White.copy(alpha = .95f), tint)),
+                        RoundedCornerShape(999.dp)
+                    )
+            )
+        } else if (fluentStyle && active) {
             Box(
                 Modifier.width(14.dp).height(3.dp)
                     .background(Color(0xFF38BDF8), RoundedCornerShape(999.dp))
@@ -3338,6 +3889,8 @@ private fun DockInstalledAppAction(
     active: Boolean = false,
     compact: Boolean = false,
     iconScale: Float = 1f,
+    referenceStyle: Boolean = false,
+    actionTag: String? = null,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
@@ -3357,13 +3910,57 @@ private fun DockInstalledAppAction(
             bitmap.asImageBitmap()
         }.getOrNull()
     }
+    val installedDockInteraction = remember { MutableInteractionSource() }
+    val installedDockHovered by installedDockInteraction.collectIsHoveredAsState()
+    val installedDockPressed by installedDockInteraction.collectIsPressedAsState()
+    val installedDockGlow by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (referenceStyle && installedDockHovered) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+        label = "infinity-installed-dock-glow-${app.packageName}"
+    )
+    val installedDockScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = when {
+            installedDockPressed -> 0.92f
+            installedDockHovered -> 1.14f
+            else -> 1f
+        },
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+        ),
+        label = "infinity-installed-dock-${app.packageName}"
+    )
     Column(
         Modifier
-            .widthIn(min = 48.dp * iconScale)
-            .clip(RoundedCornerShape(13.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 4.dp * iconScale, vertical = 3.dp * iconScale)
-            .testTag("infinity-dock-app-${app.packageName}")
+            .widthIn(min = (if (referenceStyle) 42.dp else 48.dp) * iconScale)
+            .clip(RoundedCornerShape(if (referenceStyle) 14.dp else 13.dp))
+            .shadow(
+                elevation = (18f * installedDockGlow).dp,
+                shape = RoundedCornerShape(if (referenceStyle) 14.dp else 13.dp),
+                ambientColor = accent.copy(alpha = .42f * installedDockGlow),
+                spotColor = accent.copy(alpha = .68f * installedDockGlow)
+            )
+            .background(
+                if (referenceStyle) accent.copy(alpha = .14f * installedDockGlow) else Color.Transparent,
+                RoundedCornerShape(if (referenceStyle) 14.dp else 13.dp)
+            )
+            .border(
+                1.dp,
+                if (referenceStyle) accent.copy(alpha = .78f * installedDockGlow) else Color.Transparent,
+                RoundedCornerShape(if (referenceStyle) 14.dp else 13.dp)
+            )
+            .hoverable(installedDockInteraction)
+            .clickable(interactionSource = installedDockInteraction, indication = null, role = Role.Button, onClick = onClick)
+            .graphicsLayer {
+                scaleX = installedDockScale
+                scaleY = installedDockScale
+                translationY = if (installedDockHovered) -6.dp.toPx() else 0f
+            }
+            .padding(
+                horizontal = (if (referenceStyle) 1.dp else 4.dp) * iconScale,
+                vertical = (if (referenceStyle) 1.dp else 3.dp) * iconScale
+            )
+            .testTag(actionTag ?: "infinity-dock-app-${app.packageName}")
             .semantics(mergeDescendants = true) {
                 contentDescription = "Abrir ${app.label}"
             },
@@ -3371,17 +3968,22 @@ private fun DockInstalledAppAction(
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Box(
-            Modifier.size(38.dp * iconScale)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF22364F))
-                .border(1.dp, accent.copy(alpha = .48f), RoundedCornerShape(10.dp)),
+            Modifier
+                .size(38.dp * iconScale)
+                .then(
+                    if (referenceStyle) Modifier
+                    else Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF22364F))
+                        .border(1.dp, accent.copy(alpha = .48f), RoundedCornerShape(10.dp))
+                ),
             contentAlignment = Alignment.Center
         ) {
             if (appIcon != null) {
                 Image(
                     bitmap = appIcon,
                     contentDescription = null,
-                    modifier = Modifier.fillMaxSize().padding(2.dp),
+                    modifier = Modifier.fillMaxSize().padding(if (referenceStyle) 0.dp else 2.dp),
                     contentScale = ContentScale.Fit
                 )
             } else {
@@ -3418,6 +4020,7 @@ private fun openInfinityWindow(
         "files" to "Explorador de archivos",
         "notes" to "Notas rápidas",
         "apps" to "Aplicaciones instaladas",
+        "tools" to "Herramientas INFINITY",
         "connect" to "INFINITY CONNECT",
         "settings" to "Preferencias",
         "about" to "Acerca de INFINITY"
@@ -3425,7 +4028,7 @@ private fun openInfinityWindow(
     val existing = windows.indexOfFirst { it.kind == id && it.workspace == workspace }
     val windowId = infinityWindowIdentity(id, workspace)
     if (existing >= 0) {
-        windowManager.restore(windowId)
+        windowManager.restore(windowId, workspace = workspace)
     } else {
         val availableHeight = (safeBottom - safeTop).coerceAtLeast(1f)
         val (windowWidth, windowHeight) = infinityInitialWindowSize(
@@ -3472,7 +4075,7 @@ private fun openInfinityWindow(
     // Every entry point (desktop shortcut, START, dashboard and context menu) uses this
     // factory. Restore/open must also raise an existing window in the visual stack;
     // assigning focusedWindowId alone does not change the draw order of AURORA siblings.
-    windowManager.focus(windowId)
+    windowManager.focus(windowId, workspace = workspace)
     return windowId
 }
 
@@ -3810,7 +4413,12 @@ private fun FileExplorer08(
                             }.padding(vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(if (entry.isDirectory) "📁" else "📄", fontSize = 20.sp)
+                            Icon(
+                                imageVector = if (entry.isDirectory) Icons.Filled.FolderOpen else Icons.Filled.InsertDriveFile,
+                                contentDescription = if (entry.isDirectory) "Carpeta" else "Archivo",
+                                tint = if (entry.isDirectory) Color(0xFFFFC34D) else Color(0xFFB7D9FF),
+                                modifier = Modifier.size(20.dp)
+                            )
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(entry.name, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -4035,6 +4643,7 @@ private fun Infinity08Window(
             .width(win.width.dp)
             .height(win.height.dp)
             .testTag("infinity-window-${win.kind}")
+            .testTag("infinity-window-${win.kind}-${win.workspace}")
             .animateContentSize()
              .shadow(26.dp, RoundedCornerShape(windowRadius))
             .background(windowSurface, RoundedCornerShape(windowRadius))
@@ -4249,6 +4858,58 @@ private fun Infinity08Window(
                                 HorizontalDivider(color = Color.Gray.copy(.18f))
                             }
                         }
+                    }
+                }
+                "tools" -> {
+                    var firstValue by remember(win.id) { mutableStateOf("") }
+                    var secondValue by remember(win.id) { mutableStateOf("") }
+                    var operation by remember(win.id) { mutableStateOf("+") }
+                    var result by remember(win.id) { mutableStateOf<String?>(null) }
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text("HERRAMIENTAS INFINITY", color = accent, fontWeight = FontWeight.Black, fontSize = 17.sp)
+                        Text("Calculadora básica", color = foreground, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(
+                            value = firstValue, onValueChange = { firstValue = it; result = null },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("Primer valor") }, placeholder = { Text("Ej. 125.50") }
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("+", "−", "×", "÷").forEach { symbol ->
+                                FilterChip(selected = operation == symbol, onClick = { operation = symbol; result = null },
+                                    label = { Text(symbol) })
+                            }
+                        }
+                        OutlinedTextField(
+                            value = secondValue, onValueChange = { secondValue = it; result = null },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("Segundo valor") }, placeholder = { Text("Ej. 24") }
+                        )
+                        Button(onClick = {
+                            val a = firstValue.trim().replace(',', '.').toDoubleOrNull()
+                            val b = secondValue.trim().replace(',', '.').toDoubleOrNull()
+                            result = when {
+                                a == null || b == null -> "Introduce dos números válidos."
+                                operation == "÷" && b == 0.0 -> "No se puede dividir entre cero."
+                                else -> {
+                                    val value = when (operation) {
+                                        "+" -> a + b
+                                        "−" -> a - b
+                                        "×" -> a * b
+                                        else -> a / b
+                                    }
+                                    value.toBigDecimal().stripTrailingZeros().toPlainString()
+                                }
+                            }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("CALCULAR") }
+                        result?.let {
+                            Text("Resultado", color = accent, fontWeight = FontWeight.Bold)
+                            Text(it, color = foreground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Text("Más utilidades se incorporarán aquí como herramientas independientes, no como accesos duplicados.",
+                            color = foreground.copy(alpha = .65f), fontSize = 11.sp)
                     }
                 }
                 "connect" -> InfinityConnectPanel()

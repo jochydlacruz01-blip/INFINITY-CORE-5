@@ -21,45 +21,66 @@ internal data class DeskWindow(
 internal class InfinityAuroraWindowManager(
     private val windows: MutableList<DeskWindow>
 ) {
-    fun focus(windowId: String): Boolean {
-        val target = windows.firstOrNull { it.id == windowId && !it.minimized } ?: return false
-        val ordered = infinityRaiseWindowAfterManipulation(windows.toList(), target) { it.id }
-        if (ordered.map { it.id } != windows.map { it.id }) {
-            windows.clear()
-            windows.addAll(ordered)
+    fun focus(windowId: String, workspace: Int? = null): Boolean {
+        val index = windows.indexOfFirst {
+            it.id == windowId && !it.minimized &&
+                (workspace == null || it.workspace == infinityNormalizeWorkspace(workspace))
         }
+        if (index < 0) return false
+        // Move the exact matching record, not every record sharing its ID. Workspace
+        // is part of window identity, so even malformed/legacy duplicate IDs cannot
+        // reorder a different desktop.
+        val target = windows.removeAt(index)
+        windows.add(target)
         return true
     }
 
-    fun restore(windowId: String): Boolean {
-        val index = windows.indexOfFirst { it.id == windowId }
+    fun restore(windowId: String, workspace: Int? = null): Boolean {
+        val index = windows.indexOfFirst {
+            it.id == windowId && (workspace == null || it.workspace == infinityNormalizeWorkspace(workspace))
+        }
         if (index < 0) return false
         windows[index] = windows[index].copy(minimized = false)
-        focus(windowId)
+        focus(windowId, workspace)
         return true
     }
 
-    fun minimize(windowId: String): Boolean {
-        val index = windows.indexOfFirst { it.id == windowId }
+    fun minimize(windowId: String, workspace: Int? = null): Boolean {
+        val index = windows.indexOfFirst {
+            it.id == windowId && (workspace == null || it.workspace == infinityNormalizeWorkspace(workspace))
+        }
         if (index < 0) return false
         windows[index] = windows[index].copy(minimized = true)
         return true
     }
 
-    fun toggleMaximized(windowId: String): Boolean {
-        val index = windows.indexOfFirst { it.id == windowId && !it.minimized }
+    fun toggleMaximized(windowId: String, workspace: Int? = null): Boolean {
+        val index = windows.indexOfFirst {
+            it.id == windowId && !it.minimized &&
+                (workspace == null || it.workspace == infinityNormalizeWorkspace(workspace))
+        }
         if (index < 0) return false
         windows[index] = windows[index].copy(maximized = !windows[index].maximized)
-        focus(windowId)
+        focus(windowId, workspace)
         return true
     }
 
-    fun close(windowId: String): Boolean = windows.removeAll { it.id == windowId }
+    fun close(windowId: String, workspace: Int? = null): Boolean = windows.removeAll {
+        it.id == windowId && (workspace == null || it.workspace == infinityNormalizeWorkspace(workspace))
+    }
 
-    fun minimizeAll(windowIds: Set<String>): Int {
+    /** Close every INFINITY-managed window in one workspace without touching other desktops. */
+    fun closeAll(workspace: Int? = null): Int {
+        val before = windows.size
+        windows.removeAll { workspace == null || it.workspace == infinityNormalizeWorkspace(workspace) }
+        return before - windows.size
+    }
+
+    fun minimizeAll(windowIds: Set<String>, workspace: Int? = null): Int {
         var changed = 0
         windows.indices.forEach { index ->
-            if (windows[index].id in windowIds && !windows[index].minimized) {
+            if (windows[index].id in windowIds && !windows[index].minimized &&
+                (workspace == null || windows[index].workspace == infinityNormalizeWorkspace(workspace))) {
                 windows[index] = windows[index].copy(minimized = true)
                 changed++
             }

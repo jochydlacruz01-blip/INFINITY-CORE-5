@@ -432,6 +432,71 @@ jobs:
           retention-days: 7
 """
 
+    def test_authorized_beyond_limits_android_closeout_workflow_is_allowed(self):
+        self.assertEqual(
+            audit_named_workflow(
+                "android-validation-release.yml",
+                self._authorized_android_closeout_workflow_fixture(),
+            ),
+            [],
+        )
+
+    def test_android_closeout_workflow_cannot_publish_or_use_production_secrets(self):
+        content = self._authorized_android_closeout_workflow_fixture().replace(
+            "permissions:\n  contents: read",
+            "permissions:\n  contents: write",
+        )
+        self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
+        content = self._authorized_android_closeout_workflow_fixture().replace(
+            "test -s \"${APK_DEBUG}\"",
+            "echo \"${{ secrets.PRODUCTION_KEY }}\"\n          test -s \"${APK_DEBUG}\"",
+        )
+        self.assertTrue(audit_named_workflow("android-validation-release.yml", content))
+
+    def _authorized_android_closeout_workflow_fixture(self):
+        return r"""name: PROJECT INFINITY — BEYOND LIMITS ANDROID CLOSEOUT (UNSIGNED RELEASE)
+on:
+  push:
+    branches:
+      - INFINITY-CONNECT-RECOVERY-INTEGRATION
+  pull_request:
+    branches:
+      - INFINITY-BEYOND-LIMITS-0.11-RECOVERY
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android-closeout:
+    if: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'INFINITY-CONNECT-RECOVERY-INTEGRATION') || (github.event_name == 'push' && github.ref == 'refs/heads/INFINITY-CONNECT-RECOVERY-INTEGRATION') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/INFINITY-CONNECT-RECOVERY-INTEGRATION') }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      - run: test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - run: |
+          gradle -PINFINITY_BUILD_FREERDP_NATIVE=true :freerdpCore:externalNativeBuildDebug :freerdpCore:externalNativeBuildRelease compileDebugKotlin compileReleaseKotlin compileDebugAndroidTestKotlin testDebugUnitTest testReleaseUnitTest lint assembleDebug assembleRelease bundleRelease --stacktrace
+      - run: |
+          APK_DEBUG="app/build/outputs/apk/debug/app-debug.apk"
+          APK_RELEASE="app/build/outputs/apk/release/app-release-unsigned.apk"
+          AAB_RELEASE="app/build/outputs/bundle/release/app-release.aab"
+          test -s "${APK_DEBUG}"
+          test -s "${APK_RELEASE}"
+          test -s "${AAB_RELEASE}"
+          grep -Fq 'CN=Android Debug' android-debug-signature.txt
+          echo "RELEASE_APK_SIGNING=UNSIGNED (no production keystore configured)"
+          unzip -Z1 "${APK_DEBUG}" | grep -Fq "lib/arm64-v8a/libfreerdp-android.so"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: INFINITY-BEYOND-LIMITS-ANDROID-CLOSEOUT
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release-unsigned.apk
+            app/build/outputs/bundle/release/app-release.aab
+            app/build/test-results/**
+            app/build/reports/lint-results*.xml
+          if-no-files-found: warn
+          retention-days: 7
+"""
     def test_manual_debug_workflow_wrong_branch_is_rejected(self):
         content = """on:
   workflow_dispatch:

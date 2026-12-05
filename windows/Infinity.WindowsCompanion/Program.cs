@@ -5,6 +5,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
+using Infinity.WindowsCompanion;
+using Infinity.WindowsCompanion.Ai;
 using Infinity.WindowsCompanion.Security;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 using System.Runtime.Versioning;
@@ -315,6 +317,59 @@ app.MapGet("/v1/sessions/{sessionId}", async (HttpContext context, string sessio
         return Results.Unauthorized();
     }
     return Results.Ok(new { sessionId, active = true, capability = "identity.read" });
+});
+
+var geminiAi = new GeminiAiService();
+app.MapPost("/v1/ai/chat", async (HttpContext context, AiChatRequest request) =>
+{
+    var clientCertificate = await context.Connection.GetClientCertificateAsync();
+    if (clientCertificate is null) return Results.Unauthorized();
+    var fingerprint = CertificatePinning.ComputeSha256Pin(clientCertificate);
+    var sessionId = context.Request.Headers["X-INFINITY-Session-ID"].ToString();
+    var token = ReadBearerToken(context);
+    if (token is null || !authorizedSessions.IsAuthorized(sessionId, token, fingerprint, "ai.chat"))
+    {
+        auditLog.Write("ai.chat-denied", fingerprint, sessionId, "denied");
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    if (string.IsNullOrWhiteSpace(request.Prompt) ||
+        request.Prompt.Length > GeminiAiService.MaximumPromptCharacters)
+        return Results.BadRequest("The prompt must contain between 1 and 8000 characters.");
+
+    DeviceOperationRegistry.OperationLease aiOperation;
+    try { aiOperation = operationRegistry.BeginOperation(fingerprint, sessionId, context.RequestAborted); }
+    catch (OperationCanceledException) { return Results.Unauthorized(); }
+
+    using (aiOperation)
+    {
+        try
+        {
+            var answer = await geminiAi.GenerateAsync(request.Prompt, aiOperation.Token);
+            auditLog.Write("ai.chat-completed", fingerprint, sessionId, "allowed");
+            return Results.Ok(new AiChatResponse(answer, "gemini"));
+        }
+        catch (InvalidOperationException)
+        {
+            auditLog.Write("ai.chat-not-configured", fingerprint, sessionId, "unavailable");
+            return Results.Problem("INFINITY AI is not configured on Windows.", statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+        catch (HttpRequestException)
+        {
+            auditLog.Write("ai.chat-upstream-failed", fingerprint, sessionId, "failed");
+            return Results.Problem("The AI provider is temporarily unavailable.", statusCode: StatusCodes.Status502BadGateway);
+        }
+        catch (InvalidDataException)
+        {
+            auditLog.Write("ai.chat-invalid-response", fingerprint, sessionId, "failed");
+            return Results.Problem("The AI provider returned an invalid response.", statusCode: StatusCodes.Status502BadGateway);
+        }
+        catch (OperationCanceledException) when (!context.RequestAborted.IsCancellationRequested)
+        {
+            auditLog.Write("ai.chat-timeout", fingerprint, sessionId, "failed");
+            return Results.Problem("The AI request timed out or its CONNECT operation was revoked.", statusCode: StatusCodes.Status504GatewayTimeout);
+        }
+    }
 });
 
 app.MapPost("/v1/sessions/{sessionId}/heartbeat", async (HttpContext context, string sessionId) =>
@@ -651,7 +706,19 @@ app.MapGet("/v1/tunnel/rdp", async (HttpContext context) =>
 
 });
 
-await app.RunAsync();
+var enrollmentApp = EnrollmentListenerHost.Build(settings, serverCertificate);
+try
+{
+    await app.StartAsync();
+    await enrollmentApp.StartAsync();
+    await app.WaitForShutdownAsync();
+}
+finally
+{
+    await enrollmentApp.StopAsync();
+    await app.StopAsync();
+    await enrollmentApp.DisposeAsync();
+}
 await revocationMonitor;
 
 static string? ReadBearerToken(HttpContext context)
@@ -721,6 +788,8 @@ static async Task PumpRdpToWebSocketAsync(
 }
 
 internal sealed record SessionCreateRequest(bool Consent, string[]? RequestedCapabilities);
+internal sealed record AiChatRequest(string? Prompt);
+internal sealed record AiChatResponse(string Answer, string Provider);
 internal sealed record SessionHeartbeatRequest(long Sequence, bool UserActivity);
 
 internal sealed record CompanionIdentity(

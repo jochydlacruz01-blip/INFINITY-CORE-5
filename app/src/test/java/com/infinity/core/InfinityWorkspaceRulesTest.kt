@@ -300,4 +300,30 @@ class InfinityWorkspaceRulesTest {
         ))
     }
 
+
+    @Test fun workspaceSwitcherAvoidsBottomDockAndUsesSafeFallbacks() {
+        assertEquals(64f, infinityWorkspaceSwitcherBottomPaddingDp(800f, 750f, true, true))
+        assertEquals(14f, infinityWorkspaceSwitcherBottomPaddingDp(800f, 750f, false, true))
+        assertEquals(14f, infinityWorkspaceSwitcherBottomPaddingDp(Float.NaN, 750f, true, true))
+    }
+
+    @Test fun workspaceNoteRollbackPreservesBothExactPreferenceValues() {
+        assertEquals(
+            linkedMapOf("source" to "notes", "destination" to null),
+            infinityWorkspaceNoteRollbackValues("source", "destination", "notes", null)
+        )
+    }
+
+    @Test fun snapshotRecoveryBackupNeverOverwritesExistingSlots() {
+        assertEquals(
+            "saved_windows_recovery_backup_2",
+            infinityNextWindowRecoveryBackupKey(setOf("saved_windows_recovery_backup"))
+        )
+        assertNull(infinityNextWindowRecoveryBackupKey(emptySet(), maxBackups = 0))
+        assertNull(infinityNextWindowRecoveryBackupKey(
+            (1..2).map { if (it == 1) "saved_windows_recovery_backup" else "saved_windows_recovery_backup_$it" }.toSet(),
+            maxBackups = 2
+        ))
+    }
+
 }

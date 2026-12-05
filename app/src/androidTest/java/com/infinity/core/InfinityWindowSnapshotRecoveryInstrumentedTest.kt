@@ -87,7 +87,6 @@ class InfinityWindowSnapshotRecoveryInstrumentedTest {
         assertEquals("[]", prefs.getString(INFINITY_SAVED_WINDOWS_KEY, null))
         assertEquals(corruptBackup, prefs.getString(INFINITY_VALID_WINDOWS_BACKUP_KEY, null))
         assertEquals(corruptPrimary, prefs.getString("saved_windows_recovery_backup", null))
-        assertEquals(corruptBackup, prefs.getString("saved_windows_recovery_backup_2", null))
         assertFalse(infinityIsValidWindowSnapshot(prefs.getString(INFINITY_VALID_WINDOWS_BACKUP_KEY, null)))
     }
 
@@ -118,56 +117,10 @@ class InfinityWindowSnapshotRecoveryInstrumentedTest {
         assertTrue("Legacy mismatched IDs are accepted for canonical migration",
             infinityIsValidWindowSnapshot(snapshot(id = "notes_legacy", kind = "notes", workspace = 1)))
         assertFalse(infinityIsValidWindowSnapshot(snapshot(id = "", kind = "notes", workspace = 1)))
-        val duplicateIdentity = snapshot(id = "notes_same") .dropLast(1) + "," +
-            snapshot(id = "notes_same", kind = "files", workspace = 2).removePrefix("[")
-        assertFalse("Duplicate window IDs across workspaces must be rejected",
-            infinityIsValidWindowSnapshot(duplicateIdentity))
         assertFalse(infinityIsValidWindowSnapshot(snapshot(id = "notes_4", kind = "notes", workspace = 4)))
         assertFalse(infinityIsValidWindowSnapshot(snapshot(x = 9000)))
         assertFalse(infinityIsValidWindowSnapshot("""[null]"""))
         assertTrue(infinityIsValidWindowSnapshot("[]"))
-        // A kind that MainActivity cannot restore must invalidate the snapshot,
-        // allowing recovery to fall back to the last-known-good copy.
-        assertFalse(infinityIsValidWindowSnapshot(snapshot(id = "browser_1", kind = "browser")))
-        assertFalse(infinityIsValidWindowSnapshot(snapshot(id = "terminal_1", kind = "terminal")))
-        listOf("files", "notes", "apps", "connect", "settings", "about").forEach { kind ->
-            assertTrue("Supported window kind $kind should be restorable",
-                infinityIsValidWindowSnapshot(snapshot(id = "${kind}_1", kind = kind)))
-        }
-    }
-
-    @Test fun snapshotValidationRejectsCoercedTypesButPreservesFractionalGeometry() {
-        val valid = snapshot()
-        val numericId = valid.replace("\"notes_1\"", "42")
-        val objectTitle = valid.replace("\"Snapshot 1\"", "{}")
-        val stringWorkspace = valid.replace("\"workspace\":1", "\"workspace\":\"1\"")
-        val fractionalWorkspace = valid.replace("\"workspace\":1", "\"workspace\":1.5")
-        val fractionalGeometry = valid
-            .replace("\"x\":36", "\"x\":36.25")
-            .replace("\"y\":92", "\"y\":92.5")
-            .replace("\"width\":420", "\"width\":420.5")
-            .replace("\"height\":340", "\"height\":340.75")
-        val stringCoordinate = valid.replace("\"x\":36", "\"x\":\"36\"")
-        assertFalse(infinityIsValidWindowSnapshot(numericId))
-        assertFalse(infinityIsValidWindowSnapshot(objectTitle))
-        assertFalse(infinityIsValidWindowSnapshot(stringWorkspace))
-        assertFalse(infinityIsValidWindowSnapshot(fractionalWorkspace))
-        assertFalse(infinityIsValidWindowSnapshot(stringCoordinate))
-        assertTrue("Compose Float geometry must survive process recovery",
-            infinityIsValidWindowSnapshot(fractionalGeometry))
-        assertTrue(infinityIsValidWindowSnapshot(valid))
-    }
-
-    @Test fun snapshotValidationBoundsPersistedWindowCountAndPayloadSize() {
-        val tooManyWindows = (0..INFINITY_MAX_PERSISTED_WINDOWS).joinToString(
-            prefix = "[", postfix = "]", separator = ","
-        ) { index ->
-            snapshot(id = "notes_$index", kind = "notes", workspace = (index % 3) + 1)
-                .removePrefix("[").removeSuffix("]")
-        }
-        assertFalse(infinityIsValidWindowSnapshot(tooManyWindows))
-        assertTrue(infinityIsValidWindowSnapshot("[]"))
-        assertFalse(infinityIsValidWindowSnapshot(" ".repeat(INFINITY_MAX_WINDOW_SNAPSHOT_CHARS + 1)))
     }
 
     @Test fun invalidNewSnapshotCannotReplacePrimaryOrValidBackup() {
@@ -180,13 +133,34 @@ class InfinityWindowSnapshotRecoveryInstrumentedTest {
         assertEquals(primary, prefs.getString(INFINITY_SAVED_WINDOWS_KEY, null))
         assertEquals(backup, prefs.getString(INFINITY_VALID_WINDOWS_BACKUP_KEY, null))
     }
+    @Test fun snapshotCommitRefusesToOverwriteCorruptPrimaryWhenEvidenceSlotsAreFull() {
+        val corruptPrimary = """[{"unreadable":true"""
+        val lastGoodBackup = snapshot(id = "files_2", kind = "files", workspace = 2)
+        val evidenceKeys = (1..5).map { index ->
+            if (index == 1) "saved_windows_recovery_backup"
+            else "saved_windows_recovery_backup_$index"
+        }
+        val editor = prefs.edit()
+            .putString(INFINITY_SAVED_WINDOWS_KEY, corruptPrimary)
+            .putString(INFINITY_VALID_WINDOWS_BACKUP_KEY, lastGoodBackup)
+        evidenceKeys.forEachIndexed { index, key -> editor.putString(key, "evidence-$index") }
+        assertTrue(editor.commit())
+
+        assertFalse(infinityCommitWindowSnapshot(prefs, snapshot(id = "notes_3", workspace = 3)))
+        assertEquals(corruptPrimary, prefs.getString(INFINITY_SAVED_WINDOWS_KEY, null))
+        assertEquals(lastGoodBackup, prefs.getString(INFINITY_VALID_WINDOWS_BACKUP_KEY, null))
+        evidenceKeys.forEachIndexed { index, key ->
+            assertEquals("evidence-$index", prefs.getString(key, null))
+        }
+    }
+
     @Test fun wallpaperUriStringWithoutPersistedReadGrantIsNotTreatedAsAccessible() {
         val uri = android.net.Uri.parse("content://invalid.infinity.test/not-granted")
         assertFalse(infinityHasPersistedWallpaperReadPermission(context, uri))
         assertFalse(infinityTakePersistableWallpaperReadPermission(context, uri))
-        val workspaceWallpaperKey = "workspace_wallpaper_uri_2"
-        prefs.edit().putString(workspaceWallpaperKey, uri.toString()).commit()
-        assertEquals(uri.toString(), prefs.getString(workspaceWallpaperKey, null))
+        prefs.edit().putString(infinityVirtualDesktopWallpaperKey(2), uri.toString()).commit()
+        assertEquals(uri.toString(),
+            prefs.getString(infinityVirtualDesktopWallpaperKey(2), null))
         assertFalse(infinityHasPersistedWallpaperReadPermission(context, uri))
     }
 

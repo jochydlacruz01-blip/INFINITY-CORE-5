@@ -12,10 +12,12 @@ internal fun infinityDockReservedHeightDp(
     viewportWidthDp: Float,
     futuristicDesktop: Boolean,
     iconPack: String,
-    viewportHeightDp: Float = Float.NaN
+    viewportHeightDp: Float = Float.NaN,
+    fluentTaskbar: Boolean = false
 ): Float = when {
     viewportWidthDp.isFinite() && viewportHeightDp.isFinite() &&
         viewportWidthDp in 600f..<1100f && viewportHeightDp < 420f -> 64f
+    fluentTaskbar -> 88f
     viewportWidthDp >= 600f && futuristicDesktop -> 112f
     iconPack == "windows11" -> 74f
     viewportWidthDp < 600f -> 84f
@@ -55,4 +57,22 @@ internal fun infinityDesktopBrandBottomPaddingDp(
     val dockTop = dockSafeBottomDp.takeIf { it.isFinite() }?.coerceIn(0f, viewport) ?: (viewport - 112f).coerceAtLeast(0f)
     val gap = gapDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 16f
     return (viewport - dockTop + gap).coerceIn(gap, viewport)
+}
+
+
+/**
+ * User preference controls unnecessary scrolling, but never hides Dock actions:
+ * overflow and compact phone layouts always keep horizontal navigation available.
+ */
+internal fun infinityDockScrollEnabled(
+    userPreference: Boolean,
+    contentWidthPx: Float,
+    viewportWidthPx: Float,
+    viewportWidthDp: Float,
+    viewportHeightDp: Float
+): Boolean {
+    if (userPreference) return true
+    if (!contentWidthPx.isFinite() || !viewportWidthPx.isFinite()) return true
+    if (contentWidthPx > viewportWidthPx) return true
+    return infinityDockMustScroll(viewportWidthDp, viewportHeightDp)
 }

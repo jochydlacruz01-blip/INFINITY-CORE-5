@@ -21,6 +21,9 @@ class InfinityDockResponsivePolicyTest {
         assertEquals(64f, infinityDockReservedHeightDp(1099f, false, "windows11", 419f), 0f)
         assertEquals(112f, infinityDockReservedHeightDp(915f, true, "infinity", 420f), 0f)
         assertEquals(112f, infinityDockReservedHeightDp(1200f, true, "infinity", 380f), 0f)
+        assertEquals(64f, infinityDockReservedHeightDp(915f, true, "infinity", 412f, fluentTaskbar = true), 0f)
+        assertEquals(88f, infinityDockReservedHeightDp(915f, true, "infinity", 420f, fluentTaskbar = true), 0f)
+        assertEquals(88f, infinityDockReservedHeightDp(1440f, true, "infinity", 900f, fluentTaskbar = true), 0f)
     }
 
     @Test fun startPanelBottomTracksTheMeasuredDockAcrossAdaptiveLayouts() {
@@ -52,6 +55,19 @@ class InfinityDockResponsivePolicyTest {
         assertFalse(infinityDockMustScroll(1100f, 419f))
         assertFalse(infinityDockMustScroll(915f, 420f))
         assertFalse(infinityDockMustScroll(1200f, 380f))
+    }
+
+    @Test fun dockPreferenceNeverHidesActionsWhenContentOverflows() {
+        assertTrue(infinityDockScrollEnabled(false, 1200f, 900f, 900f, 600f))
+        assertTrue(infinityDockScrollEnabled(false, 901f, 900f, 900f, 600f))
+        assertFalse(infinityDockScrollEnabled(false, 900f, 900f, 900f, 600f))
+        assertTrue(infinityDockScrollEnabled(true, 900f, 900f, 900f, 600f))
+    }
+
+    @Test fun dockOverflowMeasurementFailsSafeAndCompactLayoutsRemainScrollable() {
+        assertTrue(infinityDockScrollEnabled(false, Float.NaN, 900f, 900f, 600f))
+        assertTrue(infinityDockScrollEnabled(false, 900f, Float.NaN, 900f, 600f))
+        assertTrue(infinityDockScrollEnabled(false, 500f, 900f, 390f, 800f))
     }
 
     @Test fun invalidDockViewportForcesScrollingToAvoidClippedActions() {
