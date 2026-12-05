@@ -3535,7 +3535,9 @@ Spacer(Modifier.height(14.dp))
                                 }
                             )
                         }
-                        if (maxW < 600.dp) {
+                        // The BEYOND LIMITS capsule is intentionally bottom-centered.
+                        // Only the legacy mobile taskbar exposes the top/bottom selector.
+                        if (maxW < 600.dp && !futuristicDesktop) {
                             Text("Posición del Dock", color = InfinityMuted, fontSize = 10.sp)
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(InfinityDockPosition.BOTTOM to "Inferior", InfinityDockPosition.TOP to "Superior").forEach { option ->
