@@ -22,6 +22,11 @@ jobs:
     name: Android source, tests, lint, APK and AAB
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    env:
+      INFINITY_KEYSTORE_FILE: ${{ runner.temp }}/infinity-release.jks
+      INFINITY_KEYSTORE_PASSWORD: ${{ secrets.INFINITY_KEYSTORE_PASSWORD }}
+      INFINITY_KEY_ALIAS: ${{ secrets.INFINITY_KEY_ALIAS }}
+      INFINITY_KEY_PASSWORD: ${{ secrets.INFINITY_KEY_PASSWORD }}
     steps:
       - name: Checkout exact PR commit and submodules
         uses: actions/checkout@v7
@@ -92,6 +97,27 @@ jobs:
             echo "Materialized $(basename "$link") from its resolved target."
           done < <(find "$JNI_LIBS" -maxdepth 1 -type l -name '*.so' -print0)
 
+      - name: Prepare protected RELEASE signing key (optional until repository secrets are configured)
+        shell: bash
+        env:
+          INFINITY_KEYSTORE_BASE64: ${{ secrets.INFINITY_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${INFINITY_KEYSTORE_BASE64}" && -z "${INFINITY_KEYSTORE_PASSWORD}" && -z "${INFINITY_KEY_ALIAS}" && -z "${INFINITY_KEY_PASSWORD}" ]]; then
+            echo "INFINITY_RELEASE_SIGNING_CONFIGURED=false" >> "${GITHUB_ENV}"
+            echo "Release signing secrets are not configured; only an explicitly unsigned Release APK will be produced."
+            exit 0
+          fi
+          if [[ -z "${INFINITY_KEYSTORE_BASE64}" || -z "${INFINITY_KEYSTORE_PASSWORD}" || -z "${INFINITY_KEY_ALIAS}" || -z "${INFINITY_KEY_PASSWORD}" ]]; then
+            echo "Release signing secrets are incomplete; configure all four before building." >&2
+            exit 1
+          fi
+          printf '%s' "${INFINITY_KEYSTORE_BASE64}" | base64 --decode > "${INFINITY_KEYSTORE_FILE}"
+          chmod 600 "${INFINITY_KEYSTORE_FILE}"
+          test -s "${INFINITY_KEYSTORE_FILE}"
+          echo "INFINITY_RELEASE_SIGNING_CONFIGURED=true" >> "${GITHUB_ENV}"
+          echo "Protected Release keystore prepared in runner temporary storage."
+
       - name: Assemble DEBUG APK, unsigned RELEASE APK and RELEASE AAB
         shell: bash
         env:
@@ -118,10 +144,8 @@ jobs:
         run: |
           set -euo pipefail
           APK_DEBUG="app/build/outputs/apk/debug/app-debug.apk"
-          APK_RELEASE="app/build/outputs/apk/release/app-release-unsigned.apk"
           AAB_RELEASE="app/build/outputs/bundle/release/app-release.aab"
           test -s "${APK_DEBUG}"
-          test -s "${APK_RELEASE}"
           test -s "${AAB_RELEASE}"
 
           APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
@@ -131,13 +155,22 @@ jobs:
           "${APKSIGNER}" verify --verbose --print-certs "${APK_DEBUG}" | tee android-debug-signature.txt
           grep -Fq 'CN=Android Debug' android-debug-signature.txt
           "${ZIPALIGN}" -c -v 4 "${APK_DEBUG}"
-          unzip -t "${APK_RELEASE}" > android-release-apk-zip-check.txt
           unzip -t "${AAB_RELEASE}" > android-release-aab-zip-check.txt
-          if "${APKSIGNER}" verify "${APK_RELEASE}" >/dev/null 2>&1; then
-            echo "Release APK unexpectedly has a signing identity; inspect signing configuration." >&2
-            exit 1
+          if [[ "${INFINITY_RELEASE_SIGNING_CONFIGURED}" == "true" ]]; then
+            APK_RELEASE="app/build/outputs/apk/release/app-release.apk"
+            test -s "${APK_RELEASE}"
+            "${APKSIGNER}" verify --verbose --print-certs "${APK_RELEASE}" | tee android-release-signature.txt
+            echo "RELEASE_APK_SIGNING=SIGNED" | tee android-release-signing-state.txt
+          else
+            APK_RELEASE="app/build/outputs/apk/release/app-release-unsigned.apk"
+            test -s "${APK_RELEASE}"
+            if "${APKSIGNER}" verify "${APK_RELEASE}" >/dev/null 2>&1; then
+              echo "Unsigned Release APK unexpectedly has a signing identity." >&2
+              exit 1
+            fi
+            echo "RELEASE_APK_SIGNING=NOT_CONFIGURED_UNSIGNED (do not install)" | tee android-release-signing-state.txt
           fi
-          echo "RELEASE_APK_SIGNING=UNSIGNED (no production keystore configured)" | tee android-release-signing-state.txt
+          unzip -t "${APK_RELEASE}" > android-release-apk-zip-check.txt
           unzip -Z1 "${AAB_RELEASE}" | grep -Fxq "base/manifest/AndroidManifest.xml"
           unzip -Z1 "${APK_DEBUG}" | grep -Fq "lib/arm64-v8a/libfreerdp-android.so"
           unzip -Z1 "${APK_RELEASE}" | grep -Fq "lib/arm64-v8a/libfreerdp-android.so"
@@ -184,6 +217,7 @@ jobs:
           name: INFINITY-BEYOND-LIMITS-ANDROID-CLOSEOUT
           path: |
             app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release.apk
             app/build/outputs/apk/release/app-release-unsigned.apk
             app/build/outputs/bundle/release/app-release.aab
             app/build/test-results/**
