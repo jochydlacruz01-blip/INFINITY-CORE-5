@@ -27,11 +27,13 @@ internal class InfinityConnectOnlineEnrollmentTransport(
             serverPin, "POST", requestJson, "application/json", 4 * 1024)
         try {
             val json = JSONObject(response.toString(Charsets.UTF_8))
-            val result = Submission(json.getString("requestId"), json.getString("androidDeviceId"), json.getString("state"))
-            require(result.requestId == requestId && result.androidDeviceId == androidDeviceId && result.state == "pending") {
-                "Windows returned an enrollment acknowledgement that does not match this request."
-            }
-            return result
+            return parseSubmissionFields(
+                json.getString("requestId"),
+                json.getString("deviceId"),
+                json.getString("status"),
+                requestId,
+                androidDeviceId
+            )
         } finally { response.fill(0) }
     }
 
@@ -44,14 +46,14 @@ internal class InfinityConnectOnlineEnrollmentTransport(
             serverPin, "GET", null, null, 4 * 1024)
         try {
             val json = JSONObject(response.toString(Charsets.UTF_8))
-            val result = Status(json.getString("requestId"), json.getString("androidDeviceId"),
-                json.getString("state"), json.getString("csrSha256"))
-            require(result.requestId == requestId && result.androidDeviceId == androidDeviceId &&
-                result.state in setOf("pending", "approved", "rejected") &&
-                result.csrSha256.matches(Regex("[A-Fa-f0-9]{64}"))) {
-                "Windows returned invalid enrollment status metadata."
-            }
-            return result
+            return parseStatusFields(
+                json.getString("requestId"),
+                json.getString("deviceId"),
+                json.getString("status"),
+                json.getString("csrSha256"),
+                requestId,
+                androidDeviceId
+            )
         } finally { response.fill(0) }
     }
 
@@ -133,6 +135,41 @@ internal class InfinityConnectOnlineEnrollmentTransport(
     private fun requireCanonicalUuid(value: String, label: String) {
         require(runCatching { UUID.fromString(value).toString() == value }.getOrDefault(false)) {
             "$label must be a canonical UUID."
+        }
+    }
+
+    companion object {
+        internal fun parseSubmissionFields(
+            responseRequestId: String,
+            responseDeviceId: String,
+            responseStatus: String,
+            expectedRequestId: String,
+            expectedDeviceId: String
+        ): Submission {
+            val result = Submission(responseRequestId, responseDeviceId, responseStatus)
+            require(result.requestId == expectedRequestId &&
+                result.androidDeviceId == expectedDeviceId && result.state == "pending") {
+                "Windows returned an enrollment acknowledgement that does not match this request."
+            }
+            return result
+        }
+
+        internal fun parseStatusFields(
+            responseRequestId: String,
+            responseDeviceId: String,
+            responseStatus: String,
+            responseCsrSha256: String,
+            expectedRequestId: String,
+            expectedDeviceId: String
+        ): Status {
+            val result = Status(responseRequestId, responseDeviceId, responseStatus, responseCsrSha256)
+            require(result.requestId == expectedRequestId &&
+                result.androidDeviceId == expectedDeviceId &&
+                result.state in setOf("pending", "approved", "rejected", "expired") &&
+                result.csrSha256.matches(Regex("[A-Fa-f0-9]{64}"))) {
+                "Windows returned invalid enrollment status metadata."
+            }
+            return result
         }
     }
 }
