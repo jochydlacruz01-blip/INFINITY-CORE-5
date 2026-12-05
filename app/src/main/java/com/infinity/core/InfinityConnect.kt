@@ -244,7 +244,7 @@ fun InfinityConnectPanel() {
         }
 
         remoteAuthorization?.let { authorization ->
-            InfinityGeminiChatPanel(authorization)
+            InfinityGeminiChatPanel(authorization, Modifier.fillMaxWidth())
         }
 
         Card(
@@ -630,7 +630,7 @@ fun InfinityConnectPanel() {
 @Composable
 internal fun InfinityGeminiChatPanel(
     authorization: InfinityConnectRemoteAuthorization,
-    modifier: Modifier = Modifier.fillMaxWidth()
+    modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
     var prompt by remember { mutableStateOf("") }
