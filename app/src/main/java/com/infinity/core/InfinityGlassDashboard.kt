@@ -973,69 +973,7 @@ internal fun BeyondLimitsReferenceDesktop(
                     }
                 }
             }
-            // The root INFINITY Dock remains visible above this dashboard. Hide this
-            // secondary mini-dock in compact landscape so both bars never overlap.
-            if (!compactLandscape) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
-                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        Modifier.clip(RoundedCornerShape(22.dp)).background(panel)
-                            .border(1.dp, line, RoundedCornerShape(22.dp))
-                            .padding(horizontal = 18.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(17.dp), verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        listOf(
-                            "Inicio" to "▦",
-                            "Archivos" to "▰",
-                            "Escritorio" to "∞",
-                            "Connect" to "▣",
-                            "Configuración" to "⚙",
-                            "Seguridad" to "⬡",
-                            "Orbit" to "◉"
-                        ).forEachIndexed { index, item ->
-                            val (label, glyph) = item
-                            Box(
-                                Modifier.size(40.dp)
-                                    .clip(RoundedCornerShape(13.dp))
-                                    .background(
-                                        if (index == 2) Brush.linearGradient(
-                                            listOf(Color(0xFF176FC1), Color(0xFF5726B5))
-                                        ) else Brush.linearGradient(
-                                            listOf(Color(0x3320395C), Color(0x22152B4B))
-                                        )
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (index == 2) Color(0xAA58DFFF) else Color(0x444E9DD5),
-                                        RoundedCornerShape(13.dp)
-                                    )
-                                    .semantics { contentDescription = label }
-                                    .clickable(role = Role.Button) {
-                                        when (index) {
-                                            0 -> startMenuOpen.value = !startMenuOpen.value
-                                            1 -> onOpenWindow("files")
-                                            2 -> onShowDesktop()
-                                            3 -> onOpenWindow("connect")
-                                            4 -> onOpenWindow("settings")
-                                            5 -> onOpenAdvanced()
-                                            6 -> onOpenOrbit()
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    glyph,
-                                    color = if (index == 2) Color.White else white,
-                                    fontSize = 19.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+
         }
         if (wide && startMenuOpen.value) {
             Column(
