@@ -1891,7 +1891,64 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             val dockScrollState = rememberScrollState()
             // Measure natural content width so the Dock scrolls only when actions overflow.
             var dockContentWidthPx by remember(workspace) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
-            if (dockVisible) {
+            // BEYOND LIMITS — dock flotante único para escritorio/tablet.
+            // La barra móvil original permanece intacta y no se dibuja en paralelo.
+            if (dockVisible && futuristicDesktop && maxW >= 600.dp) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .zIndex(20f)
+                        .testTag("infinity-dock")
+                        .widthIn(max = 560.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .shadow(24.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(listOf(Color(0xE91B3150), Color(0xF20A1830), Color(0xE91B3150))),
+                            CircleShape
+                        )
+                        .border(1.dp, Brush.horizontalGradient(listOf(Color(0xAA42DFFF), Color(0x668F78FF), Color(0xAA42DFFF))), CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    DockAction("⌂", "HOME", Color(0xFF53DFFF), iconPack, referenceStyle = true, active = dashboardOpen) {
+                        dashboardOpen = true
+                        startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
+                    }
+                    DockAction("▣", "FILES", Color(0xFF73CFFF), iconPack, referenceStyle = true) {
+                        focusedWindowId = openInfinityWindow("files", windows, auroraWindowManager, workspace, maxW.value, maxH.value, dockSafeBottom, dockSafeTop)
+                        dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false; advancedOpen = false
+                    }
+                    DockAction("∞", "ORBIT", Color(0xFFB69CFF), iconPack, referenceStyle = true, active = orbitOpen) {
+                        orbitOpen = true
+                        dashboardOpen = false; startOpen = false; controlOpen = false; advancedOpen = false
+                    }
+                    DockAction("▷", "STORE", Color(0xFF7FE0B5), iconPack, referenceStyle = true) { launchApp("com.android.vending") }
+                    DockAction("⚙", "CONTROL", Color(0xFFFFC27A), iconPack, referenceStyle = true, active = controlOpen) {
+                        controlOpen = true; controlMode = "personalization"
+                        dashboardOpen = false; startOpen = false; orbitOpen = false; advancedOpen = false
+                    }
+                    DockAction("⬡", "ADVANCED", Color(0xFF70D7FF), iconPack, referenceStyle = true, active = advancedOpen) {
+                        advancedOpen = true
+                        dashboardOpen = false; startOpen = false; orbitOpen = false; controlOpen = false
+                    }
+                    val chromeDockApp = installedApps.firstOrNull { it.label.contains("Chrome", ignoreCase = true) }
+                    if (chromeDockApp != null) {
+                        DockInstalledAppAction(app = chromeDockApp, accent = Color(0xFF69CFFF), onClick = { launchApp(chromeDockApp.packageName) })
+                    } else {
+                        DockAction("◎", "CHROME", Color(0xFF69CFFF), iconPack, referenceStyle = true) { launchApp("com.android.chrome") }
+                    }
+                    val zoomDockApp = installedApps.firstOrNull { it.label.contains("Zoom", ignoreCase = true) }
+                    if (zoomDockApp != null) {
+                        DockInstalledAppAction(app = zoomDockApp, accent = Color(0xFF70A8FF), onClick = { launchApp(zoomDockApp.packageName) })
+                    } else {
+                        DockAction("◉", "ZOOM", Color(0xFF70A8FF), iconPack, referenceStyle = true) { launchApp("us.zoom.videomeetings") }
+                    }
+                }
+            }
+            if (dockVisible && !(futuristicDesktop && maxW >= 600.dp)) {
             Row(
                 modifier = Modifier
                     .align(if (dockPosition == InfinityDockPosition.TOP) Alignment.TopCenter else Alignment.BottomCenter)
@@ -3401,6 +3458,25 @@ private fun DockAction(
         fluentStyle -> Color.White.copy(alpha = .045f)
         else -> tint.copy(alpha = if (desktopTheme == "windows11") .18f else .09f)
     }
+    val dockInteraction = remember { MutableInteractionSource() }
+    val dockHovered by dockInteraction.collectIsHoveredAsState()
+    val dockPressed by dockInteraction.collectIsPressedAsState()
+    val hoverScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (referenceStyle && dockHovered) 1.16f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessLow
+        ),
+        label = "infinity-dock-hover-${description.lowercase()}"
+    )
+    val pressScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (referenceStyle && dockPressed) 0.91f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+        ),
+        label = "infinity-dock-press-${description.lowercase()}"
+    )
     val dockPop by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (referenceStyle && active) 1.13f else 1f,
         animationSpec = androidx.compose.animation.core.spring(
@@ -3435,7 +3511,14 @@ private fun DockAction(
                     RoundedCornerShape(actionRadius)
                 )
             )
-            .clickable(role = Role.Button, onClick = onClick)
+            .hoverable(dockInteraction)
+            .clickable(interactionSource = dockInteraction, indication = null, role = Role.Button, onClick = onClick)
+            .graphicsLayer {
+                val scale = hoverScale * pressScale
+                scaleX = scale
+                scaleY = scale
+                translationY = if (referenceStyle && dockHovered) -6.dp.toPx() else 0f
+            }
             .padding(
                 horizontal = (if (fluentStyle) 4.dp else if (referenceStyle) 1.dp else if (compact) 2.dp else 5.dp) * iconScale,
                 vertical = (if (fluentStyle) 4.dp else if (referenceStyle) 1.dp else if (compact) 4.dp else 6.dp) * iconScale
