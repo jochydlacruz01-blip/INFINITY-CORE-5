@@ -216,7 +216,10 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
         ).joinToString("|").toByteArray(Charsets.UTF_8)
 
     @Synchronized
-    fun load(\n        nowMillis: Long = System.currentTimeMillis(),\n        allowExpiredCheckpoint: Boolean = false\n    ): InfinityConnectPendingEnrollment? {
+    fun load(
+        nowMillis: Long = System.currentTimeMillis(),
+        allowExpiredCheckpoint: Boolean = false
+    ): InfinityConnectPendingEnrollment? {
         if (!prefs.contains(KEY_REQUEST_ID)) return null
         return runCatching {
             val checkpointExpiry = prefs.getLong(KEY_EXPIRES_AT, 0L)
