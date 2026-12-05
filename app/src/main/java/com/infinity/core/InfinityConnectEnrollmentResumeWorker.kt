@@ -30,8 +30,8 @@ internal class InfinityConnectEnrollmentResumeWorker(
 
     override suspend fun doWork(): Result {
         val store = InfinityConnectPendingEnrollmentStore(applicationContext)
-        val record = store.load() ?: return Result.success()
-        val body = store.loadSubmission(record) ?: run {
+        val record = store.load(allowExpiredCheckpoint = true) ?: return Result.success()
+        val body = store.loadSubmission(record, allowExpiredCheckpoint = true) ?: run {
             // A missing encrypted body cannot be safely resubmitted. Surface a terminal
             // state instead of leaving an invisible checkpoint that is retried forever.
             if (persistEnrollmentUiState("expired")) store.clear()
