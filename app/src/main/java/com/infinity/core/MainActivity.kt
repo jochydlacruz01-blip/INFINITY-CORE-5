@@ -510,16 +510,6 @@ private fun Infinity08App(resumeSignal: Int) {
                 .getOrDefault(InfinityDockPosition.BOTTOM)
         )
     }
-    LaunchedEffect(workspace, maxW, dockPosition) {
-        if (maxW >= 600.dp && dockPosition != InfinityDockPosition.BOTTOM) {
-            dockPosition = InfinityDockPosition.BOTTOM
-            prefs.edit()
-                .putString("dock_position_workspace_$workspace", InfinityDockPosition.BOTTOM.name)
-                .putString("dock_position", InfinityDockPosition.BOTTOM.name)
-                .apply()
-        }
-    }
-
     // Keep the desktop's live Compose theme synchronized with preference changes
     // made by ADVANCED and other modules, not only changes made inside this screen.
     DisposableEffect(prefs, workspace) {
@@ -1927,7 +1917,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             var dockContentWidthPx by remember(workspace) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
             // BEYOND LIMITS — cápsula de cristal única, centrada en el borde inferior.
             // Scroll is enabled only when needed or requested; actions are never clipped.
-            if (dockVisible && maxW >= 600.dp) {
+            if (dockVisible && futuristicDesktop) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -2111,7 +2101,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     }
                 }
             }
-            if (dockVisible && maxW < 600.dp) {
+            if (dockVisible && maxW < 600.dp && !futuristicDesktop) {
             Row(
                 modifier = Modifier
                     .align(if (dockPosition == InfinityDockPosition.TOP) Alignment.TopCenter else Alignment.BottomCenter)
