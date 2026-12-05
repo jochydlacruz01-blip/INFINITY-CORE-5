@@ -95,6 +95,7 @@ internal class InfinityConnectEnrollmentResumeWorker(
             when (status.optString("state")) {
                 "pending" -> return Result.retry()
                 "rejected", "expired" -> {
+                    if (!persistEnrollmentUiState(status.optString("state"))) return Result.retry()
                     store.clear()
                     return Result.failure()
                 }
@@ -121,6 +122,10 @@ internal class InfinityConnectEnrollmentResumeWorker(
                     } finally {
                         chain.fill(0)
                     }
+                    // Reflect background recovery in the enrollment panel before deleting
+                    // the durable checkpoint. If persistence fails, retry remains safe:
+                    // the same approved certificate is revalidated and reinstalled idempotently.
+                    if (!persistEnrollmentUiState("approved")) return Result.retry()
                     store.clear()
                     return Result.success()
                 }
@@ -153,6 +158,13 @@ internal class InfinityConnectEnrollmentResumeWorker(
     }
 
     /** Returns null only when Windows has no durable request for this exact ID/device pair. */
+    private fun persistEnrollmentUiState(state: String): Boolean {
+        require(state in setOf("approved", "rejected", "expired"))
+        return applicationContext.getSharedPreferences(
+            "infinity_connect_enrollment", Context.MODE_PRIVATE
+        ).edit().putString("online_state", state).commit()
+    }
+
     private fun readStatus(
         record: InfinityConnectPendingEnrollment,
         tls: javax.net.ssl.SSLContext
