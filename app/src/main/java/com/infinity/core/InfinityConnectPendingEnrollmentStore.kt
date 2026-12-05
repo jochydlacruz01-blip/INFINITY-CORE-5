@@ -105,8 +105,11 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
 
     /** Decrypts only when the caller's immutable request identity matches the persisted checkpoint. */
     @Synchronized
-    fun loadSubmission(record: InfinityConnectPendingEnrollment): ByteArray? {
-        val current = load() ?: return null
+    fun loadSubmission(
+        record: InfinityConnectPendingEnrollment,
+        allowExpiredCheckpoint: Boolean = false
+    ): ByteArray? {
+        val current = load(allowExpiredCheckpoint = allowExpiredCheckpoint) ?: return null
         if (!sameCheckpointIdentity(current, record)) return null
         val encoded = prefs.getString(KEY_ENCRYPTED_SUBMISSION, null) ?: return null
         return try { decryptSubmission(current, encoded) }
