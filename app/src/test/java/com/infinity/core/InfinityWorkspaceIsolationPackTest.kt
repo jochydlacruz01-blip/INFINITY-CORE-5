@@ -71,4 +71,17 @@ class InfinityWorkspaceIsolationPackTest {
             )
         )
     }
+
+    @Test
+    fun dockCloseAllTargetsOnlyInternalWindowsInActiveWorkspace() {
+        assertEquals(
+            listOf("files_2", "apps_2"),
+            infinityDockCloseTargets(ids, workspaceById, 2)
+        )
+        assertEquals(
+            listOf("connect_3"),
+            infinityDockCloseTargets(ids, workspaceById, 3)
+        )
+        assertEquals(emptyList<String>(), infinityDockCloseTargets(ids, workspaceById, 4))
+    }
 }
