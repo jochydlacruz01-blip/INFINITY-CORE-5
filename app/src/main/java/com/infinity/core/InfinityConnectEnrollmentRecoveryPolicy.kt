@@ -10,3 +10,7 @@ internal fun infinityMaySubmitEnrollmentChallenge(
     stage == InfinityConnectPendingEnrollment.Stage.SUBMITTING &&
         !serverRequestFound &&
         challengeExpiresAtEpochMillis > nowMillis
+
+/** Expiry is terminal only for the durable enrollment checkpoint, not merely its one-time challenge. */
+internal fun infinityEnrollmentCheckpointExpired(expiresAtEpochMillis: Long, nowMillis: Long): Boolean =
+    expiresAtEpochMillis <= nowMillis
