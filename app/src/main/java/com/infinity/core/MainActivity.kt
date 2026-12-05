@@ -3329,6 +3329,7 @@ Spacer(Modifier.height(14.dp))
                                 ).show()
                             }
                         },
+                        onMinimize = { controlMinimized = true; dashboardOpen = true },
                         onClose = { controlOpen = false; controlMinimized = false; dashboardOpen = true },
                         modifier = Modifier.fillMaxWidth()
                     )
