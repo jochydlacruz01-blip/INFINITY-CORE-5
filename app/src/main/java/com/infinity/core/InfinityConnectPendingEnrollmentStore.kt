@@ -31,7 +31,10 @@ internal data class InfinityConnectPendingEnrollment(
 ) {
     enum class Stage { SUBMITTING, PENDING }
 
-    fun validate(nowMillis: Long = System.currentTimeMillis()): InfinityConnectPendingEnrollment {
+    fun validate(
+        nowMillis: Long = System.currentTimeMillis(),
+        allowExpiredCheckpoint: Boolean = false
+    ): InfinityConnectPendingEnrollment {
         require(isCanonicalUuid(requestId)) { "Invalid enrollment request ID." }
         require(isCanonicalUuid(deviceId)) { "Invalid client device ID." }
         require(isCanonicalUuid(companionDeviceId)) { "Invalid Companion device ID." }
@@ -43,9 +46,14 @@ internal data class InfinityConnectPendingEnrollment(
         val effectivePort = if (url.port == -1) url.defaultPort else url.port
         require(url.protocol == "https" && url.host.isNotBlank() && effectivePort in 1..65535 &&
             url.userInfo == null && url.query == null && url.ref == null) { "Invalid enrollment URL." }
-        require(expiresAtEpochMillis > nowMillis &&
-            expiresAtEpochMillis <= nowMillis + 24L * 60 * 60 * 1000 + 60_000) {
-            "Enrollment checkpoint is expired or has an invalid lifetime."
+        require(expiresAtEpochMillis > 0L) { "Enrollment checkpoint expiry is invalid." }
+        if (!allowExpiredCheckpoint) {
+            require(expiresAtEpochMillis > nowMillis) { "Enrollment checkpoint is expired." }
+        }
+        if (expiresAtEpochMillis > nowMillis) {
+            require(expiresAtEpochMillis <= nowMillis + 24L * 60 * 60 * 1000 + 60_000) {
+                "Enrollment checkpoint has an invalid lifetime."
+            }
         }
         require(challengeExpiresAtEpochMillis > 0 &&
             challengeExpiresAtEpochMillis <= expiresAtEpochMillis) {
@@ -208,7 +216,7 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
         ).joinToString("|").toByteArray(Charsets.UTF_8)
 
     @Synchronized
-    fun load(nowMillis: Long = System.currentTimeMillis()): InfinityConnectPendingEnrollment? {
+    fun load(\n        nowMillis: Long = System.currentTimeMillis(),\n        allowExpiredCheckpoint: Boolean = false\n    ): InfinityConnectPendingEnrollment? {
         if (!prefs.contains(KEY_REQUEST_ID)) return null
         return runCatching {
             val checkpointExpiry = prefs.getLong(KEY_EXPIRES_AT, 0L)
@@ -226,7 +234,7 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
                     requireNotNull(prefs.getString(KEY_STAGE, null))
                 ),
                 clientKeyAlias = requireNotNull(prefs.getString(KEY_CLIENT_KEY_ALIAS, "infinity-connect-client-v1"))
-            ).validate(nowMillis)
+            ).validate(nowMillis, allowExpiredCheckpoint)
         }.getOrElse {
             clear()
             null
