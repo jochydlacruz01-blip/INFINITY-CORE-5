@@ -3409,17 +3409,18 @@ private fun DockAction(
         ),
         label = "infinity-dock-pop-${description.lowercase()}"
     )
-    val colorfulGlyph = when (description) {
-        "HOME" -> "🏠"
-        "START" -> "🔎"
-        "ORBIT" -> "🌌"
-        "CONNECT" -> "🌐"
-        "FILES" -> "📁"
-        "APPS" -> "🧩"
-        "NOTES" -> "📝"
-        "CONTROL" -> "🎛️"
-        "ADVANCED" -> "⚙️"
-        else -> glyph
+    // Reuse the project's real icon pack in the primary Dock. Never substitute
+    // emoji glyphs for the branded desktop shortcuts.
+    val dockDrawable = when (description) {
+        "HOME" -> R.drawable.inicio
+        "START" -> R.drawable.aplicaciones
+        "ORBIT" -> R.drawable.estadisticas
+        "CONNECT" -> R.drawable.infinity_connect
+        "FILES" -> R.drawable.archivos
+        "APPS" -> R.drawable.aplicaciones
+        "NOTES" -> R.drawable.notas
+        "CONTROL", "ADVANCED" -> R.drawable.configuracion
+        else -> 0
     }
     Column(
         Modifier
@@ -3468,14 +3469,23 @@ private fun DockAction(
                     )),
             contentAlignment = Alignment.Center
         ) {
-            if (referenceStyle) {
+            if (referenceStyle && dockDrawable != 0) {
+                Image(
+                    painter = painterResource(id = dockDrawable),
+                    contentDescription = null,
+                    modifier = Modifier.size(30.dp * iconScale)
+                        .graphicsLayer {
+                            shadowElevation = 8.dp.toPx()
+                            translationY = if (active) -1.5.dp.toPx() else 0f
+                        },
+                    contentScale = ContentScale.Fit
+                )
+            } else if (referenceStyle) {
                 Text(
-                    colorfulGlyph,
-                    fontSize = 25.sp * iconScale,
-                    modifier = Modifier.graphicsLayer {
-                        shadowElevation = 9.dp.toPx()
-                        translationY = if (active) -1.5.dp.toPx() else 0f
-                    }
+                    glyph,
+                    color = tint,
+                    fontSize = 22.sp * iconScale,
+                    fontWeight = FontWeight.Bold
                 )
             } else {
                 val dockIcon = if (fluentStyle) when (description) {
