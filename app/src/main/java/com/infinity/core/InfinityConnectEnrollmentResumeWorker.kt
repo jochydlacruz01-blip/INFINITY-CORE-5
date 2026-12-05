@@ -38,7 +38,7 @@ internal class InfinityConnectEnrollmentResumeWorker(
             return Result.failure()
         }
         try {
-            if (record.expiresAtEpochMillis <= System.currentTimeMillis()) {
+            if (infinityEnrollmentCheckpointExpired(record.expiresAtEpochMillis, System.currentTimeMillis())) {
                 if (!persistEnrollmentUiState("expired")) return Result.retry()
                 store.clear()
                 return Result.failure()
@@ -257,9 +257,19 @@ internal class InfinityConnectEnrollmentResumeWorker(
                 val store = InfinityConnectPendingEnrollmentStore(context.applicationContext)
                 val record = store.load() ?: return
                 if (!store.hasEncryptedSubmission()) return
-                if (record.expiresAtEpochMillis <= System.currentTimeMillis()) {
-                    store.clear()
-                    return
+                if (infinityEnrollmentCheckpointExpired(record.expiresAtEpochMillis, System.currentTimeMillis())) {
+                    // Never erase the only durable record before the terminal UI state
+                    // is committed. If SharedPreferences cannot commit, keep the
+                    // encrypted checkpoint and let the worker retry the transition.
+                    val persisted = context.applicationContext.getSharedPreferences(
+                        "infinity_connect_enrollment", Context.MODE_PRIVATE
+                    ).edit().putString("online_state", "expired").commit()
+                    if (persisted) {
+                        store.clear()
+                        return
+                    }
+                    // Fall through and enqueue the worker; it retries this same
+                    // terminal-state commit before clearing the checkpoint.
                 }
                 val request = OneTimeWorkRequestBuilder<InfinityConnectEnrollmentResumeWorker>()
                     .setConstraints(
