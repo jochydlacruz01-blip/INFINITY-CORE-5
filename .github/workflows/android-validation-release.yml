@@ -149,7 +149,7 @@ jobs:
               echo "Unsigned Release APK unexpectedly has a signing identity." >&2
               exit 1
             fi
-            echo "RELEASE_APK_SIGNING=NOT_CONFIGURED_UNSIGNED (do not install)" | tee android-release-signing-state.txt
+            echo "RELEASE_APK_SIGNING=UNSIGNED (validation only; do not install)" | tee android-release-signing-state.txt
           fi
           unzip -t "${APK_RELEASE}" > android-release-apk-zip-check.txt
           unzip -Z1 "${AAB_RELEASE}" | grep -Fxq "base/manifest/AndroidManifest.xml"
