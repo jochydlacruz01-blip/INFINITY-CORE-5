@@ -30,6 +30,13 @@ internal fun infinitySafeWindowIdentity(kind: String?, workspace: Int): String? 
 internal fun infinityResolveFocusedWindow(currentId: String?, eligibleIds: List<String>): String? =
     currentId?.takeIf { it in eligibleIds } ?: eligibleIds.lastOrNull()
 
+/** Close-all in the Dock targets only internal windows in the active workspace. */
+internal fun infinityDockCloseTargets(
+    windowIds: List<String>,
+    workspaceById: Map<String, Int>,
+    activeWorkspace: Int
+): List<String> = infinityWorkspaceWindowIds(windowIds, workspaceById, activeWorkspace)
+
 /** Dock task list only includes windows belonging to the active workspace. */
 internal fun infinityDockWindowIds(windowIds: List<String>, minimizedById: Map<String, Boolean>): List<String> =
     windowIds.asSequence()
