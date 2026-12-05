@@ -3351,8 +3351,30 @@ Spacer(Modifier.height(14.dp))
                             .verticalScroll(rememberScrollState())
                             .padding(16.dp)
                     ) {
-                        Text("CONTROL CENTER", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
-                        Text("Personaliza tu espacio", color = InfinityMuted, fontSize = 10.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("CONTROL CENTER", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                                Text("Personaliza tu espacio", color = InfinityMuted, fontSize = 10.sp)
+                            }
+                            TextButton(
+                                onClick = {
+                                    controlOpen = false
+                                    dashboardOpen = true
+                                },
+                                modifier = Modifier.testTag("infinity-control-minimize")
+                            ) { Text("—", color = Color.White, fontSize = 20.sp) }
+                            TextButton(
+                                onClick = {
+                                    controlOpen = false
+                                    dashboardOpen = true
+                                },
+                                modifier = Modifier.testTag("infinity-control-close")
+                            ) { Text("×", color = Color.White, fontSize = 22.sp) }
+                        }
                         OutlinedButton(
                             onClick = {
                                 controlMode = "device"
