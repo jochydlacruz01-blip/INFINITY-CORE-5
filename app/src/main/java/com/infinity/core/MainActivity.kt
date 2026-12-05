@@ -1894,7 +1894,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
             var dockContentWidthPx by remember(workspace) { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
             // BEYOND LIMITS — dock flotante único para escritorio/tablet.
             // La barra móvil original permanece intacta y no se dibuja en paralelo.
-            if (dockVisible && futuristicDesktop && maxW >= 600.dp) {
+            if (dockVisible && maxW >= 600.dp) {
                 Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -1949,7 +1949,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                     }
                 }
             }
-            if (dockVisible && !(futuristicDesktop && maxW >= 600.dp)) {
+            if (dockVisible && maxW < 600.dp) {
             Row(
                 modifier = Modifier
                     .align(if (dockPosition == InfinityDockPosition.TOP) Alignment.TopCenter else Alignment.BottomCenter)
