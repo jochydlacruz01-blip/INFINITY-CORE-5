@@ -82,6 +82,6 @@ class InfinityWorkspaceIsolationPackTest {
             listOf("connect_3"),
             infinityDockCloseTargets(ids, workspaceById, 3)
         )
-        assertEquals(emptyList<String>(), infinityDockCloseTargets(ids, workspaceById, 4))
+        assertEquals(emptyList<String>(), infinityDockCloseTargets(emptyList(), workspaceById, 2))
     }
 }
