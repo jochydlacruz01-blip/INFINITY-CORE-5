@@ -19,12 +19,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Image
@@ -3235,6 +3239,14 @@ private fun DockAction(
     icon: ImageVector? = null,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val actionScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else if (isHovered) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 420f),
+        label = "infinity-dock-action-scale"
+    )
     val actionRadius = when {
         fluentStyle -> 12.dp
         desktopTheme == "windows11" -> 9.dp
@@ -3247,6 +3259,13 @@ private fun DockAction(
     }
     Column(
         Modifier
+            // Mouse hover lifts the glass tile; touch press uses a short spring scale.
+            .graphicsLayer {
+                scaleX = actionScale
+                scaleY = actionScale
+                translationY = if (isHovered) -4f else 0f
+            }
+            .shadow(if (isHovered) 18.dp else 0.dp, RoundedCornerShape(actionRadius))
             // Tablet reference dock keeps every primary action comfortably touchable.
              .widthIn(min = (if (fluentStyle) 44.dp else if (referenceStyle) 48.dp else if (compact) 40.dp else 48.dp) * iconScale)
             .clip(RoundedCornerShape(actionRadius))
@@ -3259,7 +3278,8 @@ private fun DockAction(
                     RoundedCornerShape(actionRadius)
                 )
             )
-            .clickable(role = Role.Button, onClick = onClick)
+            .hoverable(interactionSource)
+            .clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick)
             .padding(
                 horizontal = (if (fluentStyle || referenceStyle) 4.dp else if (compact) 2.dp else 5.dp) * iconScale,
                 vertical = (if (fluentStyle || referenceStyle) 4.dp else if (compact) 4.dp else 6.dp) * iconScale
@@ -3336,6 +3356,14 @@ private fun DockInstalledAppAction(
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val actionScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else if (isHovered) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 420f),
+        label = "infinity-dock-app-scale"
+    )
     val appIcon = remember(app.packageName, app.activityName) {
         runCatching {
             val component = ComponentName(app.packageName, app.activityName)
@@ -3354,9 +3382,16 @@ private fun DockInstalledAppAction(
     }
     Column(
         Modifier
+            .graphicsLayer {
+                scaleX = actionScale
+                scaleY = actionScale
+                translationY = if (isHovered) -4f else 0f
+            }
+            .shadow(if (isHovered) 18.dp else 0.dp, RoundedCornerShape(13.dp))
             .widthIn(min = 48.dp * iconScale)
             .clip(RoundedCornerShape(13.dp))
-            .clickable(role = Role.Button, onClick = onClick)
+            .hoverable(interactionSource)
+            .clickable(interactionSource = interactionSource, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = 4.dp * iconScale, vertical = 3.dp * iconScale)
             .testTag("infinity-dock-app-${app.packageName}")
             .semantics(mergeDescendants = true) {
