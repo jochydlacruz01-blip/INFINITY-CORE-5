@@ -214,6 +214,7 @@ internal fun InfinityGlassDashboard(
                     verticalArrangement = Arrangement.spacedBy(if (large) 16.dp else 13.dp)
                 ) {
                     GlassTopHeader(workspace, onWorkspaceChange, compact, is24HourClock, themeAccent, onOpenControl)
+                    GlassWorkspaceSelector(workspace, onWorkspaceChange, themeAccent)
                     GlassThemePicker(themeChoice, themeAccent, onThemeChange, compact)
                     GlassHero(compact, onShowDesktop, themeAccent, expanded = large)
                     if (wide) {
@@ -1387,6 +1388,56 @@ private fun GlassTopHeader(workspace: Int, onWorkspaceChange: (Int) -> Unit, com
     }
 }
 
+@Composable
+private fun GlassWorkspaceSelector(
+    currentWorkspace: Int,
+    onWorkspaceChange: (Int) -> Unit,
+    accent: Color
+) {
+    val workspaces = listOf(
+        Triple(1, "PRINCIPAL", "⌂"),
+        Triple(2, "TRABAJO", "▣"),
+        Triple(3, "PERSONAL", "◇")
+    )
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = GlassPanel)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("ESPACIOS DE TRABAJO", color = accent, fontSize = 9.sp,
+                    fontWeight = FontWeight.Black, letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
+                Text("3 ESCRITORIOS", color = GlassMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                workspaces.forEach { (workspaceId, label, glyph) ->
+                    val selected = currentWorkspace == workspaceId
+                    Column(
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) accent.copy(alpha = .18f) else Color(0x44203350))
+                            .border(1.dp, if (selected) accent.copy(alpha = .85f) else GlassLine.copy(alpha = .35f), RoundedCornerShape(12.dp))
+                            .clickable(role = Role.RadioButton) { if (!selected) onWorkspaceChange(workspaceId) }
+                            .semantics { contentDescription = "Espacio $workspaceId: $label, ${if (selected) "activo" else "cambiar"}" }
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(glyph, color = if (selected) accent else GlassMuted, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                        Text(label, color = if (selected) GlassText else GlassMuted, fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (selected) "ACTIVO" else "CAMBIAR",
+                            color = if (selected) accent else GlassMuted.copy(alpha = .8f),
+                            fontSize = 7.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
+        }
+    }
+}
 @Composable
 private fun GlassHero(compact: Boolean, onOpenDesktop: () -> Unit, accent: Color, expanded: Boolean = false) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
