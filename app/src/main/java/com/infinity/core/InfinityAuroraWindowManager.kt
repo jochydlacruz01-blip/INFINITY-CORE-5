@@ -69,6 +69,13 @@ internal class InfinityAuroraWindowManager(
         it.id == windowId && (workspace == null || it.workspace == infinityNormalizeWorkspace(workspace))
     }
 
+    /** Close every INFINITY-managed window in one workspace without touching other desktops. */
+    fun closeAll(workspace: Int? = null): Int {
+        val before = windows.size
+        windows.removeAll { workspace == null || it.workspace == infinityNormalizeWorkspace(workspace) }
+        return before - windows.size
+    }
+
     fun minimizeAll(windowIds: Set<String>, workspace: Int? = null): Int {
         var changed = 0
         windows.indices.forEach { index ->
