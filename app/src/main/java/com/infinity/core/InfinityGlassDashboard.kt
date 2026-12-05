@@ -26,6 +26,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Mail
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Photo
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -78,6 +91,21 @@ private val GlassPink = Color(0xFFEF79D8)
 private val GlassViolet = Color(0xFF9D83FF)
 private val GlassGreen = Color(0xFF58D9A5)
 private val GlassGold = Color(0xFFFFC875)
+
+private fun infinityDashboardActionIcon(action: String) = when (action) {
+    "tools" -> Icons.Filled.Calculate
+    "calendar" -> Icons.Filled.CalendarMonth
+    "mail" -> Icons.Filled.Mail
+    "browser" -> Icons.Filled.Language
+    "photos" -> Icons.Filled.Photo
+    "music" -> Icons.Filled.MusicNote
+    "video" -> Icons.Filled.Movie
+    "advanced" -> Icons.Filled.Security
+    "control" -> Icons.Filled.Tune
+    "playstore" -> Icons.Filled.ShoppingCart
+    "games" -> Icons.Filled.SportsEsports
+    else -> null
+}
 
 /**
  * Inicio principal aprobado: panel de cristal cósmico, curva luminosa y accesos
@@ -173,7 +201,7 @@ internal fun InfinityGlassDashboard(
                         GlassNavChip("✧", "INFINITY AI", false, themeAccent) { dashboardScope.launch { dashboardScrollState.animateScrollTo(dashboardScrollState.maxValue) } }
                         GlassNavChip("▣", "Trabajo", false, themeAccent) { onWorkspaceChange(2) }
                         GlassNavChip("✎", "Creación", false, themeAccent) { onOpenWindow("notes") }
-                        GlassNavChip("🎮", "Juegos", false, themeAccent) { onOpenWindow("apps") }
+                        GlassNavChip("▣", "Juegos", false, themeAccent) { onOpenWindow("apps") }
                         GlassNavChip("▦", "Todas las Apps", false, themeAccent) { onOpenWindow("apps") }
                         GlassNavChip("⚙", "Configuración", false, themeAccent) { onOpenWindow("settings") }
                         GlassNavChip("ⓘ", "Acerca de", false, themeAccent) { onOpenWindow("about") }
@@ -434,7 +462,7 @@ internal fun BeyondLimitsReferenceDesktop(
                         )
                         Text("BEYOND LIMITS", color = muted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                         listOf(
-                            "⌂  Inicio", "▣  Trabajo", "✎  Creación", "🎮  Juegos",
+                            "⌂  Inicio", "▣  Trabajo", "✎  Creación", "▣  Juegos",
                             "▦  Todas las Apps", "⌁  Connect", "⬡  Seguridad",
                             "⚙  Configuración", "ⓘ  Acerca de"
                         ).forEachIndexed { index, label ->
@@ -694,19 +722,7 @@ internal fun BeyondLimitsReferenceDesktop(
                                         "about" -> listOf(Color(0xFF29C4D8), Color(0xFF3154AE))
                                         else -> listOf(Color(0xFF3B9FEA), Color(0xFF7048C8))
                                     }
-                                    val colorfulGlyph = when (action) {
-                                        "tools" -> "🧮"
-                                        "calendar" -> "📅"
-                                        "mail" -> "✉️"
-                                        "browser" -> "🌐"
-                                        "photos" -> "🖼️"
-                                        "music" -> "🎵"
-                                        "video" -> "🎬"
-                                        "advanced" -> "🛡️"
-                                        "control" -> "🎛️"
-                                        "playstore" -> "▶️"
-                                        else -> glyph
-                                    }
+                                    val actionIcon = infinityDashboardActionIcon(action)
                                     Box(
                                         Modifier.size(if (wide) 58.dp else if (compactLandscape) 34.dp else 46.dp)
                                             .shadow(if (wide) 13.dp else 7.dp, RoundedCornerShape(18.dp))
@@ -724,8 +740,15 @@ internal fun BeyondLimitsReferenceDesktop(
                                                 contentDescription = name,
                                                 modifier = Modifier.size(if (wide) 35.dp else if (compactLandscape) 22.dp else 29.dp)
                                             )
+                                        } else if (actionIcon != null) {
+                                            Icon(
+                                                imageVector = actionIcon,
+                                                contentDescription = name,
+                                                tint = white,
+                                                modifier = Modifier.size(if (compactLandscape) 20.dp else if (wide) 29.dp else 25.dp)
+                                            )
                                         } else {
-                                            Text(colorfulGlyph, color = white,
+                                            Text(glyph, color = white,
                                                 fontSize = if (compactLandscape) 18.sp else if (wide) 26.sp else 23.sp,
                                                 fontWeight = FontWeight.Bold)
                                         }
@@ -1191,7 +1214,7 @@ private fun GlassSidebar(
         GlassSideItem("▦", "Espacios", false, accent, onSpaces)
         GlassSideItem("⬡", "Seguridad", false, accent, onSecurity)
         GlassSideItem("✧", "INFINITY AI", false, accent, onAi)
-        GlassSideItem("🎮", "Juegos", false, accent, onGames)
+        GlassSideItem("▣", "Juegos", false, accent, onGames)
         Spacer(Modifier.height(8.dp))
         GlassSideAssetItem(R.drawable.aplicaciones, "Todas las Apps", false, accent, onAllApps)
         GlassSideAssetItem(R.drawable.configuracion, "Configuración", false, accent, onSettings)
