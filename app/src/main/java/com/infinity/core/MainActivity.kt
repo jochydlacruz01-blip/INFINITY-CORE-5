@@ -913,6 +913,27 @@ private fun Infinity08App(resumeSignal: Int) {
         )
     }
 
+    fun closeAllDesktopWindows() {
+        // The Dock trash closes INFINITY-owned windows only. It never force-stops
+        // Android apps, deletes user files, or changes windows in other workspaces.
+        geometryTransactionRegistry.activeWindowIds().forEach { id ->
+            cancelWindowGeometryTransaction(id, workspace)
+        }
+        val closedCount = auroraWindowManager.closeAll(workspace = workspace)
+        focusedWindowId = null
+        startOpen = false
+        orbitOpen = false
+        controlOpen = false
+        advancedOpen = false
+        contextMenuExpanded = false
+        dashboardOpen = true
+        Toast.makeText(
+            context,
+            if (closedCount > 0) "Se cerraron $closedCount ventana(s) de INFINITY." else "No hay ventanas abiertas para cerrar.",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
     // Android Back must navigate within INFINITY instead of finishing MainActivity.
     // Close transient panels first; from an INFINITY app window, return to the desktop.
     BackHandler(
@@ -2087,10 +2108,12 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         Column(
                             modifier = Modifier
                                 .width(38.dp * dockIconScale)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = { closeAllDesktopWindows() })
                                 .testTag("infinity-dock-trash")
                                 .semantics(mergeDescendants = true) {
-                                    contentDescription = "Papelera; función de papelera aún no implementada"
-                                    stateDescription = "No disponible todavía"
+                                    contentDescription = "Cerrar todas las ventanas y paneles de INFINITY"
+                                    stateDescription = "Cierra solo ventanas internas del escritorio actual; no elimina archivos ni cierra aplicaciones Android"
                                 },
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
