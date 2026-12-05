@@ -169,6 +169,58 @@ class InfinityBeyondLimitsDesktopUiInstrumentedTest {
     }
 
     @Test
+    fun dockVisibility_canHideAndRestoreFromControlCenter() {
+        moveToWorkspaceOne()
+        composeRule.onNodeWithTag("infinity-dock").assertIsDisplayed()
+        composeRule.onNodeWithTag("infinity-dock-settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("infinity-dock-visibility-toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("infinity-dock").assertDoesNotExist()
+        composeRule.onNodeWithTag("infinity-dock-show").assertIsDisplayed()
+        composeRule.onNodeWithTag("infinity-dock-show").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("infinity-dock").assertIsDisplayed()
+    }
+
+    @Test
+    fun dockVisibility_isPersistedIndependentlyAcrossWorkspaces() {
+        moveToWorkspaceOne()
+        composeRule.onNodeWithTag("infinity-dock-settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("infinity-dock-visibility-toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("infinity-dock").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("infinity-desktop-root").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertTrue("Workspace 2 must retain its own visible Dock", activeWorkspace() == 2)
+        composeRule.onNodeWithTag("infinity-dock").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("infinity-dock-settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("infinity-dock-visibility-toggle").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("infinity-dock").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("infinity-desktop-root").performTouchInput { swipeRight() }
+        composeRule.waitForIdle()
+        assertTrue("Workspace 1 must remain hidden after switching back", activeWorkspace() == 1)
+        composeRule.onNodeWithTag("infinity-dock-show").assertIsDisplayed()
+        composeRule.onNodeWithTag("infinity-dock-show").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("infinity-dock").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("infinity-desktop-root").performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertTrue("Workspace 2 must remain hidden after switching back", activeWorkspace() == 2)
+        composeRule.onNodeWithTag("infinity-dock-show").assertIsDisplayed()
+        composeRule.onNodeWithTag("infinity-dock-show").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("infinity-dock").assertIsDisplayed()
+    }
+
+    @Test
     fun desktopAndDock_surviveLandscapeRotation() {
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
         try {

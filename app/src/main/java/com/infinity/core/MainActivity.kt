@@ -510,6 +510,15 @@ private fun Infinity08App(resumeSignal: Int) {
                 .getOrDefault(InfinityDockPosition.BOTTOM)
         )
     }
+    LaunchedEffect(workspace, maxW, dockPosition) {
+        if (maxW >= 600.dp && dockPosition != InfinityDockPosition.BOTTOM) {
+            dockPosition = InfinityDockPosition.BOTTOM
+            prefs.edit()
+                .putString("dock_position_workspace_$workspace", InfinityDockPosition.BOTTOM.name)
+                .putString("dock_position", InfinityDockPosition.BOTTOM.name)
+                .apply()
+        }
+    }
 
     // Keep the desktop's live Compose theme synchronized with preference changes
     // made by ADVANCED and other modules, not only changes made inside this screen.
@@ -1924,7 +1933,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                         .align(Alignment.BottomCenter)
                         .zIndex(20f)
                         .testTag("infinity-dock")
-                        .widthIn(max = (minOf(maxW, 560.dp) / dockScale.coerceAtLeast(0.75f)))
+                        .widthIn(max = minOf(maxW, 560.dp / dockScale.coerceAtLeast(0.75f)))
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 12.dp)
                         .graphicsLayer { scaleX = dockScale; scaleY = dockScale }
@@ -1968,7 +1977,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                                     dockScrollEnabled,
                                     dockContentWidthPx,
                                     with(density) {
-                                        (minOf(maxW, 560.dp) / dockScale.coerceAtLeast(0.75f) - 48.dp)
+                                        (minOf(maxW, 560.dp / dockScale.coerceAtLeast(0.75f)) - 48.dp)
                                             .coerceAtLeast(1.dp).toPx()
                                     },
                                     maxW.value,
@@ -3465,6 +3474,7 @@ Spacer(Modifier.height(14.dp))
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("Mostrar Dock", color = InfinityMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
                             Switch(
+                                modifier = Modifier.testTag("infinity-dock-visibility-toggle"),
                                 checked = dockVisible,
                                 onCheckedChange = { visible ->
                                     dockVisible = visible
@@ -3623,6 +3633,11 @@ private fun DockAction(
     val dockInteraction = remember { MutableInteractionSource() }
     val dockHovered by dockInteraction.collectIsHoveredAsState()
     val dockPressed by dockInteraction.collectIsPressedAsState()
+    val hoverGlow by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (referenceStyle && dockHovered) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+        label = "infinity-dock-glow-${description.lowercase()}"
+    )
     val hoverScale by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (referenceStyle && dockHovered) 1.16f else 1f,
         animationSpec = androidx.compose.animation.core.spring(
@@ -3660,14 +3675,22 @@ private fun DockAction(
         Modifier
             .widthIn(min = (if (fluentStyle) 44.dp else if (referenceStyle) 42.dp else if (compact) 40.dp else 48.dp) * iconScale)
             .clip(RoundedCornerShape(actionRadius))
-            .background(actionSurface, RoundedCornerShape(actionRadius))
-            .then(
-                if (referenceStyle) Modifier
-                else Modifier.border(
-                    1.dp,
-                    if (fluentStyle) Color.White.copy(alpha = .10f) else tint.copy(alpha = .22f),
-                    RoundedCornerShape(actionRadius)
-                )
+            .shadow(
+                elevation = (18f * hoverGlow).dp,
+                shape = RoundedCornerShape(actionRadius),
+                ambientColor = tint.copy(alpha = .42f * hoverGlow),
+                spotColor = tint.copy(alpha = .68f * hoverGlow)
+            )
+            .background(
+                if (referenceStyle) tint.copy(alpha = .14f * hoverGlow) else actionSurface,
+                RoundedCornerShape(actionRadius)
+            )
+            .border(
+                1.dp,
+                if (referenceStyle) tint.copy(alpha = .78f * hoverGlow)
+                else if (fluentStyle) Color.White.copy(alpha = .10f)
+                else tint.copy(alpha = .22f),
+                RoundedCornerShape(actionRadius)
             )
             .hoverable(dockInteraction)
             .clickable(interactionSource = dockInteraction, indication = null, role = Role.Button, onClick = onClick)
@@ -3837,6 +3860,11 @@ private fun DockInstalledAppAction(
     val installedDockInteraction = remember { MutableInteractionSource() }
     val installedDockHovered by installedDockInteraction.collectIsHoveredAsState()
     val installedDockPressed by installedDockInteraction.collectIsPressedAsState()
+    val installedDockGlow by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (referenceStyle && installedDockHovered) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(durationMillis = 180),
+        label = "infinity-installed-dock-glow-${app.packageName}"
+    )
     val installedDockScale by androidx.compose.animation.core.animateFloatAsState(
         targetValue = when {
             installedDockPressed -> 0.92f
@@ -3853,6 +3881,21 @@ private fun DockInstalledAppAction(
         Modifier
             .widthIn(min = (if (referenceStyle) 42.dp else 48.dp) * iconScale)
             .clip(RoundedCornerShape(if (referenceStyle) 14.dp else 13.dp))
+            .shadow(
+                elevation = (18f * installedDockGlow).dp,
+                shape = RoundedCornerShape(if (referenceStyle) 14.dp else 13.dp),
+                ambientColor = accent.copy(alpha = .42f * installedDockGlow),
+                spotColor = accent.copy(alpha = .68f * installedDockGlow)
+            )
+            .background(
+                if (referenceStyle) accent.copy(alpha = .14f * installedDockGlow) else Color.Transparent,
+                RoundedCornerShape(if (referenceStyle) 14.dp else 13.dp)
+            )
+            .border(
+                1.dp,
+                if (referenceStyle) accent.copy(alpha = .78f * installedDockGlow) else Color.Transparent,
+                RoundedCornerShape(if (referenceStyle) 14.dp else 13.dp)
+            )
             .hoverable(installedDockInteraction)
             .clickable(interactionSource = installedDockInteraction, indication = null, role = Role.Button, onClick = onClick)
             .graphicsLayer {
