@@ -2081,7 +2081,7 @@ val iconOffsets = remember(workspace) { mutableStateMapOf<String, Offset>() }
                 Button(
                     onClick = {
                         dockVisible = true
-                        prefs.edit().putBoolean("dock_visible", true).apply()
+                        prefs.edit().putBoolean("dock_visible_workspace_$workspace", true).apply()
                     },
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).zIndex(30f).testTag("infinity-dock-show"),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF173653))
