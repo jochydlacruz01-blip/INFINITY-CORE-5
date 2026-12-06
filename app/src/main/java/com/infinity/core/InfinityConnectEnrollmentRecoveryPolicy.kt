@@ -34,3 +34,21 @@ internal fun infinityEnrollmentPendingRecordMissing(
     serverRequestFound: Boolean
 ): Boolean =
     stage == InfinityConnectPendingEnrollment.Stage.PENDING && !serverRequestFound
+
+
+/**
+ * Decides whether the durable enrollment checkpoint still needs a WorkManager retry.
+ * A missing/expired checkpoint is terminal only after its cleanup and UI-state commit
+ * have both been durably acknowledged.
+ */
+internal fun infinityShouldEnqueueEnrollmentRecovery(
+    checkpointPresent: Boolean,
+    checkpointExpired: Boolean,
+    terminalStatePersisted: Boolean,
+    checkpointCleanupCommitted: Boolean,
+    hasEncryptedSubmission: Boolean
+): Boolean = when {
+    !checkpointPresent -> !checkpointCleanupCommitted
+    checkpointExpired -> !(terminalStatePersisted && checkpointCleanupCommitted)
+    else -> hasEncryptedSubmission
+}

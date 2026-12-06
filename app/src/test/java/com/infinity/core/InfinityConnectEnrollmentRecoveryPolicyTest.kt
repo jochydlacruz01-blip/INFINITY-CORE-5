@@ -71,4 +71,63 @@ class InfinityConnectEnrollmentRecoveryPolicyTest {
             InfinityConnectPendingEnrollment.Stage.SUBMITTING, serverRequestFound = false
         ))
     }
+
+    @Test fun missingCheckpointRetriesWhenCleanupCannotBeCommitted() {
+        assertTrue(infinityShouldEnqueueEnrollmentRecovery(
+            checkpointPresent = false,
+            checkpointExpired = false,
+            terminalStatePersisted = false,
+            checkpointCleanupCommitted = false,
+            hasEncryptedSubmission = false
+        ))
+        assertFalse(infinityShouldEnqueueEnrollmentRecovery(
+            checkpointPresent = false,
+            checkpointExpired = false,
+            terminalStatePersisted = false,
+            checkpointCleanupCommitted = true,
+            hasEncryptedSubmission = false
+        ))
+    }
+
+    @Test fun expiredCheckpointRetriesUntilUiStateAndCleanupAreBothCommitted() {
+        assertTrue(infinityShouldEnqueueEnrollmentRecovery(
+            checkpointPresent = true,
+            checkpointExpired = true,
+            terminalStatePersisted = false,
+            checkpointCleanupCommitted = false,
+            hasEncryptedSubmission = true
+        ))
+        assertTrue(infinityShouldEnqueueEnrollmentRecovery(
+            checkpointPresent = true,
+            checkpointExpired = true,
+            terminalStatePersisted = true,
+            checkpointCleanupCommitted = false,
+            hasEncryptedSubmission = true
+        ))
+        assertFalse(infinityShouldEnqueueEnrollmentRecovery(
+            checkpointPresent = true,
+            checkpointExpired = true,
+            terminalStatePersisted = true,
+            checkpointCleanupCommitted = true,
+            hasEncryptedSubmission = true
+        ))
+    }
+
+    @Test fun activeCheckpointIsScheduledOnlyWhenEncryptedSubmissionExists() {
+        assertTrue(infinityShouldEnqueueEnrollmentRecovery(
+            checkpointPresent = true,
+            checkpointExpired = false,
+            terminalStatePersisted = false,
+            checkpointCleanupCommitted = false,
+            hasEncryptedSubmission = true
+        ))
+        assertFalse(infinityShouldEnqueueEnrollmentRecovery(
+            checkpointPresent = true,
+            checkpointExpired = false,
+            terminalStatePersisted = false,
+            checkpointCleanupCommitted = false,
+            hasEncryptedSubmission = false
+        ))
+    }
+
 }

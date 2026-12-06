@@ -274,23 +274,45 @@ internal class InfinityConnectEnrollmentResumeWorker(
             try {
                 val store = InfinityConnectPendingEnrollmentStore(context.applicationContext)
                 val record = store.load(allowExpiredCheckpoint = true)
-                if (record == null) {
-                    // load() may have detected malformed metadata and attempted cleanup.
-                    // If that commit failed, still enqueue the worker so it can retry clear().
-                    if (store.clear()) return
-                } else if (infinityEnrollmentCheckpointExpired(record.expiresAtEpochMillis, System.currentTimeMillis())) {
-                    // Never erase the only durable record before the terminal UI state
-                    // is committed. If SharedPreferences cannot commit, keep the
-                    // encrypted checkpoint and let the worker retry the transition.
-                    val persisted = context.applicationContext.getSharedPreferences(
-                        "infinity_connect_enrollment", Context.MODE_PRIVATE
-                    ).edit().putString("online_state", "expired").commit()
-                    if (persisted && store.clear()) return
-                    // Fall through and enqueue the worker; it retries this same
-                    // terminal-state commit before clearing the checkpoint.
-                } else if (!store.hasEncryptedSubmission()) {
-                    return
+                val shouldEnqueue = when {
+                    record == null -> {
+                        // load() may have detected malformed metadata and attempted cleanup.
+                        // Retry through WorkManager if the cleanup still cannot commit.
+                        val cleanupCommitted = store.clear()
+                        infinityShouldEnqueueEnrollmentRecovery(
+                            checkpointPresent = false,
+                            checkpointExpired = false,
+                            terminalStatePersisted = false,
+                            checkpointCleanupCommitted = cleanupCommitted,
+                            hasEncryptedSubmission = false
+                        )
+                    }
+                    infinityEnrollmentCheckpointExpired(
+                        record.expiresAtEpochMillis, System.currentTimeMillis()
+                    ) -> {
+                        // Never erase the only durable record before the terminal UI state
+                        // is committed. If either durable write fails, retry this transition.
+                        val persisted = context.applicationContext.getSharedPreferences(
+                            "infinity_connect_enrollment", Context.MODE_PRIVATE
+                        ).edit().putString("online_state", "expired").commit()
+                        val cleanupCommitted = persisted && store.clear()
+                        infinityShouldEnqueueEnrollmentRecovery(
+                            checkpointPresent = true,
+                            checkpointExpired = true,
+                            terminalStatePersisted = persisted,
+                            checkpointCleanupCommitted = cleanupCommitted,
+                            hasEncryptedSubmission = store.hasEncryptedSubmission()
+                        )
+                    }
+                    else -> infinityShouldEnqueueEnrollmentRecovery(
+                        checkpointPresent = true,
+                        checkpointExpired = false,
+                        terminalStatePersisted = false,
+                        checkpointCleanupCommitted = false,
+                        hasEncryptedSubmission = store.hasEncryptedSubmission()
+                    )
                 }
+                if (!shouldEnqueue) return
                 val request = OneTimeWorkRequestBuilder<InfinityConnectEnrollmentResumeWorker>()
                     .setConstraints(
                         Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
