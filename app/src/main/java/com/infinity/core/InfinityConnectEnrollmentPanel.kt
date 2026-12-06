@@ -442,13 +442,32 @@ internal fun InfinityConnectEnrollmentPanel(
                             status = "Consultando aprobación local en Windows..."
                             val result = runCatching {
                                 withContext(Dispatchers.IO) {
+                                    val checkpointStore = InfinityConnectPendingEnrollmentStore(context.applicationContext)
+                                    val checkpoint = checkpointStore.load()
+                                        ?: error("No existe un checkpoint seguro para esta solicitud de enrolamiento.")
+                                    require(
+                                        checkpoint.requestId == onlineEnrollmentRequestId &&
+                                            checkpoint.deviceId == onlineEnrollmentDeviceId &&
+                                            checkpoint.companionDeviceId == expectedServerId &&
+                                            checkpoint.csrSha256.equals(onlineEnrollmentCsrSha256, ignoreCase = true) &&
+                                            checkpoint.serverCertificateSha256.equals(
+                                                serverPin.replace(":", "").replace(" ", ""),
+                                                ignoreCase = true
+                                            )
+                                    ) {
+                                        "La solicitud activa no coincide con la identidad autenticada del checkpoint."
+                                    }
+                                    val authenticatedSubmission = checkpointStore.loadSubmission(checkpoint)
+                                        ?: error("No se pudo autenticar el checkpoint cifrado de enrolamiento.")
+                                    authenticatedSubmission.fill(0)
+
                                     val transport = InfinityConnectOnlineEnrollmentTransport()
                                     val current = transport.status(
                                         companionHost.trim(), companionPort.toInt() + 1, serverPin,
                                         onlineEnrollmentRequestId, onlineEnrollmentDeviceId
                                     )
-                                    require(current.csrSha256.equals(onlineEnrollmentCsrSha256, ignoreCase = true)) {
-                                        "El certificado consultado no corresponde al CSR generado por esta tablet."
+                                    require(current.csrSha256.equals(checkpoint.csrSha256, ignoreCase = true)) {
+                                        "El certificado consultado no corresponde al CSR del checkpoint autenticado."
                                     }
                                     if (current.state == "approved") {
                                         val chain = transport.downloadCertificateChain(
@@ -456,13 +475,15 @@ internal fun InfinityConnectEnrollmentPanel(
                                             onlineEnrollmentRequestId, onlineEnrollmentDeviceId, current.csrSha256
                                         )
                                         try {
+                                            // The AES-GCM-authenticated checkpoint, not mutable UI preferences,
+                                            // is the authority for the client CA used to validate this chain.
                                             InfinityConnectClientCertificateInstaller().install(
-                                                CONNECT_CLIENT_KEY_ALIAS, chain, clientCaPin
+                                                CONNECT_CLIENT_KEY_ALIAS, chain, checkpoint.clientCaSha256
                                             )
                                         } finally { chain.fill(0) }
                                     }
                                     if (current.state == "approved" || current.state == "rejected") {
-                                        InfinityConnectPendingEnrollmentStore(context.applicationContext).clear()
+                                        checkpointStore.clear()
                                     }
                                     current
                                 }
