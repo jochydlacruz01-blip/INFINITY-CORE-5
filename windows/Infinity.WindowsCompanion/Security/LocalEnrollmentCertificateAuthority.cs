@@ -35,20 +35,7 @@ public sealed class LocalEnrollmentCertificateAuthority
             return authority.Thumbprint ?? throw new InvalidOperationException("The enrollment CA has no thumbprint.");
         }
 
-        // Create the persistent machine CNG key directly. Never export a temporary PFX,
-        // even in memory: the private key is non-exportable from the moment it is created.
-        using var caKey = OpenOrCreateMachinePairingKey();
-        using var signingKey = new ECDsaCng(caKey);
-        var request = new CertificateRequest(AuthoritySubject, signingKey, HashAlgorithmName.SHA384);
-        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, critical: true));
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(
-            X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, critical: true));
-        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
-
-        using var newAuthority = request.CreateSelfSigned(
-            DateTimeOffset.UtcNow.AddMinutes(-5),
-            DateTimeOffset.UtcNow.AddYears(10));
-        ValidateAuthority(newAuthority, requirePrivateKey: true);
+        using var newAuthority = CreateMachineAuthorityCertificate(AuthoritySubject, PairingKeyName);
         store.Add(newAuthority);
         return newAuthority.Thumbprint
             ?? throw new InvalidOperationException("The enrollment CA thumbprint could not be read.");
@@ -329,12 +316,42 @@ public sealed class LocalEnrollmentCertificateAuthority
                 "The INFINITY enrollment CA private key must be a non-exportable machine-scoped Windows CNG key.");
     }
 
-    private static CngKey OpenOrCreateMachinePairingKey()
+    internal static X509Certificate2 CreateMachineAuthorityCertificate(string subject, string keyName)
+    {
+        if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(keyName) || keyName.Length > 128)
+            throw new ArgumentException("A valid authority subject and CNG key name are required.");
+
+        // Create the persistent machine CNG key directly. Never export a temporary PFX,
+        // even in memory: the private key is non-exportable from the moment it is created.
+        using var caKey = OpenOrCreateMachinePairingKey(keyName);
+        using var signingKey = new ECDsaCng(caKey);
+        var request = new CertificateRequest(subject, signingKey, HashAlgorithmName.SHA384);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, critical: true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(
+            X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, critical: true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
+
+        var authority = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddMinutes(-5),
+            DateTimeOffset.UtcNow.AddYears(10));
+        try
+        {
+            ValidateAuthority(authority, requirePrivateKey: true);
+            return authority;
+        }
+        catch
+        {
+            authority.Dispose();
+            throw;
+        }
+    }
+
+    private static CngKey OpenOrCreateMachinePairingKey(string keyName)
     {
         var provider = CngProvider.MicrosoftSoftwareKeyStorageProvider;
         try
         {
-            return CngKey.Open(PairingKeyName, provider, CngKeyOpenOptions.MachineKey);
+            return CngKey.Open(keyName, provider, CngKeyOpenOptions.MachineKey);
         }
         catch (CryptographicException)
         {
@@ -347,12 +364,12 @@ public sealed class LocalEnrollmentCertificateAuthority
             };
             try
             {
-                return CngKey.Create(CngAlgorithm.ECDsaP384, PairingKeyName, parameters);
+                return CngKey.Create(CngAlgorithm.ECDsaP384, keyName, parameters);
             }
             catch (CryptographicException)
             {
                 // Another elevated initializer may have created the persistent key concurrently.
-                return CngKey.Open(PairingKeyName, provider, CngKeyOpenOptions.MachineKey);
+                return CngKey.Open(keyName, provider, CngKeyOpenOptions.MachineKey);
             }
         }
     }

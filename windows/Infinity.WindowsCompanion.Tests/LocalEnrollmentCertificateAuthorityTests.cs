@@ -7,6 +7,42 @@ namespace Infinity.WindowsCompanion.Tests;
 public sealed class LocalEnrollmentCertificateAuthorityTests
 {
     [Fact]
+    public void CreatesAuthorityDirectlyWithNonExportableMachineScopedCngKey()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var keyName = $"INFINITY-TEST-ECDSA-CA-{Guid.NewGuid():N}";
+        try
+        {
+            using var authority = LocalEnrollmentCertificateAuthority.CreateMachineAuthorityCertificate(
+                "CN=INFINITY direct CNG test authority", keyName);
+            Assert.True(authority.HasPrivateKey);
+            Assert.Equal(authority.Subject, authority.Issuer);
+            Assert.True(authority.Extensions.OfType<System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension>()
+                .Single().CertificateAuthority);
+
+            using var privateKey = authority.GetECDsaPrivateKey();
+            var cngPrivateKey = Assert.IsType<ECDsaCng>(privateKey);
+            Assert.True(cngPrivateKey.Key.IsMachineKey);
+            Assert.Equal(CngExportPolicies.None, cngPrivateKey.Key.ExportPolicy);
+            Assert.True(CertificatePinning.IsValidSha256Pin(CertificatePinning.ComputeSha256Pin(authority)));
+        }
+        finally
+        {
+            try
+            {
+                using var persistedKey = CngKey.Open(
+                    keyName, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey);
+                persistedKey.Delete();
+            }
+            catch (CryptographicException)
+            {
+                // The key may not have been created if initialization failed early.
+            }
+        }
+    }
+
+    [Fact]
     public void AcceptsOnlyNonExportableMachineScopedWindowsCngPrivateKeys()
     {
         if (!OperatingSystem.IsWindows()) return;
