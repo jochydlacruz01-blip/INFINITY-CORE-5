@@ -21,7 +21,9 @@ public sealed class TailscalePreflightEvaluatorTests
         var result = TailscalePreflightEvaluator.EvaluateJson(json);
 
         Assert.True(result.IsReady);
-        Assert.Contains("infinity-pc.tailnet-example.ts.net", result.Detail);
+        Assert.Equal("infinity-pc.tailnet-example.ts.net", result.MagicDnsName);
+        Assert.Equal("100.101.22.33", result.TailnetAddress);
+        Assert.Contains("100.101.22.33", result.Detail);
     }
 
     [Fact]
@@ -37,7 +39,10 @@ public sealed class TailscalePreflightEvaluatorTests
         }
         """;
 
-        Assert.True(TailscalePreflightEvaluator.EvaluateJson(json).IsReady);
+        var result = TailscalePreflightEvaluator.EvaluateJson(json);
+
+        Assert.True(result.IsReady);
+        Assert.Equal("fd7a:115c:a1e0::1234", result.TailnetAddress);
     }
 
     [Theory]
@@ -79,7 +84,10 @@ public sealed class TailscalePreflightEvaluatorTests
         }
         """;
 
-        Assert.True(TailscalePreflightEvaluator.EvaluateJson(json).IsReady);
+        var result = TailscalePreflightEvaluator.EvaluateJson(json);
+
+        Assert.True(result.IsReady);
+        Assert.Equal("infinity-pc.tailnet-example.ts.net", result.MagicDnsName);
     }
 
     [Fact]
