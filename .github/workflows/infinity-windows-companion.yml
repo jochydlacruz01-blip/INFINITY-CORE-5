@@ -12,10 +12,12 @@ on:
     branches:
       - INFINITY-PACK-12-WINDOWS-COMPANION
       - INFINITY-PACK-14-REMOTE-FRAME-PIPELINE
+      - INFINITY-CONNECT-RECOVERY-INTEGRATION
     paths:
       - "windows/**"
       - "app/src/main/**"
       - "app/build.gradle.kts"
+      - ".github/workflows/infinity-windows-companion.yml"
   workflow_dispatch:
 
 permissions:
