@@ -13,6 +13,7 @@ namespace Infinity.WindowsCompanion.Security;
 public sealed class LocalEnrollmentCertificateAuthority
 {
     private const string AuthoritySubject = "CN=INFINITY CONNECT Local Enrollment CA";
+    private const string PairingKeyName = "INFINITY-Connect-Pairing-ECDSA-CA-v1";
     private const string ClientAuthenticationOid = "1.3.6.1.5.5.7.3.2";
     private const int MaximumCsrBytes = 16 * 1024;
     private static readonly TimeSpan ClientCertificateLifetime = TimeSpan.FromDays(90);
@@ -34,33 +35,23 @@ public sealed class LocalEnrollmentCertificateAuthority
             return authority.Thumbprint ?? throw new InvalidOperationException("The enrollment CA has no thumbprint.");
         }
 
-        using var caKey = ECDsa.Create(ECCurve.NamedCurves.nistP384);
-        var request = new CertificateRequest(AuthoritySubject, caKey, HashAlgorithmName.SHA384);
+        // Create the persistent machine CNG key directly. Never export a temporary PFX,
+        // even in memory: the private key is non-exportable from the moment it is created.
+        using var caKey = OpenOrCreateMachinePairingKey();
+        using var signingKey = new ECDsaCng(caKey);
+        var request = new CertificateRequest(AuthoritySubject, signingKey, HashAlgorithmName.SHA384);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, critical: true));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(
             X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, critical: true));
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
 
-        using var temporary = request.CreateSelfSigned(
+        using var authority = request.CreateSelfSigned(
             DateTimeOffset.UtcNow.AddMinutes(-5),
             DateTimeOffset.UtcNow.AddYears(10));
-        var password = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-        var pfx = temporary.Export(X509ContentType.Pfx, password);
-        try
-        {
-            using var machineCertificate = new X509Certificate2(
-                pfx,
-                password,
-                X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet);
-            ValidateAuthority(machineCertificate, requirePrivateKey: true);
-            store.Add(machineCertificate);
-            return machineCertificate.Thumbprint
-                ?? throw new InvalidOperationException("The enrollment CA thumbprint could not be read.");
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(pfx);
-        }
+        ValidateAuthority(authority, requirePrivateKey: true);
+        store.Add(authority);
+        return authority.Thumbprint
+            ?? throw new InvalidOperationException("The enrollment CA thumbprint could not be read.");
     }
 
     /// <summary>Validates a device certificate using PKIX against the local enrollment CA.</summary>
@@ -332,9 +323,38 @@ public sealed class LocalEnrollmentCertificateAuthority
         // Windows Companion must never accept a software key whose export policy permits
         // private-key extraction. The CA is machine-scoped and used only for local signing.
         if (privateKey is not ECDsaCng cngKey ||
-            cngKey.Key.ExportPolicy != CngExportPolicies.None)
+            cngKey.Key.ExportPolicy != CngExportPolicies.None ||
+            !cngKey.Key.IsMachineKey)
             throw new CryptographicException(
-                "The INFINITY enrollment CA private key must be a non-exportable Windows CNG key.");
+                "The INFINITY enrollment CA private key must be a non-exportable machine-scoped Windows CNG key.");
+    }
+
+    private static CngKey OpenOrCreateMachinePairingKey()
+    {
+        var provider = CngProvider.MicrosoftSoftwareKeyStorageProvider;
+        try
+        {
+            return CngKey.Open(PairingKeyName, provider, CngKeyOpenOptions.MachineKey);
+        }
+        catch (CryptographicException)
+        {
+            var parameters = new CngKeyCreationParameters
+            {
+                Provider = provider,
+                KeyCreationOptions = CngKeyCreationOptions.MachineKey,
+                ExportPolicy = CngExportPolicies.None,
+                KeyUsage = CngKeyUsages.Signing
+            };
+            try
+            {
+                return CngKey.Create(CngAlgorithm.ECDsaP384, PairingKeyName, parameters);
+            }
+            catch (CryptographicException)
+            {
+                // Another elevated initializer may have created the persistent key concurrently.
+                return CngKey.Open(PairingKeyName, provider, CngKeyOpenOptions.MachineKey);
+            }
+        }
     }
 
     private static X509Store OpenMachinePersonalStore(OpenFlags flags)
