@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Microsoft.Win32;
 using Infinity.WindowsCompanion.Security;
@@ -339,6 +340,103 @@ public sealed class PersistentEnrollmentRequestStoreTests : IDisposable
         CryptographicOperations.ZeroMemory(final.ClientCertificateDer);
         CryptographicOperations.ZeroMemory(final.CertificateChainDer);
         CryptographicOperations.ZeroMemory(csr);
+    }
+
+    [Fact]
+    public void RecoversIdenticalRealRsaCertificateAfterSigningCrashBeforePersistence()
+    {
+        var deviceId = Guid.NewGuid();
+        var companionId = Guid.NewGuid();
+        var csrHash = string.Empty;
+        byte[]? csr = null;
+        byte[]? firstLeaf = null;
+        byte[]? firstChain = null;
+
+        using var clientKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var authorityKey = RSA.Create(3072);
+        var authorityRequest = new CertificateRequest(
+            "CN=INFINITY crash-recovery test RSA CA",
+            authorityKey,
+            HashAlgorithmName.SHA256,
+            RSASignaturePadding.Pkcs1);
+        authorityRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        authorityRequest.CertificateExtensions.Add(new X509KeyUsageExtension(
+            X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        authorityRequest.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(
+            authorityRequest.PublicKey, critical: false));
+        using var authority = authorityRequest.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(1));
+        var authorityHash = CertificatePinning.ComputeSha256Pin(authority);
+
+        try
+        {
+            var csrRequest = new CertificateRequest(
+                $"CN={deviceId:D}", clientKey, HashAlgorithmName.SHA256);
+            csr = csrRequest.CreateSigningRequest();
+            csrHash = Convert.ToHexString(SHA256.HashData(csr));
+            var request = new PairingRequestV1.VerifiedRequest(
+                Guid.NewGuid(), deviceId, csr, csrHash, authorityHash,
+                DateTimeOffset.UtcNow.AddMinutes(3).ToUnixTimeMilliseconds());
+            var firstStore = new PersistentEnrollmentRequestStore(registryPath);
+            firstStore.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+            Assert.Throws<InvalidOperationException>(() =>
+                firstStore.GetOrCreateIssuedCertificateWithIntent(
+                    request.RequestId, csrHash, authorityHash, (persistedCsr, intent) =>
+                    {
+                        var signed = LocalEnrollmentRsaCertificateAuthority.CreateClientCertificate(
+                            persistedCsr, deviceId.ToString("D"), authority, authorityKey, intent);
+                        firstLeaf = signed.ClientCertificateDer.ToArray();
+                        firstChain = signed.CertificateChainDer.ToArray();
+                        CryptographicOperations.ZeroMemory(signed.ClientCertificateDer);
+                        CryptographicOperations.ZeroMemory(signed.CertificateChainDer);
+                        throw new InvalidOperationException("simulated process loss after RSA signing");
+                    }));
+
+            Assert.NotNull(firstLeaf);
+            Assert.NotNull(firstChain);
+            Assert.False(firstStore.HasIssuedCertificate(request.RequestId));
+
+            var reopenedStore = new PersistentEnrollmentRequestStore(registryPath);
+            var signingAttempts = 0;
+            var recovered = reopenedStore.GetOrCreateIssuedCertificateWithIntent(
+                request.RequestId, csrHash, authorityHash, (persistedCsr, intent) =>
+                {
+                    Interlocked.Increment(ref signingAttempts);
+                    var signed = LocalEnrollmentRsaCertificateAuthority.CreateClientCertificate(
+                        persistedCsr, deviceId.ToString("D"), authority, authorityKey, intent);
+                    return new PersistentEnrollmentRequestStore.IssuedCertificateRecord(
+                        request.RequestId, csrHash, signed.ClientCertificateSha256,
+                        signed.AuthoritySha256, intent.CreatedAtUnixMs,
+                        signed.ClientCertificateDer, signed.CertificateChainDer);
+                });
+
+            Assert.Equal(1, signingAttempts);
+            Assert.Equal(firstLeaf, recovered.ClientCertificateDer);
+            Assert.Equal(firstChain, recovered.CertificateChainDer);
+            Assert.Equal(authorityHash, recovered.AuthoritySha256);
+            using var leaf = new X509Certificate2(recovered.ClientCertificateDer);
+            Assert.True(CertificatePinning.ValidatePkixChain(
+                leaf, authority, CertificatePinning.ClientAuthenticationOid));
+
+            var thirdStore = new PersistentEnrollmentRequestStore(registryPath);
+            var final = thirdStore.GetOrCreateIssuedCertificateWithIntent(
+                request.RequestId, csrHash, authorityHash, (_, _) =>
+                    throw new Xunit.Sdk.XunitException("A committed certificate must not be signed again."));
+            Assert.Equal(recovered.ClientCertificateDer, final.ClientCertificateDer);
+            Assert.Equal(1, signingAttempts);
+
+            CryptographicOperations.ZeroMemory(recovered.ClientCertificateDer);
+            CryptographicOperations.ZeroMemory(recovered.CertificateChainDer);
+            CryptographicOperations.ZeroMemory(final.ClientCertificateDer);
+            CryptographicOperations.ZeroMemory(final.CertificateChainDer);
+        }
+        finally
+        {
+            if (csr is not null) CryptographicOperations.ZeroMemory(csr);
+            if (firstLeaf is not null) CryptographicOperations.ZeroMemory(firstLeaf);
+            if (firstChain is not null) CryptographicOperations.ZeroMemory(firstChain);
+        }
     }
 
     [Fact]
