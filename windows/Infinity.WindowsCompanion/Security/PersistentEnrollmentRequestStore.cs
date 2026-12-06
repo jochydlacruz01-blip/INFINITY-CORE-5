@@ -132,6 +132,15 @@ public sealed class PersistentEnrollmentRequestStore
         byte[] ClientCertificateDer,
         byte[] CertificateChainDer);
 
+    public sealed record CertificateIssuanceIntent(
+        Guid RequestId,
+        string CsrSha256,
+        string AuthoritySha256,
+        string SerialNumberHex,
+        long NotBeforeUnixMs,
+        long NotAfterUnixMs,
+        long CreatedAtUnixMs);
+
     /// <summary>
     /// Durably records the public certificate material before local approval/export.
     /// Repeating the exact write is idempotent; a different certificate for the same
@@ -274,6 +283,139 @@ public sealed class PersistentEnrollmentRequestStore
             finally { CryptographicOperations.ZeroMemory(csr); }
         });
         return result ?? throw new CryptographicException("The issued certificate could not be persisted or recovered.");
+    }
+
+    /// <summary>
+    /// Creates and durably flushes the immutable inputs needed to reproduce an RSA-PKCS#1-v1.5
+    /// client certificate byte-for-byte after a process interruption. The authority key and CSR
+    /// are pinned by hash; serial and validity bounds are written before the signing callback runs.
+    /// </summary>
+    public IssuedCertificateRecord GetOrCreateIssuedCertificateWithIntent(
+        Guid requestId,
+        string expectedCsrSha256,
+        string expectedAuthoritySha256,
+        Func<ReadOnlyMemory<byte>, CertificateIssuanceIntent, IssuedCertificateRecord> issue)
+    {
+        if (requestId == Guid.Empty) throw new ArgumentException("Request ID is required.", nameof(requestId));
+        if (!IsSha256(expectedCsrSha256) || !IsSha256(expectedAuthoritySha256))
+            throw new CryptographicException("CSR or authority SHA-256 is invalid.");
+        ArgumentNullException.ThrowIfNull(issue);
+        IssuedCertificateRecord? result = null;
+        WithExclusiveRoot(root =>
+        {
+            using var entry = root.OpenSubKey(requestId.ToString("N"), writable: true);
+            if (entry is null) throw new InvalidOperationException("Enrollment request does not exist.");
+            if (!string.Equals(entry.GetValue("state") as string, RequestState.Pending.ToString(), StringComparison.Ordinal))
+                throw new InvalidOperationException("Only a pending enrollment request can issue or recover a certificate.");
+            if (!string.Equals(entry.GetValue("csrSha256") as string, expectedCsrSha256, StringComparison.OrdinalIgnoreCase))
+                throw new CryptographicException("The selected request no longer matches its persisted CSR hash.");
+
+            if (entry.GetValue("issuedClientCertificateDer") is string ||
+                entry.GetValue("issuedCertificateChainDer") is string)
+            {
+                result = ReadIssuedCertificateFromEntry(entry, requestId);
+                if (!string.Equals(result.AuthoritySha256, expectedAuthoritySha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    CryptographicOperations.ZeroMemory(result.ClientCertificateDer);
+                    CryptographicOperations.ZeroMemory(result.CertificateChainDer);
+                    result = null;
+                    throw new CryptographicException("Persisted certificate belongs to a different enrollment authority.");
+                }
+                return;
+            }
+
+            var csrText = entry.GetValue("csrDer") as string
+                ?? throw new CryptographicException("Persisted enrollment CSR is missing.");
+            byte[] csr;
+            try { csr = Convert.FromBase64String(csrText); }
+            catch (FormatException error) { throw new CryptographicException("Persisted enrollment CSR is malformed.", error); }
+            try
+            {
+                if (csr.Length is <= 0 or > MaximumCsrBytes ||
+                    !CryptographicOperations.FixedTimeEquals(SHA256.HashData(csr), Convert.FromHexString(expectedCsrSha256)))
+                    throw new CryptographicException("Persisted enrollment CSR failed its integrity check.");
+
+                var intent = ReadOrCreateIssuanceIntent(entry, requestId, expectedCsrSha256, expectedAuthoritySha256);
+                var issued = issue(csr, intent);
+                var keepIssuedBuffers = false;
+                try
+                {
+                    if (issued.RequestId != requestId ||
+                        !string.Equals(issued.CsrSha256, expectedCsrSha256, StringComparison.OrdinalIgnoreCase) ||
+                        !string.Equals(issued.AuthoritySha256, intent.AuthoritySha256, StringComparison.OrdinalIgnoreCase))
+                        throw new CryptographicException("Issuer returned a certificate that does not match its durable issuance intent.");
+                    ValidateIssuedMaterial(issued.ClientCertificateDer, issued.CertificateChainDer,
+                        issued.ClientCertificateSha256, issued.AuthoritySha256, issued.IssuedAtUnixMs);
+
+                    entry.SetValue("issuedCsrSha256", issued.CsrSha256.ToUpperInvariant(), RegistryValueKind.String);
+                    entry.SetValue("issuedClientCertificateSha256", issued.ClientCertificateSha256.ToUpperInvariant(), RegistryValueKind.String);
+                    entry.SetValue("issuedAuthoritySha256", issued.AuthoritySha256.ToUpperInvariant(), RegistryValueKind.String);
+                    entry.SetValue("issuedCertificateChainSha256", Convert.ToHexString(SHA256.HashData(issued.CertificateChainDer)), RegistryValueKind.String);
+                    entry.SetValue("issuedAtUnixMs", issued.IssuedAtUnixMs, RegistryValueKind.QWord);
+                    entry.SetValue("issuedClientCertificateDer", Convert.ToBase64String(issued.ClientCertificateDer), RegistryValueKind.String);
+                    entry.SetValue("issuedCertificateChainDer", Convert.ToBase64String(issued.CertificateChainDer), RegistryValueKind.String);
+                    entry.Flush();
+                    root.Flush();
+                    result = issued;
+                    keepIssuedBuffers = true;
+                }
+                finally
+                {
+                    if (!keepIssuedBuffers)
+                    {
+                        CryptographicOperations.ZeroMemory(issued.ClientCertificateDer);
+                        CryptographicOperations.ZeroMemory(issued.CertificateChainDer);
+                    }
+                }
+            }
+            finally { CryptographicOperations.ZeroMemory(csr); }
+        });
+        return result ?? throw new CryptographicException("The issued certificate could not be persisted or recovered.");
+    }
+
+    private static CertificateIssuanceIntent ReadOrCreateIssuanceIntent(
+        RegistryKey entry, Guid requestId, string csrSha256, string authoritySha256)
+    {
+        var serialText = entry.GetValue("issuanceIntentSerialNumberHex") as string;
+        var intentCsr = entry.GetValue("issuanceIntentCsrSha256") as string;
+        var intentAuthority = entry.GetValue("issuanceIntentAuthoritySha256") as string;
+        var notBefore = entry.GetValue("issuanceIntentNotBeforeUnixMs") is long before ? before : -1;
+        var notAfter = entry.GetValue("issuanceIntentNotAfterUnixMs") is long after ? after : -1;
+        var createdAt = entry.GetValue("issuanceIntentCreatedAtUnixMs") is long created ? created : -1;
+        var hasAnyIntent = serialText is not null || intentCsr is not null || intentAuthority is not null ||
+                           notBefore >= 0 || notAfter >= 0 || createdAt >= 0;
+        if (hasAnyIntent)
+        {
+            if (serialText is null || !string.Equals(intentCsr, csrSha256, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(intentAuthority, authoritySha256, StringComparison.OrdinalIgnoreCase) ||
+                notBefore < 0 || notAfter <= notBefore || createdAt < 0)
+                throw new CryptographicException("Persisted certificate issuance intent is incomplete or bound to different inputs.");
+            byte[] serial;
+            try { serial = Convert.FromHexString(serialText); }
+            catch (FormatException error) { throw new CryptographicException("Persisted certificate serial is malformed.", error); }
+            if (serial.Length != 16 || (serial[0] & 0x80) != 0 || serial.All(value => value == 0))
+                throw new CryptographicException("Persisted certificate serial is invalid.");
+            return new CertificateIssuanceIntent(requestId, csrSha256.ToUpperInvariant(),
+                authoritySha256.ToUpperInvariant(), serialText.ToUpperInvariant(), notBefore, notAfter, createdAt);
+        }
+
+        var serialNumber = RandomNumberGenerator.GetBytes(16);
+        serialNumber[0] &= 0x7F;
+        if (serialNumber.All(value => value == 0)) serialNumber[^1] = 1;
+        var now = DateTimeOffset.UtcNow;
+        var intent = new CertificateIssuanceIntent(requestId, csrSha256.ToUpperInvariant(),
+            authoritySha256.ToUpperInvariant(), Convert.ToHexString(serialNumber),
+            now.AddMinutes(-2).ToUnixTimeMilliseconds(), now.AddDays(90).ToUnixTimeMilliseconds(),
+            now.ToUnixTimeMilliseconds());
+        CryptographicOperations.ZeroMemory(serialNumber);
+        entry.SetValue("issuanceIntentCsrSha256", intent.CsrSha256, RegistryValueKind.String);
+        entry.SetValue("issuanceIntentAuthoritySha256", intent.AuthoritySha256, RegistryValueKind.String);
+        entry.SetValue("issuanceIntentSerialNumberHex", intent.SerialNumberHex, RegistryValueKind.String);
+        entry.SetValue("issuanceIntentNotBeforeUnixMs", intent.NotBeforeUnixMs, RegistryValueKind.QWord);
+        entry.SetValue("issuanceIntentNotAfterUnixMs", intent.NotAfterUnixMs, RegistryValueKind.QWord);
+        entry.SetValue("issuanceIntentCreatedAtUnixMs", intent.CreatedAtUnixMs, RegistryValueKind.QWord);
+        entry.Flush();
+        return intent;
     }
 
     public bool HasIssuedCertificate(Guid requestId)

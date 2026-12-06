@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+using System.Security.Cryptography;\nusing System.Text;
 using Microsoft.Win32;
 using Infinity.WindowsCompanion.Security;
 using Xunit;
@@ -269,6 +269,85 @@ public sealed class PersistentEnrollmentRequestStoreTests : IDisposable
         CryptographicOperations.ZeroMemory(recovered.ClientCertificateDer);
         CryptographicOperations.ZeroMemory(recovered.CertificateChainDer);
         CryptographicOperations.ZeroMemory(csr);
+    }
+
+    [Fact]
+    public void PersistsIssuanceIntentBeforeSigningAndReusesItAfterInterruption()
+    {
+        var csr = RandomNumberGenerator.GetBytes(96);
+        var csrHash = Convert.ToHexString(SHA256.HashData(csr));
+        var authorityHash = new string('A', 64);
+        var request = new PairingRequestV1.VerifiedRequest(
+            Guid.NewGuid(), Guid.NewGuid(), csr, csrHash, new string('B', 64),
+            DateTimeOffset.UtcNow.AddMinutes(3).ToUnixTimeMilliseconds());
+        var store = new PersistentEnrollmentRequestStore(registryPath);
+        store.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+        PersistentEnrollmentRequestStore.CertificateIssuanceIntent? firstIntent = null;
+        var signingAttempts = 0;
+        Assert.Throws<InvalidOperationException>(() => store.GetOrCreateIssuedCertificateWithIntent(
+            request.RequestId, csrHash, authorityHash, (persistedCsr, intent) =>
+            {
+                firstIntent = intent;
+                Assert.Equal(csrHash, Convert.ToHexString(SHA256.HashData(persistedCsr.Span)));
+                Interlocked.Increment(ref signingAttempts);
+                // Simulate process loss after the deterministic signature was produced but before
+                // the certificate DER reached the durable issued-certificate registry values.
+                _ = BuildDeterministicMaterial(intent);
+                throw new InvalidOperationException("simulated interruption after signing");
+            }));
+
+        Assert.NotNull(firstIntent);
+        Assert.Null(store.GetIssuedCertificate(request.RequestId));
+        var reopened = new PersistentEnrollmentRequestStore(registryPath);
+        var recovered = reopened.GetOrCreateIssuedCertificateWithIntent(
+            request.RequestId, csrHash, authorityHash, (persistedCsr, intent) =>
+            {
+                Interlocked.Increment(ref signingAttempts);
+                Assert.Equal(firstIntent, intent);
+                Assert.Equal(csrHash, Convert.ToHexString(SHA256.HashData(persistedCsr.Span)));
+                var material = BuildDeterministicMaterial(intent);
+                var certificate = material[..32];
+                var chain = material;
+                return new PersistentEnrollmentRequestStore.IssuedCertificateRecord(
+                    request.RequestId, csrHash, Convert.ToHexString(SHA256.HashData(certificate)),
+                    authorityHash, intent.CreatedAtUnixMs, certificate, chain);
+            });
+
+        Assert.Equal(2, signingAttempts);
+        Assert.Equal(firstIntent, new PersistentEnrollmentRequestStore.CertificateIssuanceIntent(
+            recovered.RequestId, recovered.CsrSha256, recovered.AuthoritySha256,
+            firstIntent!.SerialNumberHex, firstIntent.NotBeforeUnixMs, firstIntent.NotAfterUnixMs,
+            firstIntent.CreatedAtUnixMs));
+        var thirdOpen = new PersistentEnrollmentRequestStore(registryPath);
+        var final = thirdOpen.GetOrCreateIssuedCertificateWithIntent(
+            request.RequestId, csrHash, authorityHash, (_, _) =>
+                throw new Xunit.Sdk.XunitException("A persisted certificate must be returned without another signature."));
+        Assert.Equal(recovered.ClientCertificateDer, final.ClientCertificateDer);
+        CryptographicOperations.ZeroMemory(recovered.ClientCertificateDer);
+        CryptographicOperations.ZeroMemory(recovered.CertificateChainDer);
+        CryptographicOperations.ZeroMemory(final.ClientCertificateDer);
+        CryptographicOperations.ZeroMemory(final.CertificateChainDer);
+        CryptographicOperations.ZeroMemory(csr);
+    }
+
+    private static byte[] BuildDeterministicMaterial(
+        PersistentEnrollmentRequestStore.CertificateIssuanceIntent intent)
+    {
+        var input = Encoding.UTF8.GetBytes(string.Join('|', intent.RequestId, intent.CsrSha256,
+            intent.AuthoritySha256, intent.SerialNumberHex, intent.NotBeforeUnixMs, intent.NotAfterUnixMs));
+        try
+        {
+            var first = SHA256.HashData(input);
+            var second = SHA256.HashData(first);
+            var result = new byte[64];
+            Buffer.BlockCopy(first, 0, result, 0, first.Length);
+            Buffer.BlockCopy(second, 0, result, first.Length, second.Length);
+            CryptographicOperations.ZeroMemory(first);
+            CryptographicOperations.ZeroMemory(second);
+            return result;
+        }
+        finally { CryptographicOperations.ZeroMemory(input); }
     }
 
     public void Dispose()
