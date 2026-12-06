@@ -60,6 +60,12 @@ public static class LocalEnrollmentRsaCertificateAuthority
         return authority.Export(X509ContentType.Cert);
     }
 
+    public static byte[] ExportAuthorityCertificate()
+    {
+        using var authority = LoadAuthority(requirePrivateKey: false);
+        return authority.Export(X509ContentType.Cert);
+    }
+
     public static string GetAuthoritySha256()
     {
         using var authority = LoadAuthority(requirePrivateKey: false);

@@ -333,15 +333,16 @@ public sealed class MainWindow : Window
             if (request.State != PersistentEnrollmentRequestStore.RequestState.Pending)
                 throw new InvalidOperationException("La solicitud ya no está pendiente.");
 
-            var persisted = await Task.Run(() => queue.GetOrCreateIssuedCertificate(
-                request.RequestId, request.CsrSha256,
-                csr =>
+            var expectedClientAuthoritySha256 = LocalEnrollmentRsaCertificateAuthority.GetAuthoritySha256();
+            var persisted = await Task.Run(() => queue.GetOrCreateIssuedCertificateWithIntent(
+                request.RequestId, request.CsrSha256, expectedClientAuthoritySha256,
+                (csr, intent) =>
                 {
-                    var issued = LocalEnrollmentCertificateAuthority.IssueClientCertificate(
-                        csr, request.AndroidDeviceId.ToString("D"));
+                    var issued = LocalEnrollmentRsaCertificateAuthority.IssueClientCertificate(
+                        csr, request.AndroidDeviceId.ToString("D"), intent);
                     return new PersistentEnrollmentRequestStore.IssuedCertificateRecord(
                         request.RequestId, request.CsrSha256, issued.ClientCertificateSha256,
-                        issued.AuthoritySha256, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                        issued.AuthoritySha256, intent.CreatedAtUnixMs,
                         issued.ClientCertificateDer, issued.CertificateChainDer);
                 }));
             certificateDer = persisted.ClientCertificateDer;
@@ -477,8 +478,13 @@ public sealed class MainWindow : Window
 
 
     private Task InitializeEnrollmentCaAsync() => RunAdminActionAsync(
-        "Autoridad local lista. La clave de firma permanece en el almacén de certificados de Windows.",
-        () => Task.Run(() => LocalEnrollmentCertificateAuthority.Initialize()));
+        "Autoridades ECDSA de emparejamiento y RSA de certificados cliente inicializadas en Windows.",
+        () => Task.Run(() =>
+        {
+            var pairingPin = LocalEnrollmentCertificateAuthority.Initialize();
+            var clientPin = LocalEnrollmentRsaCertificateAuthority.Initialize();
+            return $"CA de emparejamiento ECDSA: {pairingPin}\nCA de certificados cliente RSA: {clientPin}";
+        }));
 
     private async Task GeneratePairingQrAsync()
     {
@@ -493,7 +499,7 @@ public sealed class MainWindow : Window
                 throw new InvalidOperationException("INFINITY_DEVICE_ID debe ser un GUID válido configurado por el instalador.");
 
             var node = await TailscaleDiscovery.DiscoverLocalNodeAsync();
-            var dnsName = PairingConnectionDescriptorV2.NormalizeDnsHost(node.DnsName)
+            var dnsName = PairingConnectionDescriptorV3.NormalizeDnsHost(node.DnsName)
                 ?? throw new InvalidOperationException(
                     "Tailscale está conectado, pero no informó un MagicDNS válido terminado en .ts.net. Revisa MagicDNS y vuelve a intentar.");
 
@@ -507,7 +513,7 @@ public sealed class MainWindow : Window
             var pairing = LocalEnrollmentCertificateAuthority.CreatePairingChallenge(companionId);
             caDer = pairing.CaCertificateDer;
             challengeJson = PairingChallengeV1.Serialize(pairing.Challenge);
-            descriptorBytes = LocalEnrollmentCertificateAuthority.CreatePairingConnectionDescriptor(
+            descriptorBytes = LocalEnrollmentCertificateAuthority.CreatePairingConnectionDescriptorV3(
                 pairing.Challenge, dnsName, settings.Port, serverCertificate);
 
             var qrPayload = Encoding.UTF8.GetString(challengeJson) + "\n" +
@@ -540,7 +546,8 @@ public sealed class MainWindow : Window
             {
                 Text = $"PC: {companionId:D}\\nConexión privada: {dnsName}:{settings.Port}\\n" +
                        $"Huella SHA-256 del certificado TLS:\\n{CertificatePinning.ComputeSha256Pin(serverCertificate)}\\n" +
-                       $"Huella SHA-256 de la CA:\\n{pairing.Challenge.CaSha256}\\n\\n" +
+                       $"CA de emparejamiento ECDSA SHA-256:\\n{pairing.Challenge.CaSha256}\\n" +
+                       $"CA cliente RSA SHA-256:\\n{LocalEnrollmentRsaCertificateAuthority.GetAuthoritySha256()}\\n\\n" +
                        $"Vence: {DateTimeOffset.FromUnixTimeMilliseconds(pairing.Challenge.ExpiresAtUnixMs):O}\\n\\n" +
                        "El QR contiene un localizador MagicDNS firmado. No contiene contraseñas, tokens ni claves privadas. " +
                        "La identidad del PC se confirma mediante el pin TLS y el certificado de cliente.",
@@ -550,7 +557,7 @@ public sealed class MainWindow : Window
             });
             var qrWindow = new Window
             {
-                Title = "INFINITY CONNECT — QR seguro V2",
+                Title = "INFINITY CONNECT — QR seguro V3",
                 Owner = this,
                 Width = 470,
                 Height = 680,
@@ -655,15 +662,16 @@ public sealed class MainWindow : Window
             PersistentEnrollmentRequestStore.IssuedCertificateRecord issued;
             try
             {
-                issued = enrollmentQueue.GetOrCreateIssuedCertificate(
-                    verified.RequestId, verified.CsrSha256,
-                    csr =>
+                var expectedClientAuthoritySha256 = LocalEnrollmentRsaCertificateAuthority.GetAuthoritySha256();
+                issued = enrollmentQueue.GetOrCreateIssuedCertificateWithIntent(
+                    verified.RequestId, verified.CsrSha256, expectedClientAuthoritySha256,
+                    (csr, intent) =>
                     {
-                        var generated = LocalEnrollmentCertificateAuthority.IssueClientCertificate(
-                            csr, verified.AndroidDeviceId.ToString("D"));
+                        var generated = LocalEnrollmentRsaCertificateAuthority.IssueClientCertificate(
+                            csr, verified.AndroidDeviceId.ToString("D"), intent);
                         return new PersistentEnrollmentRequestStore.IssuedCertificateRecord(
                             verified.RequestId, verified.CsrSha256, generated.ClientCertificateSha256,
-                            generated.AuthoritySha256, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                            generated.AuthoritySha256, intent.CreatedAtUnixMs,
                             generated.ClientCertificateDer, generated.CertificateChainDer);
                     });
             }

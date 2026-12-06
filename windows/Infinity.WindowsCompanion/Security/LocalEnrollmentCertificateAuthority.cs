@@ -66,22 +66,23 @@ public sealed class LocalEnrollmentCertificateAuthority
     /// <summary>Validates a device certificate using PKIX against the local enrollment CA.</summary>
     public static bool ValidateClientCertificateChain(X509Certificate2 clientCertificate)
     {
+        ArgumentNullException.ThrowIfNull(clientCertificate);
         try
         {
-            using var authority = LoadAuthorityPublicCertificate();
-            return CertificatePinning.ValidatePkixChain(
-                clientCertificate,
-                authority,
-                ClientAuthenticationOid);
+            using var pairingAuthority = LoadAuthorityPublicCertificate();
+            if (CertificatePinning.ValidatePkixChain(clientCertificate, pairingAuthority, ClientAuthenticationOid))
+                return true;
         }
-        catch (CryptographicException)
+        catch (CryptographicException) { }
+        catch (InvalidOperationException) { }
+
+        try
         {
-            return false;
+            using var clientAuthority = new X509Certificate2(LocalEnrollmentRsaCertificateAuthority.ExportAuthorityCertificate());
+            return CertificatePinning.ValidatePkixChain(clientCertificate, clientAuthority, ClientAuthenticationOid);
         }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
+        catch (CryptographicException) { return false; }
+        catch (InvalidOperationException) { return false; }
     }
 
     public static byte[] ExportAuthorityCertificate()
@@ -116,6 +117,37 @@ public sealed class LocalEnrollmentCertificateAuthority
     /// The Tailscale DNS name is only a locator; the TLS certificate pin and client certificate remain
     /// the authentication identities. No secret or private key is encoded in the descriptor.
     /// </summary>
+    /// <summary>Creates a V3 locator signed by the existing ECDSA pairing root and pinning the independent RSA client CA.</summary>
+    public static byte[] CreatePairingConnectionDescriptorV3(
+        PairingChallengeV1.Challenge challenge,
+        string tailscaleDnsName,
+        int port,
+        X509Certificate2 serverCertificate)
+    {
+        EnsureElevatedAdministrator();
+        ArgumentNullException.ThrowIfNull(challenge);
+        ArgumentNullException.ThrowIfNull(serverCertificate);
+        using var authority = LoadAuthority();
+        ValidateAuthority(authority, requirePrivateKey: true);
+        using var authorityPublicKey = authority.GetECDsaPublicKey()
+            ?? throw new CryptographicException("The local pairing CA public key is unavailable.");
+        var authorityDer = authority.Export(X509ContentType.Cert);
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (!Guid.TryParseExact(challenge.CompanionDeviceId, "D", out var companionId) ||
+            !PairingChallengeV1.Verify(challenge, authorityPublicKey, authorityDer, companionId, now))
+            throw new CryptographicException("The pairing challenge is invalid, expired or not signed by this local ECDSA CA.");
+        if (!CertificatePinning.IsUsableServerCertificate(serverCertificate))
+            throw new CryptographicException("The configured TLS server certificate is invalid or lacks server-authentication usage.");
+        var normalizedHost = PairingConnectionDescriptorV3.NormalizeDnsHost(tailscaleDnsName)
+            ?? throw new CryptographicException("A valid Tailscale MagicDNS hostname ending in .ts.net is required.");
+        var clientAuthorityPin = LocalEnrollmentRsaCertificateAuthority.GetAuthoritySha256();
+        using var signingKey = authority.GetECDsaPrivateKey()
+            ?? throw new CryptographicException("The local pairing CA signing key is unavailable.");
+        return PairingConnectionDescriptorV3.Create(
+            signingKey, challenge, normalizedHost, port,
+            CertificatePinning.ComputeSha256Pin(serverCertificate), clientAuthorityPin);
+    }
+
     public static byte[] CreatePairingConnectionDescriptor(
         PairingChallengeV1.Challenge challenge,
         string tailscaleDnsName,

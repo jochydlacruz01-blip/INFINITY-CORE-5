@@ -191,7 +191,7 @@ public static class EnrollmentListenerHost
                 if (issued is null) return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
                 try
                 {
-                    var caDer = LocalEnrollmentCertificateAuthority.ExportAuthorityCertificate();
+                    var caDer = LocalEnrollmentRsaCertificateAuthority.ExportAuthorityCertificate();
                     try
                     {
                         if (!string.Equals(issued.AuthoritySha256,
