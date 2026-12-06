@@ -174,9 +174,11 @@ public static class LocalEnrollmentRsaCertificateAuthority
 
     internal static void ValidateNonExportablePrivateKey(RSA privateKey)
     {
-        if (privateKey is not RSACng cngKey || cngKey.Key.ExportPolicy != CngExportPolicies.None)
+        if (privateKey is not RSACng cngKey ||
+            cngKey.Key.ExportPolicy != CngExportPolicies.None ||
+            !cngKey.Key.IsMachineKey)
             throw new CryptographicException(
-                "The INFINITY RSA enrollment CA private key must be a non-exportable Windows CNG key.");
+                "The INFINITY RSA enrollment CA private key must be a non-exportable machine-scoped Windows CNG key.");
     }
 
     private static CngKey OpenOrCreateMachineSigningKey()

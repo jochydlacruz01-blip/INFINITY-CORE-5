@@ -8,28 +8,64 @@ namespace Infinity.WindowsCompanion.Tests;
 public sealed class LocalEnrollmentRsaCertificateAuthorityTests
 {
     [Fact]
-    public void RequiresNonExportableRsaCngSigningKeys()
+    public void RequiresNonExportableMachineScopedRsaCngSigningKeys()
     {
         if (!OperatingSystem.IsWindows()) return;
 
+        var protectedKeyName = $"INFINITY-TEST-RSA-{Guid.NewGuid():N}";
         var protectedParameters = new CngKeyCreationParameters
         {
+            KeyCreationOptions = CngKeyCreationOptions.MachineKey,
+            Provider = CngProvider.MicrosoftSoftwareKeyStorageProvider,
             ExportPolicy = CngExportPolicies.None,
             KeyUsage = CngKeyUsages.Signing
         };
-        using var protectedKey = CngKey.Create(CngAlgorithm.Rsa, null, protectedParameters);
-        using var protectedRsa = new RSACng(protectedKey);
-        LocalEnrollmentRsaCertificateAuthority.ValidateNonExportablePrivateKey(protectedRsa);
+        var protectedKey = CngKey.Create(CngAlgorithm.Rsa, protectedKeyName, protectedParameters);
+        try
+        {
+            Assert.True(protectedKey.IsMachineKey);
+            using (var protectedRsa = new RSACng(protectedKey))
+                LocalEnrollmentRsaCertificateAuthority.ValidateNonExportablePrivateKey(protectedRsa);
+        }
+        finally
+        {
+            protectedKey.Delete();
+            protectedKey.Dispose();
+        }
 
+        var exportableKeyName = $"INFINITY-TEST-RSA-EXPORTABLE-{Guid.NewGuid():N}";
         var exportableParameters = new CngKeyCreationParameters
         {
+            KeyCreationOptions = CngKeyCreationOptions.MachineKey,
+            Provider = CngProvider.MicrosoftSoftwareKeyStorageProvider,
             ExportPolicy = CngExportPolicies.AllowExport,
             KeyUsage = CngKeyUsages.Signing
         };
-        using var exportableKey = CngKey.Create(CngAlgorithm.Rsa, null, exportableParameters);
-        using var exportableRsa = new RSACng(exportableKey);
+        var exportableKey = CngKey.Create(CngAlgorithm.Rsa, exportableKeyName, exportableParameters);
+        try
+        {
+            using var exportableRsa = new RSACng(exportableKey);
+            Assert.Throws<CryptographicException>(() =>
+                LocalEnrollmentRsaCertificateAuthority.ValidateNonExportablePrivateKey(exportableRsa));
+        }
+        finally
+        {
+            exportableKey.Delete();
+            exportableKey.Dispose();
+        }
+
+        var userKeyName = $"INFINITY-TEST-RSA-USER-{Guid.NewGuid():N}";
+        var userParameters = new CngKeyCreationParameters
+        {
+            KeyCreationOptions = CngKeyCreationOptions.None,
+            Provider = CngProvider.MicrosoftSoftwareKeyStorageProvider,
+            ExportPolicy = CngExportPolicies.None,
+            KeyUsage = CngKeyUsages.Signing
+        };
+        using var userKey = CngKey.Create(CngAlgorithm.Rsa, userKeyName, userParameters);
+        using var userRsa = new RSACng(userKey);
         Assert.Throws<CryptographicException>(() =>
-            LocalEnrollmentRsaCertificateAuthority.ValidateNonExportablePrivateKey(exportableRsa));
+            LocalEnrollmentRsaCertificateAuthority.ValidateNonExportablePrivateKey(userRsa));
     }
 
     [Fact]
