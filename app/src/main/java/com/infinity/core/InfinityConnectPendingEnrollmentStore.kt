@@ -44,8 +44,8 @@ internal data class InfinityConnectPendingEnrollment(
         require(serverCertificateSha256.matches(Regex("[A-Fa-f0-9]{64}"))) { "Invalid server fingerprint." }
         require(caSha256.matches(Regex("[A-Fa-f0-9]{64}"))) { "Invalid pairing CA fingerprint." }
         require(clientCaSha256.matches(Regex("[A-Fa-f0-9]{64}"))) { "Invalid client CA fingerprint." }
-        require(!hasSeparateClientCa || !clientCaSha256.equals(caSha256, ignoreCase = true)) {
-            "A separate client CA pin must differ from the pairing CA pin."
+        require(hasSeparateClientCa == !clientCaSha256.equals(caSha256, ignoreCase = true)) {
+            "The separate client CA flag must match the client CA fingerprint."
         }
         require(InfinityConnectIdentityKeyStore.isValidAlias(clientKeyAlias)) { "Invalid client key alias." }
         val url = java.net.URL(enrollmentBaseUrl)

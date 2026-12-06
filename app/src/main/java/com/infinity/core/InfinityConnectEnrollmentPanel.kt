@@ -261,7 +261,7 @@ internal fun InfinityConnectEnrollmentPanel(
                 singleLine = true
             )
 
-            Text("CA de certificado cliente RSA SHA-256: $clientCaPin", style = MaterialTheme.typography.bodySmall)
+            Text("CA de certificados cliente SHA-256 (RSA en V3; ECDSA en V2): $clientCaPin", style = MaterialTheme.typography.bodySmall)
 
             Button(
                 enabled = !busy && scannedPairingQr != null &&
@@ -335,7 +335,7 @@ internal fun InfinityConnectEnrollmentPanel(
                 modifier = Modifier.fillMaxWidth()
             ) { Text("2 · Generar solicitud firmada .infpair") }
             OutlinedButton(
-                enabled = !busy && caPin.replace(":", "").replace(" ", "").matches(Regex("[A-Fa-f0-9]{64}")),
+                enabled = !busy && clientCaPin.replace(":", "").replace(" ", "").matches(Regex("[A-Fa-f0-9]{64}")),
                 onClick = { installChainLauncher.launch(arrayOf("application/octet-stream", "application/pkix-cert")) },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("3 · Instalar cadena de certificado emitida") }
