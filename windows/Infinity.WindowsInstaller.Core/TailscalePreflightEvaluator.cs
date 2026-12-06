@@ -76,10 +76,14 @@ public static class TailscalePreflightEvaluator
             IPAddress.TryParse(name, out _))
             return false;
 
-        return name.Split('.').All(label =>
-            label.Length is >= 1 and <= 63 &&
-            label[0] != '-' && label[^1] != '-' &&
-            label.All(character => character is >= 'a' and <= 'z' or >= '0' and <= '9' or '-'));
+        var labels = name.Split('.');
+        // A valid Tailscale MagicDNS FQDN has a machine label, a tailnet label,
+        // and the fixed ts.net suffix (for example: infinity-pc.example.ts.net).
+        return labels.Length >= 4 && labels[^2] == "ts" && labels[^1] == "net" &&
+               labels.All(label =>
+                   label.Length is >= 1 and <= 63 &&
+                   label[0] != '-' && label[^1] != '-' &&
+                   label.All(character => character is >= 'a' and <= 'z' or >= '0' and <= '9' or '-'));
     }
 
     private static bool IsPrivateTailscaleAddress(JsonElement value)
