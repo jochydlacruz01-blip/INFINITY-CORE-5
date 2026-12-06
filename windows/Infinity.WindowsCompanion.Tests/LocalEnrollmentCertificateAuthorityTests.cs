@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using Infinity.WindowsCompanion.Security;
 using Xunit;
 
@@ -18,7 +19,7 @@ public sealed class LocalEnrollmentCertificateAuthorityTests
                 "CN=INFINITY direct CNG test authority", keyName);
             Assert.True(authority.HasPrivateKey);
             Assert.Equal(authority.Subject, authority.Issuer);
-            Assert.True(authority.Extensions.OfType<System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension>()
+            Assert.True(authority.Extensions.OfType<X509BasicConstraintsExtension>()
                 .Single().CertificateAuthority);
 
             using var privateKey = authority.GetECDsaPrivateKey();
