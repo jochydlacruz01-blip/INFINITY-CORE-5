@@ -300,6 +300,15 @@ public sealed class PersistentEnrollmentRequestStoreTests : IDisposable
 
         Assert.NotNull(firstIntent);
         Assert.Null(store.GetIssuedCertificate(request.RequestId));
+        // Simulate interruption after the write-start marker and a partial DER write.
+        using (var root = Registry.LocalMachine.OpenSubKey(registryPath, writable: true))
+        using (var entry = root?.OpenSubKey(request.RequestId.ToString("N"), writable: true))
+        {
+            Assert.NotNull(entry);
+            entry!.SetValue("issuedCertificateWriteStarted", 1, RegistryValueKind.DWord);
+            entry.SetValue("issuedClientCertificateDer", "AA", RegistryValueKind.String);
+            entry.Flush();
+        }
         var reopened = new PersistentEnrollmentRequestStore(registryPath);
         var recovered = reopened.GetOrCreateIssuedCertificateWithIntent(
             request.RequestId, csrHash, authorityHash, (persistedCsr, intent) =>
@@ -329,6 +338,46 @@ public sealed class PersistentEnrollmentRequestStoreTests : IDisposable
         CryptographicOperations.ZeroMemory(recovered.CertificateChainDer);
         CryptographicOperations.ZeroMemory(final.ClientCertificateDer);
         CryptographicOperations.ZeroMemory(final.CertificateChainDer);
+        CryptographicOperations.ZeroMemory(csr);
+    }
+
+    [Fact]
+    public void DiscardsAnUncommittedPartialIssuanceIntentBeforeAnySigningCanOccur()
+    {
+        var csr = RandomNumberGenerator.GetBytes(96);
+        var csrHash = Convert.ToHexString(SHA256.HashData(csr));
+        var authorityHash = new string('C', 64);
+        var request = new PairingRequestV1.VerifiedRequest(
+            Guid.NewGuid(), Guid.NewGuid(), csr, csrHash, new string('D', 64),
+            DateTimeOffset.UtcNow.AddMinutes(3).ToUnixTimeMilliseconds());
+        var store = new PersistentEnrollmentRequestStore(registryPath);
+        store.SavePending(request, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        using (var root = Registry.LocalMachine.OpenSubKey(registryPath, writable: true))
+        using (var entry = root?.OpenSubKey(request.RequestId.ToString("N"), writable: true))
+        {
+            Assert.NotNull(entry);
+            entry!.SetValue("issuanceIntentWriteStarted", 1, RegistryValueKind.DWord);
+            entry.SetValue("issuanceIntentSerialNumberHex", new string('0', 32), RegistryValueKind.String);
+            entry.Flush();
+        }
+
+        PersistentEnrollmentRequestStore.CertificateIssuanceIntent? generated = null;
+        var result = store.GetOrCreateIssuedCertificateWithIntent(
+            request.RequestId, csrHash, authorityHash, (_, intent) =>
+            {
+                generated = intent;
+                var material = BuildDeterministicMaterial(intent);
+                var certificate = material[..32];
+                return new PersistentEnrollmentRequestStore.IssuedCertificateRecord(
+                    request.RequestId, csrHash, Convert.ToHexString(SHA256.HashData(certificate)),
+                    authorityHash, intent.CreatedAtUnixMs, certificate, material);
+            });
+
+        Assert.NotNull(generated);
+        Assert.NotEqual(new string('0', 32), generated!.SerialNumberHex);
+        Assert.Equal(1, generated.RequestId == result.RequestId ? 1 : 0);
+        CryptographicOperations.ZeroMemory(result.ClientCertificateDer);
+        CryptographicOperations.ZeroMemory(result.CertificateChainDer);
         CryptographicOperations.ZeroMemory(csr);
     }
 

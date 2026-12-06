@@ -310,17 +310,35 @@ public sealed class PersistentEnrollmentRequestStore
             if (!string.Equals(entry.GetValue("csrSha256") as string, expectedCsrSha256, StringComparison.OrdinalIgnoreCase))
                 throw new CryptographicException("The selected request no longer matches its persisted CSR hash.");
 
-            if (entry.GetValue("issuedClientCertificateDer") is string ||
-                entry.GetValue("issuedCertificateChainDer") is string)
+            var hasIssuedMaterial =
+                entry.GetValue("issuedClientCertificateDer") is not null ||
+                entry.GetValue("issuedCertificateChainDer") is not null ||
+                entry.GetValue("issuedClientCertificateSha256") is not null ||
+                entry.GetValue("issuedCertificateChainSha256") is not null;
+            if (HasRegistryFlag(entry, "issuedCertificateCommitted"))
             {
                 result = ReadIssuedCertificateFromEntry(entry, requestId);
-                if (!string.Equals(result.AuthoritySha256, expectedAuthoritySha256, StringComparison.OrdinalIgnoreCase))
-                {
-                    CryptographicOperations.ZeroMemory(result.ClientCertificateDer);
-                    CryptographicOperations.ZeroMemory(result.CertificateChainDer);
-                    result = null;
-                    throw new CryptographicException("Persisted certificate belongs to a different enrollment authority.");
-                }
+                EnsureExpectedAuthority(result, expectedAuthoritySha256);
+                return;
+            }
+
+            if (HasRegistryFlag(entry, "issuedCertificateWriteStarted"))
+            {
+                // The write-start marker is flushed before any certificate fields. Without the
+                // commit marker, a crash may have left partial DER/metadata; deterministic RSA
+                // issuance reconstructs the same bytes from the already-committed intent.
+                ClearIssuedCertificateWrite(entry);
+                entry.Flush();
+            }
+            else if (hasIssuedMaterial)
+            {
+                // Upgrade a complete legacy certificate written before commit markers existed.
+                // An incomplete legacy record is ambiguous and fails closed rather than replacing it.
+                result = ReadIssuedCertificateFromEntry(entry, requestId);
+                EnsureExpectedAuthority(result, expectedAuthoritySha256);
+                entry.SetValue("issuedCertificateCommitted", 1, RegistryValueKind.DWord);
+                entry.Flush();
+                root.Flush();
                 return;
             }
 
@@ -342,11 +360,14 @@ public sealed class PersistentEnrollmentRequestStore
                 {
                     if (issued.RequestId != requestId ||
                         !string.Equals(issued.CsrSha256, expectedCsrSha256, StringComparison.OrdinalIgnoreCase) ||
-                        !string.Equals(issued.AuthoritySha256, intent.AuthoritySha256, StringComparison.OrdinalIgnoreCase))
+                        !string.Equals(issued.AuthoritySha256, intent.AuthoritySha256, StringComparison.OrdinalIgnoreCase) ||
+                        issued.IssuedAtUnixMs != intent.CreatedAtUnixMs)
                         throw new CryptographicException("Issuer returned a certificate that does not match its durable issuance intent.");
                     ValidateIssuedMaterial(issued.ClientCertificateDer, issued.CertificateChainDer,
                         issued.ClientCertificateSha256, issued.AuthoritySha256, issued.IssuedAtUnixMs);
 
+                    entry.SetValue("issuedCertificateWriteStarted", 1, RegistryValueKind.DWord);
+                    entry.Flush();
                     entry.SetValue("issuedCsrSha256", issued.CsrSha256.ToUpperInvariant(), RegistryValueKind.String);
                     entry.SetValue("issuedClientCertificateSha256", issued.ClientCertificateSha256.ToUpperInvariant(), RegistryValueKind.String);
                     entry.SetValue("issuedAuthoritySha256", issued.AuthoritySha256.ToUpperInvariant(), RegistryValueKind.String);
@@ -354,6 +375,8 @@ public sealed class PersistentEnrollmentRequestStore
                     entry.SetValue("issuedAtUnixMs", issued.IssuedAtUnixMs, RegistryValueKind.QWord);
                     entry.SetValue("issuedClientCertificateDer", Convert.ToBase64String(issued.ClientCertificateDer), RegistryValueKind.String);
                     entry.SetValue("issuedCertificateChainDer", Convert.ToBase64String(issued.CertificateChainDer), RegistryValueKind.String);
+                    entry.Flush();
+                    entry.SetValue("issuedCertificateCommitted", 1, RegistryValueKind.DWord);
                     entry.Flush();
                     root.Flush();
                     result = issued;
@@ -373,6 +396,15 @@ public sealed class PersistentEnrollmentRequestStore
         return result ?? throw new CryptographicException("The issued certificate could not be persisted or recovered.");
     }
 
+    private static void EnsureExpectedAuthority(IssuedCertificateRecord issued, string expectedAuthoritySha256)
+    {
+        if (string.Equals(issued.AuthoritySha256, expectedAuthoritySha256, StringComparison.OrdinalIgnoreCase))
+            return;
+        CryptographicOperations.ZeroMemory(issued.ClientCertificateDer);
+        CryptographicOperations.ZeroMemory(issued.CertificateChainDer);
+        throw new CryptographicException("Persisted certificate belongs to a different enrollment authority.");
+    }
+
     private static CertificateIssuanceIntent ReadOrCreateIssuanceIntent(
         RegistryKey entry, Guid requestId, string csrSha256, string authoritySha256)
     {
@@ -382,19 +414,41 @@ public sealed class PersistentEnrollmentRequestStore
         var notBefore = entry.GetValue("issuanceIntentNotBeforeUnixMs") is long before ? before : -1;
         var notAfter = entry.GetValue("issuanceIntentNotAfterUnixMs") is long after ? after : -1;
         var createdAt = entry.GetValue("issuanceIntentCreatedAtUnixMs") is long created ? created : -1;
+        var committed = HasRegistryFlag(entry, "issuanceIntentCommitted");
         var hasAnyIntent = serialText is not null || intentCsr is not null || intentAuthority is not null ||
-                           notBefore >= 0 || notAfter >= 0 || createdAt >= 0;
-        if (hasAnyIntent)
+                           notBefore >= 0 || notAfter >= 0 || createdAt >= 0 ||
+                           HasRegistryFlag(entry, "issuanceIntentWriteStarted") || committed;
+
+        if (hasAnyIntent && !committed)
+        {
+            // No signing callback is entered until the commit marker has been flushed. Any
+            // uncommitted fields therefore represent an interrupted intent write, not a signed cert.
+            ClearIssuanceIntent(entry);
+            entry.Flush();
+            serialText = null;
+            intentCsr = null;
+            intentAuthority = null;
+            notBefore = -1;
+            notAfter = -1;
+            createdAt = -1;
+            hasAnyIntent = false;
+        }
+
+        if (committed)
         {
             if (serialText is null || !string.Equals(intentCsr, csrSha256, StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(intentAuthority, authoritySha256, StringComparison.OrdinalIgnoreCase) ||
                 notBefore < 0 || notAfter <= notBefore || createdAt < 0)
-                throw new CryptographicException("Persisted certificate issuance intent is incomplete or bound to different inputs.");
+                throw new CryptographicException("Committed certificate issuance intent is incomplete or bound to different inputs.");
             byte[] serial;
             try { serial = Convert.FromHexString(serialText); }
             catch (FormatException error) { throw new CryptographicException("Persisted certificate serial is malformed.", error); }
-            if (serial.Length != 16 || (serial[0] & 0x80) != 0 || serial.All(value => value == 0))
-                throw new CryptographicException("Persisted certificate serial is invalid.");
+            try
+            {
+                if (serial.Length != 16 || (serial[0] & 0x80) != 0 || serial.All(value => value == 0))
+                    throw new CryptographicException("Persisted certificate serial is invalid.");
+            }
+            finally { CryptographicOperations.ZeroMemory(serial); }
             return new CertificateIssuanceIntent(requestId, csrSha256.ToUpperInvariant(),
                 authoritySha256.ToUpperInvariant(), serialText.ToUpperInvariant(), notBefore, notAfter, createdAt);
         }
@@ -408,6 +462,9 @@ public sealed class PersistentEnrollmentRequestStore
             now.AddMinutes(-2).ToUnixTimeMilliseconds(), now.AddDays(90).ToUnixTimeMilliseconds(),
             now.ToUnixTimeMilliseconds());
         CryptographicOperations.ZeroMemory(serialNumber);
+
+        entry.SetValue("issuanceIntentWriteStarted", 1, RegistryValueKind.DWord);
+        entry.Flush();
         entry.SetValue("issuanceIntentCsrSha256", intent.CsrSha256, RegistryValueKind.String);
         entry.SetValue("issuanceIntentAuthoritySha256", intent.AuthoritySha256, RegistryValueKind.String);
         entry.SetValue("issuanceIntentSerialNumberHex", intent.SerialNumberHex, RegistryValueKind.String);
@@ -415,7 +472,36 @@ public sealed class PersistentEnrollmentRequestStore
         entry.SetValue("issuanceIntentNotAfterUnixMs", intent.NotAfterUnixMs, RegistryValueKind.QWord);
         entry.SetValue("issuanceIntentCreatedAtUnixMs", intent.CreatedAtUnixMs, RegistryValueKind.QWord);
         entry.Flush();
+        entry.SetValue("issuanceIntentCommitted", 1, RegistryValueKind.DWord);
+        entry.Flush();
         return intent;
+    }
+
+    private static bool HasRegistryFlag(RegistryKey entry, string name) =>
+        entry.GetValue(name) is int value && value == 1;
+
+    private static void ClearIssuanceIntent(RegistryKey entry)
+    {
+        foreach (var name in new[]
+        {
+            "issuanceIntentWriteStarted", "issuanceIntentCommitted",
+            "issuanceIntentCsrSha256", "issuanceIntentAuthoritySha256",
+            "issuanceIntentSerialNumberHex", "issuanceIntentNotBeforeUnixMs",
+            "issuanceIntentNotAfterUnixMs", "issuanceIntentCreatedAtUnixMs"
+        })
+            entry.DeleteValue(name, throwOnMissingValue: false);
+    }
+
+    private static void ClearIssuedCertificateWrite(RegistryKey entry)
+    {
+        foreach (var name in new[]
+        {
+            "issuedCertificateWriteStarted", "issuedCertificateCommitted",
+            "issuedCsrSha256", "issuedClientCertificateSha256", "issuedAuthoritySha256",
+            "issuedCertificateChainSha256", "issuedAtUnixMs",
+            "issuedClientCertificateDer", "issuedCertificateChainDer"
+        })
+            entry.DeleteValue(name, throwOnMissingValue: false);
     }
 
     public bool HasIssuedCertificate(Guid requestId)
