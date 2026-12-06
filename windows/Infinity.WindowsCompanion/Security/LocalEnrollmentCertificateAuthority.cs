@@ -83,6 +83,8 @@ public sealed class LocalEnrollmentCertificateAuthority
         }
         catch (CryptographicException) { return false; }
         catch (InvalidOperationException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (System.Security.SecurityException) { return false; }
     }
 
     public static byte[] ExportAuthorityCertificate()

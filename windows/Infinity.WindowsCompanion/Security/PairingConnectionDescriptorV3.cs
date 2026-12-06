@@ -13,7 +13,7 @@ namespace Infinity.WindowsCompanion.Security;
 public static class PairingConnectionDescriptorV3
 {
     private static readonly byte[] Magic = "INFCQR03"u8.ToArray();
-    private static readonly byte[] Domain = "INFINITY-CONNECT-QR-LOCATOR-V3\\0"u8.ToArray();
+    private static readonly byte[] Domain = "INFINITY-CONNECT-QR-LOCATOR-V3\0"u8.ToArray();
     private const ushort Version = 3;
     private const int MaximumEncodedBytes = 1024;
 
@@ -125,7 +125,7 @@ public static class PairingConnectionDescriptorV3
             var expires = BinaryPrimitives.ReadInt64BigEndian(encoded.Slice(offset, 8)); offset += 8;
             var port = BinaryPrimitives.ReadUInt16BigEndian(encoded.Slice(offset, 2)); offset += 2;
             var hostLength = BinaryPrimitives.ReadUInt16BigEndian(encoded.Slice(offset, 2)); offset += 2;
-            if (hostLength is < 1 or > 253 || offset + hostLength + 98 > encoded.Length) return false;
+            if (hostLength is < 1 or > 253 || offset + hostLength + 106 > encoded.Length) return false;
             var hostText = Encoding.ASCII.GetString(encoded.Slice(offset, hostLength));
             offset += hostLength;
             var serverPin = encoded.Slice(offset, 32).ToArray(); offset += 32;
