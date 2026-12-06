@@ -90,6 +90,25 @@ public sealed class TailscalePreflightEvaluatorTests
         Assert.Equal("infinity-pc.tailnet-example.ts.net", result.MagicDnsName);
     }
 
+    [Theory]
+    [InlineData("infinity-pc.example.com")]
+    [InlineData("infinity-pc.ts.net")]
+    [InlineData("infinity-pc.tailnet-example.invalid")]
+    public void RejectsDnsNamesOutsideTailscaleMagicDnsDomain(string dnsName)
+    {
+        var json = $$"""
+        {
+          "BackendState": "Running",
+          "Self": {
+            "DNSName": "{{dnsName}}",
+            "TailscaleIPs": ["100.64.0.1"]
+          }
+        }
+        """;
+
+        Assert.False(TailscalePreflightEvaluator.EvaluateJson(json).IsReady);
+    }
+
     [Fact]
     public void RejectsMalformedJsonAndMissingNode()
     {
