@@ -356,8 +356,25 @@ public sealed class MtlsHandshakeIntegrationTests
         var serial = RandomNumberGenerator.GetBytes(16);
         serial[0] &= 0x7F;
         if (serial.All(value => value == 0)) serial[^1] = 1;
-        using var issued = request.Create(issuer, notBefore, notAfter, serial);
-        using var withPrivateKey = issued.CopyWithPrivateKey(key);
+        X509Certificate2 issued;
+        using (var issuerRsa = issuer.GetRSAPrivateKey())
+        {
+            if (issuerRsa is not null)
+            {
+                var generator = X509SignatureGenerator.CreateForRSA(
+                    issuerRsa, RSASignaturePadding.Pkcs1);
+                issued = request.Create(issuer.SubjectName, generator, notBefore, notAfter, serial);
+            }
+            else
+            {
+                using var issuerEcdsa = issuer.GetECDsaPrivateKey()
+                    ?? throw new CryptographicException("The test issuer has no supported private key.");
+                var generator = X509SignatureGenerator.CreateForECDsa(issuerEcdsa);
+                issued = request.Create(issuer.SubjectName, generator, notBefore, notAfter, serial);
+            }
+        }
+        using var issuedCertificate = issued;
+        using var withPrivateKey = issuedCertificate.CopyWithPrivateKey(key);
         var password = Convert.ToBase64String(RandomNumberGenerator.GetBytes(24));
         var pfx = withPrivateKey.Export(X509ContentType.Pfx, password);
         try
