@@ -26,3 +26,11 @@ internal fun infinityEnrollmentSubmissionExpiredWithoutServerRecord(
     stage == InfinityConnectPendingEnrollment.Stage.SUBMITTING &&
         !serverRequestFound &&
         challengeExpiresAtEpochMillis <= nowMillis
+
+
+/** A previously accepted request cannot remain pending when its durable Windows record is absent. */
+internal fun infinityEnrollmentPendingRecordMissing(
+    stage: InfinityConnectPendingEnrollment.Stage,
+    serverRequestFound: Boolean
+): Boolean =
+    stage == InfinityConnectPendingEnrollment.Stage.PENDING && !serverRequestFound

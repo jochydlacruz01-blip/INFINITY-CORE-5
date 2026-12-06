@@ -59,4 +59,16 @@ class InfinityConnectEnrollmentRecoveryPolicyTest {
         ))
     }
 
+
+    @Test fun pendingCheckpointWithMissingWindowsRecordBecomesTerminal() {
+        assertTrue(infinityEnrollmentPendingRecordMissing(
+            InfinityConnectPendingEnrollment.Stage.PENDING, serverRequestFound = false
+        ))
+        assertFalse(infinityEnrollmentPendingRecordMissing(
+            InfinityConnectPendingEnrollment.Stage.PENDING, serverRequestFound = true
+        ))
+        assertFalse(infinityEnrollmentPendingRecordMissing(
+            InfinityConnectPendingEnrollment.Stage.SUBMITTING, serverRequestFound = false
+        ))
+    }
 }

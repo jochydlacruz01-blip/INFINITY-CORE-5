@@ -50,6 +50,14 @@ internal class InfinityConnectEnrollmentResumeWorker(
             // Check durable server state before attempting POST so a lost response never
             // causes a replay to be mistaken for a new enrollment.
             var status = readStatus(record, tls)
+            if (infinityEnrollmentPendingRecordMissing(record.stage, serverRequestFound = status != null)) {
+                // PENDING means Windows had previously accepted this exact request.
+                // A definitive 404 now means its durable record is gone; never resubmit
+                // the one-time challenge or retry this missing record for 24 hours.
+                if (!persistEnrollmentUiState("expired")) return Result.retry()
+                if (!store.clear()) return Result.retry()
+                return Result.failure()
+            }
             if (infinityEnrollmentSubmissionExpiredWithoutServerRecord(
                     record.stage,
                     serverRequestFound = status != null,

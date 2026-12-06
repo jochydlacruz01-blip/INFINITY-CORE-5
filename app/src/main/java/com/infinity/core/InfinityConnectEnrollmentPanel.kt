@@ -507,8 +507,11 @@ internal fun InfinityConnectEnrollmentPanel(
                                             )
                                         } finally { chain.fill(0) }
                                     }
-                                    if (current.state == "approved" || current.state == "rejected") {
-                                        checkpointStore.clear()
+                                    if (current.state == "approved" || current.state == "rejected" ||
+                                        current.state == "expired") {
+                                        check(checkpointStore.clear()) {
+                                            "No se pudo limpiar el checkpoint terminal de enrolamiento."
+                                        }
                                     }
                                     current
                                 }
@@ -523,6 +526,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                 status = when (current.state) {
                                     "approved" -> "Windows aprobó localmente la tablet. Certificado validado e instalado en Android Keystore."
                                     "rejected" -> "Windows rechazó la solicitud desde su consola local."
+                                    "expired" -> "La solicitud expiró o Windows ya no conserva su registro. Escanea un QR nuevo para volver a solicitar el emparejamiento."
                                     else -> "La solicitud continúa pendiente. No se ha instalado ningún certificado."
                                 }
                             } else status = infinityConnectSafeFailure("Consultar aprobación", result.exceptionOrNull())
