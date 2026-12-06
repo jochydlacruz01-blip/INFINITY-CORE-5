@@ -188,7 +188,7 @@ public static class LocalEnrollmentRsaCertificateAuthority
             DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(10));
         try
         {
-            ValidateAuthority(authority, requirePrivateKey: true);
+            ValidateAuthority(authority, requirePrivateKey: true, expectedKeyName: keyName);
             return authority;
         }
         catch
@@ -251,7 +251,10 @@ public static class LocalEnrollmentRsaCertificateAuthority
         return exact;
     }
 
-    private static void ValidateAuthority(X509Certificate2 certificate, bool requirePrivateKey)
+    private static void ValidateAuthority(
+        X509Certificate2 certificate,
+        bool requirePrivateKey,
+        string expectedKeyName = KeyName)
     {
         var now = DateTime.UtcNow;
         var constraints = certificate.Extensions.OfType<X509BasicConstraintsExtension>().SingleOrDefault();
@@ -282,7 +285,7 @@ public static class LocalEnrollmentRsaCertificateAuthority
             ?? throw new CryptographicException("The stored INFINITY RSA enrollment private key is unavailable.");
         ValidateNonExportablePrivateKey(signingKey);
         if (signingKey is not RSACng cng || !cng.Key.IsMachineKey ||
-            !string.Equals(cng.Key.KeyName, KeyName, StringComparison.Ordinal))
+            !string.Equals(cng.Key.KeyName, expectedKeyName, StringComparison.Ordinal))
             throw new CryptographicException("The INFINITY RSA enrollment key must be the expected machine-scoped CNG key.");
 
         var challenge = RandomNumberGenerator.GetBytes(32);
