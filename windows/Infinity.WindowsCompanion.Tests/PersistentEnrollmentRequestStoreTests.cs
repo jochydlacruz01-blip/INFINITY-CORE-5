@@ -1,4 +1,5 @@
-using System.Security.Cryptography;\nusing System.Text;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Win32;
 using Infinity.WindowsCompanion.Security;
 using Xunit;
@@ -334,8 +335,11 @@ public sealed class PersistentEnrollmentRequestStoreTests : IDisposable
     private static byte[] BuildDeterministicMaterial(
         PersistentEnrollmentRequestStore.CertificateIssuanceIntent intent)
     {
-        var input = Encoding.UTF8.GetBytes(string.Join('|', intent.RequestId, intent.CsrSha256,
-            intent.AuthoritySha256, intent.SerialNumberHex, intent.NotBeforeUnixMs, intent.NotAfterUnixMs));
+        var input = Encoding.UTF8.GetBytes(string.Join("|", new object?[]
+        {
+            intent.RequestId, intent.CsrSha256, intent.AuthoritySha256,
+            intent.SerialNumberHex, intent.NotBeforeUnixMs, intent.NotAfterUnixMs
+        }));
         try
         {
             var first = SHA256.HashData(input);
