@@ -8,6 +8,43 @@ namespace Infinity.WindowsCompanion.Tests;
 public sealed class LocalEnrollmentRsaCertificateAuthorityTests
 {
     [Fact]
+    public void CreatesRsaAuthorityDirectlyWithNonExportableMachineScopedCngKey()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var keyName = $"INFINITY-TEST-RSA-CA-{Guid.NewGuid():N}";
+        try
+        {
+            using var authority = LocalEnrollmentRsaCertificateAuthority.CreateMachineAuthorityCertificate(
+                "CN=INFINITY direct RSA CNG test authority", keyName);
+            Assert.True(authority.HasPrivateKey);
+            Assert.Equal(authority.Subject, authority.Issuer);
+            Assert.True(authority.Extensions.OfType<X509BasicConstraintsExtension>()
+                .Single().CertificateAuthority);
+
+            using var privateKey = authority.GetRSAPrivateKey();
+            var cngPrivateKey = Assert.IsType<RSACng>(privateKey);
+            Assert.True(cngPrivateKey.Key.IsMachineKey);
+            Assert.Equal(CngExportPolicies.None, cngPrivateKey.Key.ExportPolicy);
+            Assert.True(cngPrivateKey.KeySize >= 3072);
+            Assert.True(CertificatePinning.IsValidSha256Pin(CertificatePinning.ComputeSha256Pin(authority)));
+        }
+        finally
+        {
+            try
+            {
+                using var persistedKey = CngKey.Open(
+                    keyName, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey);
+                persistedKey.Delete();
+            }
+            catch (CryptographicException)
+            {
+                // The key may not have been created if initialization failed early.
+            }
+        }
+    }
+
+    [Fact]
     public void RequiresNonExportableMachineScopedRsaCngSigningKeys()
     {
         if (!OperatingSystem.IsWindows()) return;

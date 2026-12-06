@@ -36,20 +36,7 @@ public static class LocalEnrollmentRsaCertificateAuthority
             return CertificatePinning.ComputeSha256Pin(existing);
         }
 
-        using var key = OpenOrCreateMachineSigningKey();
-        using var signingKey = new RSACng(key);
-        if (signingKey.KeySize < MinimumRsaKeySize)
-            throw new CryptographicException("The INFINITY RSA enrollment key must be at least 3072 bits.");
-        var request = new CertificateRequest(
-            AuthoritySubject, signingKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, critical: true));
-        request.CertificateExtensions.Add(new X509KeyUsageExtension(
-            X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, critical: true));
-        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
-
-        using var authority = request.CreateSelfSigned(
-            DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(10));
-        ValidateAuthority(authority, requirePrivateKey: true);
+        using var authority = CreateMachineAuthorityCertificate(AuthoritySubject, KeyName);
         store.Add(authority);
         return CertificatePinning.ComputeSha256Pin(authority);
     }
@@ -181,11 +168,41 @@ public static class LocalEnrollmentRsaCertificateAuthority
                 "The INFINITY RSA enrollment CA private key must be a non-exportable machine-scoped Windows CNG key.");
     }
 
-    private static CngKey OpenOrCreateMachineSigningKey()
+    internal static X509Certificate2 CreateMachineAuthorityCertificate(string subject, string keyName)
+    {
+        if (string.IsNullOrWhiteSpace(subject) || string.IsNullOrWhiteSpace(keyName) || keyName.Length > 128)
+            throw new ArgumentException("A valid RSA authority subject and CNG key name are required.");
+
+        using var key = OpenOrCreateMachineSigningKey(keyName);
+        using var signingKey = new RSACng(key);
+        if (signingKey.KeySize < MinimumRsaKeySize)
+            throw new CryptographicException("The INFINITY RSA enrollment key must be at least 3072 bits.");
+        var request = new CertificateRequest(
+            subject, signingKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, critical: true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(
+            X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, critical: true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
+
+        var authority = request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(10));
+        try
+        {
+            ValidateAuthority(authority, requirePrivateKey: true);
+            return authority;
+        }
+        catch
+        {
+            authority.Dispose();
+            throw;
+        }
+    }
+
+    private static CngKey OpenOrCreateMachineSigningKey(string keyName)
     {
         try
         {
-            return CngKey.Open(KeyName, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey);
+            return CngKey.Open(keyName, CngProvider.MicrosoftSoftwareKeyStorageProvider, CngKeyOpenOptions.MachineKey);
         }
         catch (CryptographicException)
         {
@@ -198,7 +215,7 @@ public static class LocalEnrollmentRsaCertificateAuthority
             };
             parameters.Parameters.Add(new CngProperty(
                 "Length", BitConverter.GetBytes(MinimumRsaKeySize), CngPropertyOptions.Persist));
-            return CngKey.Create(CngAlgorithm.Rsa, KeyName, parameters);
+            return CngKey.Create(CngAlgorithm.Rsa, keyName, parameters);
         }
     }
 
