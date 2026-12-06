@@ -154,8 +154,8 @@ public static class LocalEnrollmentRsaCertificateAuthority
         }
 
         using var issued = request.Create(
-            X509SignatureGenerator.CreateForRSA(authoritySigningKey, RSASignaturePadding.Pkcs1),
             authority.SubjectName,
+            X509SignatureGenerator.CreateForRSA(authoritySigningKey, RSASignaturePadding.Pkcs1),
             notBefore,
             notAfter,
             serial);
