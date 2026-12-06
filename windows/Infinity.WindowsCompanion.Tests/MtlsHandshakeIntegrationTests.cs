@@ -78,6 +78,8 @@ public sealed class MtlsHandshakeIntegrationTests
         Assert.True(await ExchangeAsync(
             serverCertificate, rotatedClient, root, root, approvedPins, "localhost", serverPin));
         Assert.False(await ExchangeAsync(
+            serverCertificate, null, root, root, approvedPins, "localhost", serverPin));
+        Assert.False(await ExchangeAsync(
             serverCertificate, validClient, root, root, approvedPins, "localhost", serverPin));
         Assert.False(await ExchangeAsync(
             serverCertificate, rotatedClient, root, root, approvedPins, "localhost", serverPin,
@@ -107,9 +109,51 @@ public sealed class MtlsHandshakeIntegrationTests
             CertificatePinning.ComputeSha256Pin(expiredServer)));
     }
 
+    [Fact]
+    public async Task Tls13MutualAuthenticationAcceptsBothEcdsaAndRsaTrustRoots()
+    {
+        using var ecdsaRoot = CreateEcdsaRoot("INFINITY ECDSA dual-root CA");
+        using var rsaRoot = CreateRoot("INFINITY RSA dual-root CA");
+        using var ecdsaServer = CreateLeaf(
+            ecdsaRoot, "localhost", CertificatePinning.ServerAuthenticationOid,
+            DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(2), "localhost");
+        using var rsaServer = CreateLeaf(
+            rsaRoot, "localhost", CertificatePinning.ServerAuthenticationOid,
+            DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(2), "localhost");
+        using var ecdsaClient = CreateLeaf(
+            ecdsaRoot, "android-ecdsa-client", CertificatePinning.ClientAuthenticationOid,
+            DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(2));
+        using var rsaClient = CreateLeaf(
+            rsaRoot, "android-rsa-client", CertificatePinning.ClientAuthenticationOid,
+            DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(2));
+
+        var ecdsaClientPin = CertificatePinning.ComputeSha256Pin(ecdsaClient);
+        var rsaClientPin = CertificatePinning.ComputeSha256Pin(rsaClient);
+        var ecdsaServerPin = CertificatePinning.ComputeSha256Pin(ecdsaServer);
+        var rsaServerPin = CertificatePinning.ComputeSha256Pin(rsaServer);
+
+        Assert.True(CertificatePinning.ValidatePkixChain(
+            ecdsaClient, ecdsaRoot, CertificatePinning.ClientAuthenticationOid));
+        Assert.True(CertificatePinning.ValidatePkixChain(
+            rsaClient, rsaRoot, CertificatePinning.ClientAuthenticationOid));
+        Assert.True(CertificatePinning.ValidatePkixChain(
+            ecdsaServer, ecdsaRoot, CertificatePinning.ServerAuthenticationOid));
+        Assert.True(CertificatePinning.ValidatePkixChain(
+            rsaServer, rsaRoot, CertificatePinning.ServerAuthenticationOid));
+
+        Assert.True(await ExchangeAsync(
+            ecdsaServer, rsaClient, ecdsaRoot, rsaRoot,
+            new HashSet<string>(StringComparer.Ordinal) { rsaClientPin },
+            "localhost", ecdsaServerPin));
+        Assert.True(await ExchangeAsync(
+            rsaServer, ecdsaClient, rsaRoot, ecdsaRoot,
+            new HashSet<string>(StringComparer.Ordinal) { ecdsaClientPin },
+            "localhost", rsaServerPin));
+    }
+
     private static async Task<bool> ExchangeAsync(
         X509Certificate2 serverCertificate,
-        X509Certificate2 clientCertificate,
+        X509Certificate2? clientCertificate,
         X509Certificate2 trustedServerRoot,
         X509Certificate2 trustedClientRoot,
         IReadOnlySet<string> approvedClientPins,
@@ -199,7 +243,9 @@ public sealed class MtlsHandshakeIntegrationTests
             await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
             {
                 TargetHost = targetHost,
-                ClientCertificates = new X509CertificateCollection { clientCertificate },
+                ClientCertificates = clientCertificate is null
+                    ? new X509CertificateCollection()
+                    : new X509CertificateCollection { clientCertificate },
                 EnabledSslProtocols = clientProtocols,
                 CertificateRevocationCheckMode = X509RevocationMode.NoCheck
             }, timeout.Token);
@@ -240,6 +286,20 @@ public sealed class MtlsHandshakeIntegrationTests
         using var key = RSA.Create(2048);
         var request = new CertificateRequest(
             $"CN={commonName}", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(
+            X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+        return request.CreateSelfSigned(
+            DateTimeOffset.UtcNow.AddDays(-10),
+            DateTimeOffset.UtcNow.AddDays(2));
+    }
+
+    private static X509Certificate2 CreateEcdsaRoot(string commonName)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        var request = new CertificateRequest(
+            $"CN={commonName}", key, HashAlgorithmName.SHA384);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         request.CertificateExtensions.Add(new X509KeyUsageExtension(
             X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
