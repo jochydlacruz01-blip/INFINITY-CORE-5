@@ -66,6 +66,7 @@ internal fun InfinityConnectEnrollmentPanel(
     var onlineEnrollmentRequest by remember { mutableStateOf<ByteArray?>(null) }
     var onlineEnrollmentRequestId by remember { mutableStateOf(prefs.getString("online_request_id", "") ?: "") }
     var onlineEnrollmentCsrSha256 by remember { mutableStateOf(prefs.getString("online_csr_sha256", "") ?: "") }
+    var onlineEnrollmentChallengeSha256 by remember { mutableStateOf("") }
     var onlineEnrollmentDeviceId by remember { mutableStateOf(prefs.getString("online_device_id", "") ?: "") }
     var onlineEnrollmentState by remember { mutableStateOf(prefs.getString("online_state", "") ?: "") }
     var status by remember { mutableStateOf("Enrolamiento pendiente. Todavía no hay una identidad Windows verificada.") }
@@ -153,30 +154,24 @@ internal fun InfinityConnectEnrollmentPanel(
                             output.toByteArray()
                         } ?: error("No se pudo abrir la cadena de certificados.")
                         try {
-                            // Manual/offline import is allowed only in the same live session
-                            // as the QR that authenticated the client CA. Preferences are mutable
-                            // and must never be the trust anchor for certificate installation.
+                            // The request is kept in memory only after the QR challenge was
+                            // verified and the CSR was created. Bind this import to those exact
+                            // challenge bytes; do not re-apply the QR's short expiry after approval.
                             val verifiedEnvelope = requireNotNull(scannedPairingQr) {
-                                "Vuelve a escanear el QR firmado de Windows antes de importar el certificado."
+                                "Vuelve a escanear el QR firmado de Windows y genera una solicitud antes de importar."
                             }
-                            require(onlineEnrollmentRequest != null &&
-                                onlineEnrollmentDeviceId == clientDeviceId &&
-                                onlineEnrollmentRequestId == verifiedEnvelope.challenge.requestId.toString()
+                            val authenticatedClientCaPin = requireNotNull(
+                                InfinityConnectManualCertificateImportPolicy.authenticatedClientCaPin(
+                                    envelope = verifiedEnvelope,
+                                    requestIsInMemory = onlineEnrollmentRequest != null,
+                                    activeRequestId = onlineEnrollmentRequestId,
+                                    activeRequestDeviceId = onlineEnrollmentDeviceId,
+                                    currentDeviceId = clientDeviceId,
+                                    activeChallengeSha256 = onlineEnrollmentChallengeSha256
+                                )
                             ) {
-                                "No existe una solicitud activa vinculada al QR verificado y a esta identidad."
+                                "La solicitud activa no coincide con el QR verificado, la identidad o la CA autenticada."
                             }
-                            require(InfinityConnectPairingChallengeV1.verify(
-                                verifiedEnvelope.challenge,
-                                verifiedEnvelope.caCertificateDer,
-                                verifiedEnvelope.challenge.companionDeviceId,
-                                System.currentTimeMillis()
-                            )) {
-                                "El desafío firmado de Windows no es válido o ha caducado."
-                            }
-                            val authenticatedClientCaPin = (
-                                verifiedEnvelope.connectionDescriptor?.clientAuthoritySha256
-                                    ?: verifiedEnvelope.challenge.caSha256
-                                ).joinToString("") { "%02X".format(it.toInt() and 0xFF) }
                             require(clientCaPin.replace(":", "").replace(" ", "")
                                 .equals(authenticatedClientCaPin, ignoreCase = true)) {
                                 "La huella de CA editable no coincide con la autoridad autenticada por el QR."
@@ -349,6 +344,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                 onlineEnrollmentRequest = generated.first.copyOf()
                                 onlineEnrollmentRequestId = envelope.challenge.requestId.toString()
                                 onlineEnrollmentCsrSha256 = generated.second
+                                onlineEnrollmentChallengeSha256 = InfinityConnectManualCertificateImportPolicy.sha256Hex(envelope.challengeJson)
                                 onlineEnrollmentDeviceId = clientDeviceId
                                 onlineEnrollmentState = "Solicitud creada; todavía no enviada."
                                 caPin = envelope.challenge.caSha256.joinToString("") { "%02X".format(it) }
