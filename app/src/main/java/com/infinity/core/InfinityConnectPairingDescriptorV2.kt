@@ -23,7 +23,8 @@ internal object InfinityConnectPairingDescriptorV2 {
         val host: String,
         val port: Int,
         val serverCertificateSha256: ByteArray,
-        val authoritySha256: ByteArray
+        val authoritySha256: ByteArray,
+        val clientAuthoritySha256: ByteArray = authoritySha256
     )
 
     fun parseAndVerify(

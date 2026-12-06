@@ -33,9 +33,16 @@ internal object InfinityConnectPairingQrV1 {
             val locator = runCatching { Base64.getUrlDecoder().decode(locatorText) }.getOrNull() ?: return null
             if (locator.size > 1024 ||
                 Base64.getUrlEncoder().withoutPadding().encodeToString(locator) != locatorText) return null
-            val verified = InfinityConnectPairingDescriptorV2.parseAndVerify(
-                locator, caDer, challenge, System.currentTimeMillis()
-            ) ?: return null
+            val verified = if (locator.size >= 8 &&
+                locator.copyOfRange(0, 8).contentEquals("INFCQR03".toByteArray(Charsets.US_ASCII))) {
+                InfinityConnectPairingDescriptorV3.parseAndVerify(
+                    locator, caDer, challenge, System.currentTimeMillis()
+                )
+            } else {
+                InfinityConnectPairingDescriptorV2.parseAndVerify(
+                    locator, caDer, challenge, System.currentTimeMillis()
+                )
+            } ?: return null
             if (!InfinityConnectPairingChallengeV1.verify(
                     challenge, caDer, challenge.companionDeviceId, System.currentTimeMillis()
                 )) return null
