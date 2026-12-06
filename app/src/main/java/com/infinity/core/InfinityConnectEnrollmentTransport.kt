@@ -31,7 +31,8 @@ internal class InfinityConnectEnrollmentTransport(
         challengePayload: ByteArray,
         deviceId: String,
         companionDeviceId: String,
-        keyAlias: String
+        keyAlias: String,
+        clientCaSha256: String = caSha256
     ): Result {
         require(InfinityConnectIdentityKeyStore.isValidAlias(keyAlias))
         require(deviceId.matches(Regex(UUID_PATTERN)) && canonicalUuid(deviceId))
@@ -39,7 +40,9 @@ internal class InfinityConnectEnrollmentTransport(
         require(caCertificateDer.isNotEmpty() && caCertificateDer.size <= MAX_CA_BYTES)
         require(challengePayload.isNotEmpty() && challengePayload.size <= InfinityConnectPairingChallengeV1.MAX_PAYLOAD_BYTES)
         val normalizedCaPin = normalizePin(caSha256)
-            ?: throw IllegalArgumentException("El fingerprint SHA-256 de la CA no es válido.")
+            ?: throw IllegalArgumentException("El fingerprint SHA-256 de la CA de emparejamiento no es válido.")
+        val normalizedClientCaPin = normalizePin(clientCaSha256)
+            ?: throw IllegalArgumentException("El fingerprint SHA-256 de la CA cliente no es válido.")
         val challenge = InfinityConnectPairingChallengeV1.parse(challengePayload)
             ?: throw IllegalArgumentException("El desafío de emparejamiento no tiene un formato válido.")
         require(MessageDigest.isEqual(challenge.caSha256, hexToBytes(normalizedCaPin))) {
@@ -80,7 +83,9 @@ internal class InfinityConnectEnrollmentTransport(
                 ?: throw IllegalArgumentException("El fingerprint SHA-256 del servidor no es válido."),
             caSha256 = normalizedCaPin,
             stage = InfinityConnectPendingEnrollment.Stage.SUBMITTING,
-            clientKeyAlias = keyAlias
+            clientKeyAlias = keyAlias,
+            clientCaSha256 = normalizedClientCaPin,
+            hasSeparateClientCa = !normalizedClientCaPin.equals(normalizedCaPin, ignoreCase = true)
         )
         require(checkpointStore.save(checkpoint, requestBody)) {
             "No se pudo guardar de forma cifrada la solicitud pendiente; no se enviará por red."
@@ -183,7 +188,7 @@ internal class InfinityConnectEnrollmentTransport(
 
                         try {
                             InfinityConnectClientCertificateInstaller().install(
-                                keyAlias, chain, normalizedCaPin
+                                keyAlias, chain, normalizedClientCaPin
                             )
                             val leaf = java.security.cert.CertificateFactory.getInstance("X.509")
                                 .generateCertificates(chain.inputStream()).first()

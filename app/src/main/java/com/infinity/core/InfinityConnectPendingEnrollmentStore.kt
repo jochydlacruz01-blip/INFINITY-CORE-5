@@ -27,7 +27,9 @@ internal data class InfinityConnectPendingEnrollment(
     val serverCertificateSha256: String,
     val caSha256: String,
     val stage: Stage,
-    val clientKeyAlias: String = "infinity-connect-client-v1"
+    val clientKeyAlias: String = "infinity-connect-client-v1",
+    val clientCaSha256: String = caSha256,
+    val hasSeparateClientCa: Boolean = false
 ) {
     enum class Stage { SUBMITTING, PENDING }
 
@@ -40,7 +42,11 @@ internal data class InfinityConnectPendingEnrollment(
         require(isCanonicalUuid(companionDeviceId)) { "Invalid Companion device ID." }
         require(csrSha256.matches(Regex("[A-Fa-f0-9]{64}"))) { "Invalid CSR fingerprint." }
         require(serverCertificateSha256.matches(Regex("[A-Fa-f0-9]{64}"))) { "Invalid server fingerprint." }
-        require(caSha256.matches(Regex("[A-Fa-f0-9]{64}"))) { "Invalid CA fingerprint." }
+        require(caSha256.matches(Regex("[A-Fa-f0-9]{64}"))) { "Invalid pairing CA fingerprint." }
+        require(clientCaSha256.matches(Regex("[A-Fa-f0-9]{64}"))) { "Invalid client CA fingerprint." }
+        require(!hasSeparateClientCa || !clientCaSha256.equals(caSha256, ignoreCase = true)) {
+            "A separate client CA pin must differ from the pairing CA pin."
+        }
         require(InfinityConnectIdentityKeyStore.isValidAlias(clientKeyAlias)) { "Invalid client key alias." }
         val url = java.net.URL(enrollmentBaseUrl)
         val effectivePort = if (url.port == -1) url.defaultPort else url.port
@@ -134,6 +140,8 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
             .putString(KEY_BASE_URL, record.enrollmentBaseUrl)
             .putString(KEY_SERVER_PIN, record.serverCertificateSha256.uppercase())
             .putString(KEY_CA_PIN, record.caSha256.uppercase())
+            .putString(KEY_CLIENT_CA_PIN, record.clientCaSha256.uppercase())
+            .putBoolean(KEY_HAS_SEPARATE_CLIENT_CA, record.hasSeparateClientCa)
             .putString(KEY_STAGE, record.stage.name)
             .putString(KEY_CLIENT_KEY_ALIAS, record.clientKeyAlias)
         if (encryptedSubmission == null) editor.remove(KEY_ENCRYPTED_SUBMISSION)
@@ -153,6 +161,8 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
             left.enrollmentBaseUrl == right.enrollmentBaseUrl &&
             left.serverCertificateSha256.equals(right.serverCertificateSha256, ignoreCase = true) &&
             left.caSha256.equals(right.caSha256, ignoreCase = true) &&
+            left.clientCaSha256.equals(right.clientCaSha256, ignoreCase = true) &&
+            left.hasSeparateClientCa == right.hasSeparateClientCa &&
             left.clientKeyAlias == right.clientKeyAlias
 
     private fun encryptSubmission(record: InfinityConnectPendingEnrollment, plaintext: ByteArray): String {
@@ -210,13 +220,22 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
     }
 
     private fun associatedData(record: InfinityConnectPendingEnrollment): ByteArray =
-        listOf(
-            AAD_VERSION, record.requestId, record.deviceId, record.csrSha256.uppercase(),
-            record.companionDeviceId, record.challengeExpiresAtEpochMillis.toString(),
-            record.enrollmentBaseUrl,
-            record.serverCertificateSha256.uppercase(), record.caSha256.uppercase(),
-            record.clientKeyAlias
-        ).joinToString("|").toByteArray(Charsets.UTF_8)
+        (if (record.hasSeparateClientCa) {
+            listOf(
+                AAD_VERSION_V3, record.requestId, record.deviceId, record.csrSha256.uppercase(),
+                record.companionDeviceId, record.challengeExpiresAtEpochMillis.toString(),
+                record.enrollmentBaseUrl, record.serverCertificateSha256.uppercase(),
+                record.caSha256.uppercase(), record.clientCaSha256.uppercase(), record.clientKeyAlias
+            )
+        } else {
+            // Preserve the exact V2 AAD for checkpoints created before dual-root enrollment.
+            listOf(
+                AAD_VERSION, record.requestId, record.deviceId, record.csrSha256.uppercase(),
+                record.companionDeviceId, record.challengeExpiresAtEpochMillis.toString(),
+                record.enrollmentBaseUrl, record.serverCertificateSha256.uppercase(),
+                record.caSha256.uppercase(), record.clientKeyAlias
+            )
+        }).joinToString("|").toByteArray(Charsets.UTF_8)
 
     @Synchronized
     fun load(
@@ -236,6 +255,9 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
                 enrollmentBaseUrl = requireNotNull(prefs.getString(KEY_BASE_URL, null)),
                 serverCertificateSha256 = requireNotNull(prefs.getString(KEY_SERVER_PIN, null)),
                 caSha256 = requireNotNull(prefs.getString(KEY_CA_PIN, null)),
+                clientCaSha256 = prefs.getString(KEY_CLIENT_CA_PIN, null)
+                    ?: requireNotNull(prefs.getString(KEY_CA_PIN, null)),
+                hasSeparateClientCa = prefs.getBoolean(KEY_HAS_SEPARATE_CLIENT_CA, false),
                 stage = InfinityConnectPendingEnrollment.Stage.valueOf(
                     requireNotNull(prefs.getString(KEY_STAGE, null))
                 ),
@@ -261,6 +283,8 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
         private const val KEY_BASE_URL = "enrollment_base_url"
         private const val KEY_SERVER_PIN = "server_certificate_sha256"
         private const val KEY_CA_PIN = "ca_sha256"
+        private const val KEY_CLIENT_CA_PIN = "client_ca_sha256"
+        private const val KEY_HAS_SEPARATE_CLIENT_CA = "has_separate_client_ca"
         private const val KEY_STAGE = "stage"
         private const val KEY_CLIENT_KEY_ALIAS = "client_key_alias"
         private const val KEY_ENCRYPTED_SUBMISSION = "encrypted_submission"
@@ -268,6 +292,7 @@ internal class InfinityConnectPendingEnrollmentStore(context: Context) {
         private const val CHECKPOINT_KEY_ALIAS = "infinity-connect-enrollment-checkpoint-aes-v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val AAD_VERSION = "INFINITY-CONNECT-CHECKPOINT-V2"
+        private const val AAD_VERSION_V3 = "INFINITY-CONNECT-CHECKPOINT-V3"
         private const val GCM_IV_BYTES = 12
         private const val GCM_TAG_BYTES = 128
         private const val MAX_SUBMISSION_BYTES = 32 * 1024

@@ -82,6 +82,24 @@ class InfinityConnectPendingEnrollmentStoreTest {
         assertArrayEquals(payload, recreated.loadSubmission(requireNotNull(recreated.load())))
     }
 
+    @Test fun separateClientAuthorityPinIsPersistedAndBoundToEncryptedSubmission() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = InfinityConnectPendingEnrollmentStore(context)
+        store.clear()
+        val expected = record().copy(
+            clientCaSha256 = "D".repeat(64),
+            hasSeparateClientCa = true
+        )
+        val payload = """{"requestId":"${expected.requestId}","csr":"same-original-body"}""".toByteArray()
+        assertTrue(store.save(expected, payload))
+
+        val recreated = InfinityConnectPendingEnrollmentStore(context)
+        val restored = requireNotNull(recreated.load())
+        assertEquals(expected, restored)
+        assertArrayEquals(payload, recreated.loadSubmission(restored))
+        assertNull(recreated.loadSubmission(restored.copy(clientCaSha256 = "E".repeat(64))))
+    }
+
     @Test fun expiredOrMalformedCheckpointIsDiscarded() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val store = InfinityConnectPendingEnrollmentStore(context)

@@ -123,7 +123,7 @@ internal class InfinityConnectEnrollmentResumeWorker(
                     }
                     try {
                         InfinityConnectClientCertificateInstaller().install(
-                            record.clientKeyAlias, chain, record.caSha256
+                            record.clientKeyAlias, chain, record.clientCaSha256
                         )
                     } finally {
                         chain.fill(0)

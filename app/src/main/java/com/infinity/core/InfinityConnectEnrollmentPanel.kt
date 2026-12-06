@@ -56,7 +56,9 @@ internal fun InfinityConnectEnrollmentPanel(
     var clientDeviceId by remember { mutableStateOf(savedClientId) }
     var companionHost by remember { mutableStateOf(prefs.getString("host", "") ?: "") }
     var companionPort by remember { mutableStateOf(prefs.getString("port", "7443") ?: "7443") }
-    var caPin by remember { mutableStateOf(prefs.getString("ca_pin", "") ?: "") }
+    val savedCaPin = prefs.getString("ca_pin", "") ?: ""
+    var caPin by remember { mutableStateOf(savedCaPin) }
+    var clientCaPin by remember { mutableStateOf(prefs.getString("client_ca_pin", savedCaPin) ?: savedCaPin) }
     var serverPin by remember { mutableStateOf(prefs.getString("server_pin", "") ?: "") }
     var expectedServerId by remember { mutableStateOf(prefs.getString("server_id", "") ?: "") }
     var scannedPairingQr by remember { mutableStateOf<InfinityConnectPairingQrV1.Envelope?>(null) }
@@ -154,7 +156,7 @@ internal fun InfinityConnectEnrollmentPanel(
                             InfinityConnectClientCertificateInstaller().install(
                                 CONNECT_CLIENT_KEY_ALIAS,
                                 bytes,
-                                caPin
+                                clientCaPin
                             )
                         } finally {
                             bytes.fill(0)
@@ -163,7 +165,7 @@ internal fun InfinityConnectEnrollmentPanel(
                 }
                 busy = false
                 if (result.isSuccess) {
-                    prefs.edit().putString("ca_pin", caPin).apply()
+                    prefs.edit().putString("ca_pin", caPin).putString("client_ca_pin", clientCaPin).apply()
                     status = "Certificado cliente instalado y vinculado a la clave protegida de Android Keystore."
                 } else {
                     status = infinityConnectSafeFailure("Instalar certificado", result.exceptionOrNull())
@@ -197,14 +199,22 @@ internal fun InfinityConnectEnrollmentPanel(
                                 invalidateRemoteIdentityBinding()
                                 scannedPairingQr = envelope
                                 expectedServerId = envelope.challenge.companionDeviceId.toString()
-                                caPin = envelope.challenge.caSha256.joinToString("") { "%02X".format(it) }
+                                caPin = envelope.challenge.caSha256.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
                                 val locator = envelope.connectionDescriptor
+                                clientCaPin = (locator?.clientAuthoritySha256 ?: envelope.challenge.caSha256)
+                                    .joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+                                prefs.edit().putString("client_ca_pin", clientCaPin).apply()
                                 if (locator != null) {
                                     companionHost = locator.host
                                     companionPort = locator.port.toString()
-                                    serverPin = locator.serverCertificateSha256.joinToString("") { "%02X".format(it) }
-                                    status = "QR V2 verificado: MagicDNS, puerto y pin TLS están firmados por la CA local. Compara la huella CA con Windows antes de continuar."
+                                    serverPin = locator.serverCertificateSha256.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+                                    status = if (locator.clientAuthoritySha256.contentEquals(locator.authoritySha256)) {
+                                        "QR V2 verificado: la CA ECDSA firma el emparejamiento y la cadena cliente."
+                                    } else {
+                                        "QR V3 verificado: ECDSA autentica el emparejamiento y RSA autentica el certificado cliente."
+                                    }
                                 } else {
+                                    clientCaPin = caPin
                                     status = "QR V1 leído. Comprueba la huella SHA-256 de la CA contra la que aparece en Windows."
                                 }
                             }
@@ -239,11 +249,19 @@ internal fun InfinityConnectEnrollmentPanel(
             )
             OutlinedTextField(
                 value = caPin,
-                onValueChange = { caPin = it.take(95) },
-                label = { Text("SHA-256 de la CA de enrolamiento (Windows)") },
+                onValueChange = {
+                    caPin = it.take(95)
+                    val locator = scannedPairingQr?.connectionDescriptor
+                    if (locator == null || locator.clientAuthoritySha256.contentEquals(locator.authoritySha256)) {
+                        clientCaPin = it.take(95)
+                    }
+                },
+                label = { Text("SHA-256 de la CA de emparejamiento ECDSA (Windows)") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
+
+            Text("CA de certificado cliente RSA SHA-256: $clientCaPin", style = MaterialTheme.typography.bodySmall)
 
             Button(
                 enabled = !busy && scannedPairingQr != null &&
@@ -336,7 +354,7 @@ internal fun InfinityConnectEnrollmentPanel(
                             status = "Enviando solicitud por HTTPS aislado; Windows deberá aprobarla localmente..."
                             val descriptor = scannedPairingQr?.connectionDescriptor
                             val result = runCatching {
-                                require(descriptor != null) { "El enrolamiento online requiere un QR V2 firmado." }
+                                require(descriptor != null) { "El enrolamiento online requiere un QR V2 o V3 firmado." }
                                 val descriptorPin = descriptor.serverCertificateSha256.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
                                 require(companionHost.trim().equals(descriptor.host, ignoreCase = true) &&
                                     companionPort.toIntOrNull() == descriptor.port &&
@@ -353,11 +371,16 @@ internal fun InfinityConnectEnrollmentPanel(
                                     .putString("server_pin", descriptorPin)
                                     .putString("server_id", expectedServerId)
                                     .putString("ca_pin", caPin)
+                                    .putString("client_ca_pin", clientCaPin)
                                     .commit()
                                 require(metadataSaved) { "No se pudo guardar la identidad de la solicitud para recuperar el enrolamiento." }
                                 val caFingerprint = descriptor.authoritySha256.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+                                val clientCaFingerprint = descriptor.clientAuthoritySha256.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
                                 require(caPin.replace(":", "").replace(" ", "").equals(caFingerprint, ignoreCase = true)) {
-                                    "La autoridad del QR firmado no coincide con el pin CA guardado."
+                                    "La autoridad ECDSA del QR firmado no coincide con el pin CA de emparejamiento."
+                                }
+                                require(clientCaPin.replace(":", "").replace(" ", "").equals(clientCaFingerprint, ignoreCase = true)) {
+                                    "La autoridad RSA de certificados cliente no coincide con la huella autenticada en el QR V3."
                                 }
                                 val checkpointStore = InfinityConnectPendingEnrollmentStore(context.applicationContext)
                                 val checkpoint = InfinityConnectPendingEnrollment(
@@ -371,7 +394,9 @@ internal fun InfinityConnectEnrollmentPanel(
                                     serverCertificateSha256 = descriptorPin,
                                     caSha256 = caFingerprint,
                                     stage = InfinityConnectPendingEnrollment.Stage.SUBMITTING,
-                                    clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS
+                                    clientKeyAlias = CONNECT_CLIENT_KEY_ALIAS,
+                                    clientCaSha256 = clientCaFingerprint,
+                                    hasSeparateClientCa = !clientCaFingerprint.equals(caFingerprint, ignoreCase = true)
                                 )
                                 require(checkpointStore.save(checkpoint, requestBytes)) {
                                     "No se pudo guardar cifrada la solicitud exacta; no se enviará por red."
@@ -432,7 +457,7 @@ internal fun InfinityConnectEnrollmentPanel(
                                         )
                                         try {
                                             InfinityConnectClientCertificateInstaller().install(
-                                                CONNECT_CLIENT_KEY_ALIAS, chain, caPin
+                                                CONNECT_CLIENT_KEY_ALIAS, chain, clientCaPin
                                             )
                                         } finally { chain.fill(0) }
                                     }
