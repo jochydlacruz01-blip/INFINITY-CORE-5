@@ -49,13 +49,18 @@ internal class InfinityConnectEnrollmentResumeWorker(
             // Check durable server state before attempting POST so a lost response never
             // causes a replay to be mistaken for a new enrollment.
             var status = readStatus(record, tls)
-            if (status == null &&
-                record.stage == InfinityConnectPendingEnrollment.Stage.SUBMITTING &&
-                record.challengeExpiresAtEpochMillis <= System.currentTimeMillis()) {
-                // Keep polling the exact request ID: the foreground POST may have reached
-                // Windows just before interruption even though its response was lost.
-                // Never replay an expired one-time challenge.
-                return Result.retry()
+            if (infinityEnrollmentSubmissionExpiredWithoutServerRecord(
+                    record.stage,
+                    serverRequestFound = status != null,
+                    challengeExpiresAtEpochMillis = record.challengeExpiresAtEpochMillis,
+                    nowMillis = System.currentTimeMillis()
+                )) {
+                // A 404 means Windows never durably accepted this request. Once its signed
+                // one-time challenge expires, it cannot be submitted again; finish the
+                // checkpoint instead of retrying invisibly for the full 24-hour lifetime.
+                if (!persistEnrollmentUiState("expired")) return Result.retry()
+                if (!store.clear()) return Result.retry()
+                return Result.failure()
             }
             if (infinityMaySubmitEnrollmentChallenge(
                     record.stage,

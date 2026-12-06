@@ -39,4 +39,24 @@ class InfinityConnectEnrollmentRecoveryPolicyTest {
         assertTrue(infinityEnrollmentCheckpointExpired(deadline, deadline))
         assertTrue(infinityEnrollmentCheckpointExpired(deadline - 1, deadline))
     }
+    
+    @Test fun missingServerRequestAfterChallengeExpiryBecomesTerminal() {
+        val now = 1_000L
+        assertTrue(infinityEnrollmentSubmissionExpiredWithoutServerRecord(
+            InfinityConnectPendingEnrollment.Stage.SUBMITTING, false, now, now
+        ))
+        assertTrue(infinityEnrollmentSubmissionExpiredWithoutServerRecord(
+            InfinityConnectPendingEnrollment.Stage.SUBMITTING, false, now - 1, now
+        ))
+        assertFalse(infinityEnrollmentSubmissionExpiredWithoutServerRecord(
+            InfinityConnectPendingEnrollment.Stage.SUBMITTING, true, now - 1, now
+        ))
+        assertFalse(infinityEnrollmentSubmissionExpiredWithoutServerRecord(
+            InfinityConnectPendingEnrollment.Stage.PENDING, false, now - 1, now
+        ))
+        assertFalse(infinityEnrollmentSubmissionExpiredWithoutServerRecord(
+            InfinityConnectPendingEnrollment.Stage.SUBMITTING, false, now + 1, now
+        ))
+    }
+
 }
