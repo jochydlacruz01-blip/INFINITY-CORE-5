@@ -153,10 +153,38 @@ internal fun InfinityConnectEnrollmentPanel(
                             output.toByteArray()
                         } ?: error("No se pudo abrir la cadena de certificados.")
                         try {
+                            // Manual/offline import is allowed only in the same live session
+                            // as the QR that authenticated the client CA. Preferences are mutable
+                            // and must never be the trust anchor for certificate installation.
+                            val verifiedEnvelope = requireNotNull(scannedPairingQr) {
+                                "Vuelve a escanear el QR firmado de Windows antes de importar el certificado."
+                            }
+                            require(onlineEnrollmentRequest != null &&
+                                onlineEnrollmentDeviceId == clientDeviceId &&
+                                onlineEnrollmentRequestId == verifiedEnvelope.challenge.requestId.toString()
+                            ) {
+                                "No existe una solicitud activa vinculada al QR verificado y a esta identidad."
+                            }
+                            require(InfinityConnectPairingChallengeV1.verify(
+                                verifiedEnvelope.challenge,
+                                verifiedEnvelope.caCertificateDer,
+                                verifiedEnvelope.challenge.companionDeviceId,
+                                System.currentTimeMillis()
+                            )) {
+                                "El desafío firmado de Windows no es válido o ha caducado."
+                            }
+                            val authenticatedClientCaPin = (
+                                verifiedEnvelope.connectionDescriptor?.clientAuthoritySha256
+                                    ?: verifiedEnvelope.challenge.caSha256
+                                ).joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+                            require(clientCaPin.replace(":", "").replace(" ", "")
+                                .equals(authenticatedClientCaPin, ignoreCase = true)) {
+                                "La huella de CA editable no coincide con la autoridad autenticada por el QR."
+                            }
                             InfinityConnectClientCertificateInstaller().install(
                                 CONNECT_CLIENT_KEY_ALIAS,
                                 bytes,
-                                clientCaPin
+                                authenticatedClientCaPin
                             )
                         } finally {
                             bytes.fill(0)
@@ -335,7 +363,8 @@ internal fun InfinityConnectEnrollmentPanel(
                 modifier = Modifier.fillMaxWidth()
             ) { Text("2 · Generar solicitud firmada .infpair") }
             OutlinedButton(
-                enabled = !busy && clientCaPin.replace(":", "").replace(" ", "").matches(Regex("[A-Fa-f0-9]{64}")),
+                enabled = !busy && scannedPairingQr != null && onlineEnrollmentRequest != null &&
+                    clientCaPin.replace(":", "").replace(" ", "").matches(Regex("[A-Fa-f0-9]{64}")),
                 onClick = { installChainLauncher.launch(arrayOf("application/octet-stream", "application/pkix-cert")) },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("3 · Instalar cadena de certificado emitida") }
