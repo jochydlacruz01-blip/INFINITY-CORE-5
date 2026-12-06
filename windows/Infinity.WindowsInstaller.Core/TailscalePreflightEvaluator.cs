@@ -3,7 +3,11 @@ using System.Text.Json;
 
 namespace Infinity.WindowsInstaller.Core;
 
-public sealed record TailscalePreflightStatus(bool IsReady, string Detail);
+public sealed record TailscalePreflightStatus(
+    bool IsReady,
+    string Detail,
+    string? MagicDnsName = null,
+    string? TailnetAddress = null);
 
 /// <summary>
 /// Requires a running tailnet connection, a valid MagicDNS name and a private
@@ -31,13 +35,22 @@ public static class TailscalePreflightEvaluator
                 return NotReady("Conexión detectada, pero MagicDNS no está disponible. Activa MagicDNS en tu red privada.");
 
             if (!self.TryGetProperty("TailscaleIPs", out var addresses) ||
-                addresses.ValueKind != JsonValueKind.Array ||
-                !addresses.EnumerateArray().Any(IsPrivateTailscaleAddress))
+                addresses.ValueKind != JsonValueKind.Array)
                 return NotReady("No se encontró una dirección privada válida de Tailscale para este PC.");
 
+            var tailnetAddress = addresses.EnumerateArray()
+                .Where(IsPrivateTailscaleAddress)
+                .Select(value => value.GetString())
+                .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+            if (tailnetAddress is null)
+                return NotReady("No se encontró una dirección privada válida de Tailscale para este PC.");
+
+            var canonicalDnsName = dnsName.TrimEnd('.').ToLowerInvariant();
             return new TailscalePreflightStatus(
                 true,
-                $"Conectado a la red privada. Nombre de este PC: {dnsName.TrimEnd('.').ToLowerInvariant()}");
+                $"Conectado a la red privada. PC: {canonicalDnsName} · Dirección Tailscale: {tailnetAddress}",
+                canonicalDnsName,
+                tailnetAddress);
         }
         catch (JsonException)
         {
