@@ -45,12 +45,12 @@ public sealed class LocalEnrollmentCertificateAuthority
             X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, critical: true));
         request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, critical: false));
 
-        using var authority = request.CreateSelfSigned(
+        using var newAuthority = request.CreateSelfSigned(
             DateTimeOffset.UtcNow.AddMinutes(-5),
             DateTimeOffset.UtcNow.AddYears(10));
-        ValidateAuthority(authority, requirePrivateKey: true);
-        store.Add(authority);
-        return authority.Thumbprint
+        ValidateAuthority(newAuthority, requirePrivateKey: true);
+        store.Add(newAuthority);
+        return newAuthority.Thumbprint
             ?? throw new InvalidOperationException("The enrollment CA thumbprint could not be read.");
     }
 
