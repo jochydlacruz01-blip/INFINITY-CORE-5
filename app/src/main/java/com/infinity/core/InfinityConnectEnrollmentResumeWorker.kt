@@ -273,8 +273,12 @@ internal class InfinityConnectEnrollmentResumeWorker(
             // after that checkpoint has been committed; a later panel entry can retry.
             try {
                 val store = InfinityConnectPendingEnrollmentStore(context.applicationContext)
-                val record = store.load(allowExpiredCheckpoint = true) ?: return
-                if (infinityEnrollmentCheckpointExpired(record.expiresAtEpochMillis, System.currentTimeMillis())) {
+                val record = store.load(allowExpiredCheckpoint = true)
+                if (record == null) {
+                    // load() may have detected malformed metadata and attempted cleanup.
+                    // If that commit failed, still enqueue the worker so it can retry clear().
+                    if (store.clear()) return
+                } else if (infinityEnrollmentCheckpointExpired(record.expiresAtEpochMillis, System.currentTimeMillis())) {
                     // Never erase the only durable record before the terminal UI state
                     // is committed. If SharedPreferences cannot commit, keep the
                     // encrypted checkpoint and let the worker retry the transition.
