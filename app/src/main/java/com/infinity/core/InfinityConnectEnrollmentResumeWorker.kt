@@ -34,13 +34,14 @@ internal class InfinityConnectEnrollmentResumeWorker(
         val body = store.loadSubmission(record, allowExpiredCheckpoint = true) ?: run {
             // A missing encrypted body cannot be safely resubmitted. Surface a terminal
             // state instead of leaving an invisible checkpoint that is retried forever.
-            if (persistEnrollmentUiState("expired")) store.clear()
+            if (!persistEnrollmentUiState("expired")) return Result.retry()
+            if (!store.clear()) return Result.retry()
             return Result.failure()
         }
         try {
             if (infinityEnrollmentCheckpointExpired(record.expiresAtEpochMillis, System.currentTimeMillis())) {
                 if (!persistEnrollmentUiState("expired")) return Result.retry()
-                store.clear()
+                if (!store.clear()) return Result.retry()
                 return Result.failure()
             }
             val tls = InfinityConnectMtlsTransport()
@@ -107,7 +108,7 @@ internal class InfinityConnectEnrollmentResumeWorker(
                 "pending" -> return Result.retry()
                 "rejected", "expired" -> {
                     if (!persistEnrollmentUiState(status.optString("state"))) return Result.retry()
-                    store.clear()
+                    if (!store.clear()) return Result.retry()
                     return Result.failure()
                 }
                 "approved" -> {
@@ -137,7 +138,7 @@ internal class InfinityConnectEnrollmentResumeWorker(
                     // the durable checkpoint. If persistence fails, retry remains safe:
                     // the same approved certificate is revalidated and reinstalled idempotently.
                     if (!persistEnrollmentUiState("approved")) return Result.retry()
-                    store.clear()
+                    if (!store.clear()) return Result.retry()
                     return Result.success()
                 }
                 else -> return Result.failure()
@@ -268,10 +269,7 @@ internal class InfinityConnectEnrollmentResumeWorker(
                     val persisted = context.applicationContext.getSharedPreferences(
                         "infinity_connect_enrollment", Context.MODE_PRIVATE
                     ).edit().putString("online_state", "expired").commit()
-                    if (persisted) {
-                        store.clear()
-                        return
-                    }
+                    if (persisted && store.clear()) return
                     // Fall through and enqueue the worker; it retries this same
                     // terminal-state commit before clearing the checkpoint.
                 } else if (!store.hasEncryptedSubmission()) {
