@@ -10,7 +10,7 @@ public sealed record TailscalePreflightStatus(
     string? TailnetAddress = null);
 
 /// <summary>
-/// Requires a running tailnet connection, a valid MagicDNS name and a private
+/// Requires a running tailnet connection, a Tailscale MagicDNS hostname and a private
 /// Tailscale address before the Windows setup wizard enables its next step.
 /// </summary>
 public static class TailscalePreflightEvaluator
@@ -45,7 +45,7 @@ public static class TailscalePreflightEvaluator
             if (tailnetAddress is null)
                 return NotReady("No se encontró una dirección privada válida de Tailscale para este PC.");
 
-            var canonicalDnsName = dnsName.TrimEnd('.').ToLowerInvariant();
+            var canonicalDnsName = dnsName.Trim().TrimEnd('.').ToLowerInvariant();
             return new TailscalePreflightStatus(
                 true,
                 $"Conectado a la red privada. PC: {canonicalDnsName} · Dirección Tailscale: {tailnetAddress}",
@@ -70,8 +70,12 @@ public static class TailscalePreflightEvaluator
     private static bool IsValidMagicDnsName(string value)
     {
         var name = value.Trim().TrimEnd('.').ToLowerInvariant();
-        if (name.Length is < 3 or > 253 || !name.Contains('.') || IPAddress.TryParse(name, out _))
+        const string requiredSuffix = ".ts.net";
+        if (name.Length is < 10 or > 253 ||
+            !name.EndsWith(requiredSuffix, StringComparison.Ordinal) ||
+            IPAddress.TryParse(name, out _))
             return false;
+
         return name.Split('.').All(label =>
             label.Length is >= 1 and <= 63 &&
             label[0] != '-' && label[^1] != '-' &&
