@@ -35,6 +35,8 @@ public sealed class LocalEnrollmentRsaCertificateAuthorityTests
     [Fact]
     public void RecreatesIdenticalClientCertificateFromTheSamePersistedRsaIssuanceIntent()
     {
+        if (!OperatingSystem.IsWindows()) return;
+
         using var authorityKey = RSA.Create(3072);
         var authorityRequest = new CertificateRequest(
             "CN=INFINITY deterministic test RSA CA",
